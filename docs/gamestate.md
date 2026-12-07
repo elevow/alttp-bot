@@ -41,7 +41,7 @@ progress 0, pendants 00, crystals 00
 | `location` | Indoors or not, the room or overworld screen, the dungeon and floor, and the plane |
 | `inventory` | Every item slot, bottles, rupees, keys, arrows, magic, pendants and crystals |
 | `room` | What has been taken and which doors are open in the room Link is in |
-| `sprites` | Enemies and other things in the room. Always empty for now: the sprite reader fills it in |
+| `sprites`, `ancillae` | Enemies, people, pickups and thrown things in the room. See [sprites](sprites.md) |
 | `camera` | World position of the top left of the picture |
 | `frame_counter`, `progress` | The game's own frame count, and how far the story has got |
 
@@ -61,7 +61,7 @@ Helpers on the state itself:
 
 `can_act` is true only on the play screen, and false there too while Link is thrown back, reeling from a hit, or hopping off a ledge. [Screens, waiting, and events](screens.md) covers this, along with waiting for the game and the events worked out from one state to the next.
 
-Most of the state rests on memory map entries that are verified against the game. A few fields rest on entries that are not yet verified, because no savestate reaches a moment where they change: `link.layer`, the two timers, `bunny`, `dashing`, `falling`, `location.floor`, `room.doors_opened`, and the inventory counts other than health and keys. The [memory map](memory-map.md) lists which entries are verified.
+Most of the state rests on memory map entries that are verified against the game. A few fields rest on entries that are not yet verified, because no savestate reaches a moment where they change: `link.layer`, the two timers, `bunny`, `dashing`, `falling`, `room.doors_opened`, and the inventory counts other than health and keys. The [memory map](memory-map.md) lists which entries are verified.
 
 ## Positions
 
@@ -81,7 +81,7 @@ A large overworld area covers four squares and the game names it by its top left
 
 ## Reading it cheaply
 
-A state is built from one batched read of about 200 bytes in nine small blocks, listed in `STATE_RANGES`. Code that steps the emulator itself should step and read in the same round trip:
+A state is built from one batched read of about 500 bytes in 16 small blocks, listed in `STATE_RANGES`. Code that steps the emulator itself should step and read in the same round trip:
 
 ```python
 from alttp_bot.gamestate import STATE_RANGES, GameState

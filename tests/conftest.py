@@ -6,6 +6,7 @@ import pytest
 from alttp_bot.bridge import Bridge
 from alttp_bot.config import load_config
 from alttp_bot.emulator import BizHawkEmulator
+from alttp_bot.fixtures import build_fixtures
 from alttp_bot.launcher import connect
 from alttp_bot.newgame import LINKS_HOUSE, LINKS_HOUSE_DESCRIPTION, start_new_game
 from alttp_bot.rom import verify_rom
@@ -56,6 +57,13 @@ def house_state(bridge: Bridge, library: StateLibrary) -> Path:
         start_new_game(emu)
         library.save(emu, LINKS_HOUSE, LINKS_HOUSE_DESCRIPTION)
     return library.path(LINKS_HOUSE)
+
+
+@pytest.fixture(scope="session")
+def fixtures(bridge: Bridge, library: StateLibrary, house_state: Path) -> StateLibrary:
+    """The library with every fixture savestate in it, built from the routes if missing."""
+    build_fixtures(BizHawkEmulator(bridge), library)
+    return library
 
 
 @pytest.fixture

@@ -65,7 +65,7 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `overworld_screen` | `$7E008A` | 2 | Overworld screen number. Bit 6 means Dark World. Only current while outdoors | `OWSCR` | yes |
 | `room` | `$7E00A0` | 2 | Indoor room number. Only current while indoors | `ROOM` | yes |
 | `previous_room` | `$7E00A2` | 2 | The room Link was in before | `PREVROOM` | no |
-| `floor` | `$7E00A4` | 1 | Dungeon floor: 0 is the first floor, negative is a basement | `FLOOR` | no |
+| `floor` | `$7E00A4` | 1 | Dungeon floor: 0 is the first floor, negative is a basement | `FLOOR` | yes |
 | `camera_x` | `$7E00E2` | 2 | World X of the left edge of the picture | `BG2H` | yes |
 | `camera_y` | `$7E00E8` | 2 | World Y of the top edge of the picture | `BG2V` | yes |
 | `link_layer` | `$7E00EE` | 1 | The layer Link is on: 0 upper, 1 lower, 2 jumping, 3 lower spiral stairs | `LAYER` | no |
@@ -79,6 +79,23 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `room_doors_opened` | `$7E0401` | 1 | Doors opened in this room, door 0 in bit 7 | `UNLOCKED` | no |
 | `room_items_taken` | `$7E0403` | 1 | Things taken in this room: chests 0 to 4 in bits 0 to 4, keys and boss in bits 5 to 7 | `TAKEN` | yes |
 | `dungeon` | `$7E040C` | 1 | Dungeon number, always even, or FF when not in a dungeon. See the DUNGEON_ values | `DUNGEON` | yes |
+| `ancilla_y_low` | `$7E0BFA` | 10 x 1 | Low byte of each ancilla's Y | `ANC0YL` | yes |
+| `ancilla_x_low` | `$7E0C04` | 10 x 1 | Low byte of each ancilla's X | `ANC0XL` | yes |
+| `ancilla_y_high` | `$7E0C0E` | 10 x 1 | High byte of each ancilla's Y | `ANC0YH` | yes |
+| `ancilla_x_high` | `$7E0C18` | 10 x 1 | High byte of each ancilla's X | `ANC0XH` | yes |
+| `ancilla_kind` | `$7E0C4A` | 10 x 1 | What each ancilla is; 0 for an empty slot | `ANC0ID` | yes |
+| `sprite_y_low` | `$7E0D00` | 16 x 1 | Low byte of each sprite's Y | `SPR0YL` | yes |
+| `sprite_x_low` | `$7E0D10` | 16 x 1 | Low byte of each sprite's X | `SPR0XL` | yes |
+| `sprite_y_high` | `$7E0D20` | 16 x 1 | High byte of each sprite's Y | `SPR0YH` | yes |
+| `sprite_x_high` | `$7E0D30` | 16 x 1 | High byte of each sprite's X | `SPR0XH` | yes |
+| `sprite_speed_y` | `$7E0D40` | 16 x 1 | Each sprite's speed down, signed, in 16ths of a pixel | `SPR0VY` | yes |
+| `sprite_speed_x` | `$7E0D50` | 16 x 1 | Each sprite's speed right, signed, in 16ths of a pixel | `SPR0VX` | yes |
+| `sprite_state` | `$7E0DD0` | 16 x 1 | What each slot is doing. See the SPRITE_ values | `SPR0STATE` | yes |
+| `sprite_kind` | `$7E0E20` | 16 x 1 | What each sprite is | `SPR0ID` | yes |
+| `sprite_health` | `$7E0E50` | 16 x 1 | Each sprite's health | `SPR0HP` | yes |
+| `sprite_layer` | `$7E0F20` | 16 x 1 | The layer each sprite is on | `SPR0LAYER` | no |
+| `sprite_collision` | `$7E0F60` | 16 x 1 | Collision settings; the low five bits pick the sprite's hitbox shape | `SPR0COLPROP` | yes |
+| `sprite_z` | `$7E0F70` | 16 x 1 | Each sprite's height off the ground; 80 or more is out of reach | `SPR0Z` | no |
 | `world` | `$7E0FFF` | 1 | 0 in the Light World, 1 in the Dark World | `WORLDFLAG` | no |
 | `room_flags` | `$7EF000` | 296 x 2 | One word per room, indexed by room number. See the ROOM_FLAG_ values | `RMFLG000 to RMFLG127` | yes |
 | `overworld_flags` | `$7EF280` | 128 x 1 | One byte per overworld screen. Bits: item taken 40, overlay 20, bomb wall 02 | `OWFLG00 to OWFLG7F` | no |

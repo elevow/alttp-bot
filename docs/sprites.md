@@ -1,0 +1,145 @@
+# Sprites and ancillae
+
+The [game state](gamestate.md) lists what else is in the room with Link.
+
+- **Sprites** are the things that move or can be touched: enemies, people, pickups, switches. The game has 16 slots for them.
+- **Ancillae** are short-lived effects and thrown or fired things: arrows, bombs, sparkles. There are 10 slots.
+
+```python
+for enemy in game.enemies:
+    if game.shows(enemy) and enemy.position.distance_to(game.link.position) < 40:
+        ...
+for heart in game.pickups:
+    ...
+```
+
+`alttp-bot state show castle_heart` prints them:
+
+```
+sprite   0: uncle or priest or mantle (73) at (2784,2688)  neutral, off screen
+sprite   1: green knife guard (4B) at (2932,2975)  hostile, health 4
+sprite   2: heart (D8) at (2898,2895)  pickup
+```
+
+## What a sprite holds
+
+| Field | Meaning |
+|---|---|
+| `slot` | Which of the 16 slots it is in. The game reuses slots: a dead guard's slot becomes the heart it drops |
+| `kind`, `name`, `category` | The game's number for what it is, and its entry in the catalogue |
+| `state` | What the slot is doing, as a `memory_map.SPRITE_` value: active, dying, carried and so on |
+| `position` | Where it is, in the same [world coordinates](gamestate.md#positions) as Link |
+| `height` | Pixels off the ground |
+| `health`, `layer` | As the game stores them |
+| `speed` | The speed the game is moving it at, in pixels a frame, right and down |
+| `box`, `centre` | The part that touches things: x, y, width and height in world pixels |
+
+Helpers: `hostile`, `pickup`, `alive` (in the room and able to matter), and `dying`.
+
+On the state itself:
+
+| Helper | Gives |
+|---|---|
+| `game.sprites` | Every slot in use, on screen or not |
+| `game.visible_sprites` | Those with any of their hitbox in the picture |
+| `game.enemies` | Hostile and alive, on screen or not |
+| `game.pickups` | Pickups lying in the room |
+| `game.sprite(slot)` | The sprite in a slot, or `None` |
+| `game.shows(sprite)` | Whether it is in the picture |
+| `game.ancillae` | Every ancilla slot in use, each with `slot`, `kind`, `name` and `position` |
+
+Outdoors the game keeps a `mirror portal` sprite in the last slot, parked off the map at (0,8). It is listed like any other and is never on screen.
+
+## The catalogue
+
+[`catalogue.py`](../src/alttp_bot/catalogue.py) gives every kind of sprite a name and a category.
+
+| Category | Meaning |
+|---|---|
+| `HOSTILE` | Hurts Link, or is part of something that does |
+| `NEUTRAL` | People and scenery that do no harm |
+| `PICKUP` | Taken by walking into it |
+| `INTERACTIVE` | Pushed, pulled, lifted, struck or stood on |
+
+The names are the ones the [disassembly](memory-map.md) gives each kind, for all 243 kinds in the game and all 60 ancillae. The categories are this project's own tagging, done from knowledge of the game and not yet checked kind by kind. These have been seen on the real game, and behave as tagged:
+
+| Kind | Name | Category | Hitbox |
+|---|---|---|---|
+| `3F` | tutorial guard | neutral | 12 by 14 |
+| `4B` | green knife guard | hostile | 12 by 17 |
+| `73` | uncle or priest or mantle | neutral | 32 by 40 |
+| `D8` | heart | pickup | 20 by 24 |
+| `EC` | thrown item (a bush or pot being carried) | interactive | 12 by 14 |
+| `6C` | mirror portal | interactive | 12 by 14 |
+
+Of the ancillae, only the blanket on Link's bed (`20`) has been seen.
+
+### Hitboxes
+
+The game has 32 hitbox shapes, and each sprite says which one it has. `sprite.box` applies that shape to the sprite's position, lifted by its height, the same way the game does. So a hitbox is right for any sprite, including kinds nobody has tagged. A pickup's box is larger than its picture, which is why Link collects a heart before he seems to touch it.
+
+## How sprites are moving
+
+The game stores a speed for each sprite, but that is what its code intends, not what happens: a guard walking into a wall keeps its speed and goes nowhere. For predicting where something will be, measure it:
+
+```python
+from alttp_bot.tracking import SpriteTracker
+
+tracker = SpriteTracker()
+...
+tracker.update(game)  # once per frame
+motion = tracker.motion(enemy)  # Motion(dx=-0.75, dy=0.0, frames=8)
+soon = tracker.predict(enemy, 16)  # where it will be in 16 frames at this rate
+```
+
+A motion is averaged over the last 8 frames. A slot's history is dropped when the game reuses the slot or Link changes room.
+
+## Events
+
+Two [events](screens.md#events) come from sprites:
+
+| Kind | Details | Meaning |
+|---|---|---|
+| `enemy_killed` | `sprite`, `slot` | A hostile sprite began to die. Reported once |
+| `drop` | `sprite`, `slot`, `x`, `y` | A pickup appeared in the room |
+
+A room's sprites arriving with the room are not reported as drops.
+
+## Seeing them
+
+The `hitboxes` layer of the [overlay](debugging.md#the-overlay) draws every sprite's hitbox with its name under it: hostile in red, pickups in green, interactive in yellow, neutral in cyan, and Link in white.
+
+```sh
+uv run alttp-bot scenario run leave_house --overlay hitboxes
+```
+
+## The castle fixtures
+
+Sprites need somewhere with sprites in it, and Link's house has none. So there is now a recorded route: the button presses, frame by frame, that take Link from the `links_house` savestate to the castle gate, down the hidden hole on the castle's east side, to his uncle, and into a fight with a knife guard. Playing it back and saving at named moments makes these savestates:
+
+| Savestate | Where |
+|---|---|
+| `castle_gate` | Outside the castle's front gate, beside the guard who turns Link away |
+| `secret_bush` | East of the castle, a few steps from the bush that hides the secret passage |
+| `secret_passage` | Just fallen into the passage, before meeting the uncle |
+| `castle_uncle` | Beside the uncle, holding his sword and shield |
+| `castle_guard` | Facing a knife guard, after hitting it once |
+| `castle_heart` | That guard is dead and has dropped a heart; a second guard is on screen |
+
+```sh
+uv run alttp-bot state build          # make whichever are missing
+uv run alttp-bot state build --force  # make them all again
+```
+
+`pytest --emulator` builds them the first time they are needed. The route is [`routes/castle.json`](../src/alttp_bot/routes/castle.json). It holds button presses only, so it can live in the repository; the savestates it makes cannot.
+
+The route was recorded from one particular `links_house` savestate. If yours plays out differently, the route ends up somewhere else, the build says so, and nothing is saved.
+
+Link did not open the chest in his house on this route, so he has no lamp and the passage is dark.
+
+## What has not been checked
+
+- **The Eastern Palace.** There is no savestate there yet. Getting one needs Zelda rescued and a long walk, which is work for the navigation and combat milestones. Its enemies are named and tagged in the catalogue from the disassembly alone.
+- **Most of the catalogue's categories**, as above.
+- **`layer` and `height`** have only been seen holding 0.
+- **Ancillae other than the blanket.** Nothing has fired an arrow or thrown a bomb yet.

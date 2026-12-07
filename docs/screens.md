@@ -18,13 +18,13 @@ Three things sit on top of the [game state](gamestate.md): knowing what kind of 
 | `MAP` | The dungeon map, the overworld map, or the flute's map | no |
 | `SAVE_MENU` | The save-and-quit menu, or the game saving and quitting | no |
 | `TRANSITION` | The game is busy changing the room or the screen | through an outside door only |
-| `FALLING` | Link is falling into a pit, or landing from one | no |
+| `FALLING` | Link is falling into a pit, or landing from one | into a hole outside only |
 | `DYING` | Health ran out and the death animation is playing | yes |
 | `GAME_OVER` | The menu after dying | yes |
 | `CUTSCENE` | The game is moving Link or showing something, such as an item held up | yes |
 | `UNKNOWN` | A mode the game does not use, or memory not set up yet just after power-on | after power-on |
 
-The rows marked "no" follow the game's own mode tables in the [disassembly](memory-map.md) and have not been seen on the real game yet, because the one savestate so far, Link's house, cannot reach them. Pressing Select in the house does not open the save menu.
+The rows marked "no" follow the game's own mode tables in the [disassembly](memory-map.md) and have not been seen on the real game yet, because no savestate so far reaches them. Pressing Select in the house does not open the save menu.
 
 `game.can_act` is the question most code wants answered: would the game act on a button press this frame, as Link? It is true only on the `PLAY` screen, and false there too while Link is out of the player's hands: thrown back, reeling from a hit, or in the air hopping off a ledge. Blinking after a hit does not stop him acting.
 
@@ -96,10 +96,10 @@ for event in watcher.update(next_game):
 
 A change of place is reported when Link arrives, not on the way. While the game loads the next area it briefly names a screen he never stands on, so the watcher remembers the last place he really stood and compares against that.
 
-There is no "enemy killed" event yet. It needs the list of sprites in the room, which the state does not read until the sprite reader exists.
+Two more events, `enemy_killed` and `drop`, come from the [sprites](sprites.md#events) in the room.
 
 ## How these were checked
 
 Under `pytest --emulator` the real game is walked out of the front door, to the chest and through its text, off the ledge below the house, through the item menu, and to its death and the game-over menu. Each walk is classified on every frame. Three of them are also kept as [hand-built memory](gamestate.md#testing-code-that-reads-the-state), frame for frame, so the classification is tested without the emulator too.
 
-Nothing in Link's house can hurt him, so the death is set up by asking the game to take a heart three times, through the memory address an enemy's touch writes to. From there on it is the game's own damage, death and game-over code that runs. Link is not thrown back, as he would be by a real enemy, so being knocked back is covered only by the hand-built tests.
+Nothing in Link's house can hurt him, so the death is set up by asking the game to take a heart three times, through the memory address an enemy's touch writes to. From there on it is the game's own damage, death and game-over code that runs. Link is not thrown back by that, as he would be by a real enemy. Being knocked back is checked separately, by standing next to a knife guard in the [castle fixtures](sprites.md#the-castle-fixtures) until it strikes, and so is falling down the hole into the secret passage.

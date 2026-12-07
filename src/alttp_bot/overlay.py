@@ -11,6 +11,8 @@ from collections.abc import Iterable, Sequence
 from typing import Protocol
 
 from alttp_bot.bridge import Command
+from alttp_bot.catalogue import Category
+from alttp_bot.gamestate import GameState
 
 SCREEN_WIDTH = 256
 SCREEN_HEIGHT = 224
@@ -109,6 +111,14 @@ class Overlay:
             left, top = x - self._camera[0], y - self._camera[1]
             self._box(left, top, left + width - 1, top + height - 1, colour, None)
 
+    def label(
+        self, x: int, y: int, text: str, colour: int = WHITE, layer: str = "hitboxes"
+    ) -> None:
+        """Text at a point in game coordinates, such as a name over a hitbox."""
+        sx, sy = x - self._camera[0], y - self._camera[1]
+        if 0 <= sx < SCREEN_WIDTH and 0 <= sy < SCREEN_HEIGHT:
+            self.text(sx, sy, text, colour, layer)
+
     def path(self, points: Sequence[tuple[int, int]], colour: int = GREEN) -> None:
         """A planned route through points in game coordinates."""
         if "path" not in self.layers:
@@ -144,3 +154,31 @@ class Overlay:
     def clear(self) -> None:
         self._commands = []
         self.flush()
+
+
+_CATEGORY_COLOURS = {
+    Category.HOSTILE: RED,
+    Category.PICKUP: GREEN,
+    Category.INTERACTIVE: YELLOW,
+    Category.NEUTRAL: CYAN,
+    Category.UNKNOWN: WHITE,
+}
+
+
+def draw_world(overlay: Overlay, state: GameState) -> None:
+    """Draw Link's hitbox, and every sprite's with its name, on the hitboxes layer.
+
+    Hostile sprites are red, pickups green, things to push or lift yellow, and
+    harmless ones cyan. Ancillae are marked with a small white box.
+    """
+    if "hitboxes" not in overlay.layers:
+        return
+    overlay.set_camera(*state.camera)
+    overlay.box(*state.link.body, colour=WHITE)
+    for sprite in state.visible_sprites:
+        colour = _CATEGORY_COLOURS[sprite.category]
+        x, y, width, height = sprite.box
+        overlay.box(x, y, width, height, colour)
+        overlay.label(x, y + height + 1, sprite.name, colour)
+    for ancilla in state.ancillae:
+        overlay.box(ancilla.position.x, ancilla.position.y, 8, 8, WHITE)

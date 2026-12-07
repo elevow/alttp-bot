@@ -19,6 +19,8 @@ uv run alttp-bot state load castle_entrance
 
 `state save` saves whatever BizHawk is showing right now. To add a state, play to the spot by hand in the BizHawk window, then run `state save`. The bridge pauses the game whenever no bot is connected, so unpause it in BizHawk first. Names use lower-case letters, digits and underscores. Saving under an existing name replaces that state, and replays made from the old one will then refuse to play.
 
+`alttp-bot state build` makes the [castle fixtures](sprites.md#the-castle-fixtures) by replaying a recorded route from `links_house`, so they need no playing by hand.
+
 In code, [`StateLibrary`](../src/alttp_bot/states.py) does the same: `library.save(emulator, name, description)` and `library.load(emulator, name)`.
 
 ## Scenarios
@@ -103,6 +105,6 @@ def test_from_anywhere(emulator_at: Callable[[str], BizHawkEmulator]) -> None:
     emulator = emulator_at("castle_entrance")
 ```
 
-`emulator_at` skips the test if the library has no state of that name, since savestates are not in git and each machine has its own. `links_house` is the exception: it is made automatically by playing a new game.
+`emulator_at` skips the test if the library has no state of that name, since savestates are not in git and each machine has its own. `links_house` is the exception: it is made automatically by playing a new game. The `fixtures` fixture gives the library with the castle savestates built as well.
 
 To test the harness itself without BizHawk, the tests use a small made-up game, [`ToyEmulator`](../tests/toy.py).

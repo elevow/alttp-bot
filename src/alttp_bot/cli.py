@@ -13,12 +13,13 @@ from alttp_bot.bridge import BridgeError
 from alttp_bot.capture import save_gif
 from alttp_bot.config import Config, ConfigError, load_config
 from alttp_bot.emulator import BizHawkEmulator, Button, EmulatorError, Recording
+from alttp_bot.fixtures import FixtureError, build_fixtures
 from alttp_bot.gamestate import GameState
 from alttp_bot.harness import RunResult, run_scenario
 from alttp_bot.launcher import SNES_CORE, LaunchError, connect
 from alttp_bot.memory_map import ENTRIES, markdown_table
 from alttp_bot.newgame import LINKS_HOUSE, LINKS_HOUSE_DESCRIPTION, start_new_game
-from alttp_bot.overlay import Overlay, parse_layers
+from alttp_bot.overlay import Overlay, draw_world, parse_layers
 from alttp_bot.replay import Replay, ReplayError, start_replay, wram_sha256
 from alttp_bot.rom import TARGET_NAME, RomError, verify_rom
 from alttp_bot.runlog import (
@@ -86,6 +87,10 @@ def build_parser() -> argparse.ArgumentParser:
     show.add_argument(
         "name", nargs="?", help="a savestate to load first; default: the game as it is"
     )
+    build = state_commands.add_parser(
+        "build", help="make the fixture savestates by replaying the recorded routes"
+    )
+    build.add_argument("--force", action="store_true", help="make them all again")
     load = state_commands.add_parser("load", help="put BizHawk into a named state")
     load.add_argument("name")
     state_commands.add_parser(
@@ -220,6 +225,10 @@ def _state(args: argparse.Namespace) -> int:
                     library.load(emulator, args.name)
                 print(GameState.read(emulator).describe())
                 return 0
+            if args.action == "build":
+                made = build_fixtures(emulator, library, args.force)
+                print(f"Made {', '.join(made)}." if made else "Every fixture is already there.")
+                return 0
             if args.action == "load":
                 entry = library.load(emulator, args.name)
                 print(f"Loaded {entry.name} (frame {entry.frame}).")
@@ -345,8 +354,7 @@ def _replay(args: argparse.Namespace) -> int:
             if entry:
                 overlay.hud(entry["goals"], entry["decision"], entry["buttons"])
             now = GameState.read(emulator)
-            overlay.set_camera(*now.camera)
-            overlay.box(*now.link.body)
+            draw_world(overlay, now)
             overlay.flush()
 
         def picture() -> None:
@@ -440,6 +448,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         BridgeError,
         EmulatorError,
         StateError,
+        FixtureError,
         ReplayError,
         LogError,
         UsageError,

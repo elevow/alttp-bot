@@ -47,6 +47,8 @@ def events_between(before: GameState, after: GameState, place: str | None = None
     | `item` | `item`, `from`, `to` | An inventory slot changed |
     | `key` | `keys` | A small key was picked up |
     | `key_used` | `keys` | A small key was spent |
+    | `enemy_killed` | `sprite`, `slot` | A hostile sprite began to die |
+    | `drop` | `sprite`, `slot`, `x`, `y` | A pickup appeared |
     """
     events: list[Event] = []
     if after.screen is not before.screen:
@@ -70,6 +72,28 @@ def events_between(before: GameState, after: GameState, place: str | None = None
     if same_dungeon and old_keys is not None and new_keys is not None and old_keys != new_keys:
         kind = "key" if new_keys > old_keys else "key_used"
         events.append({"kind": kind, "keys": new_keys})
+    if after.screen not in _NOWHERE and after.location.name == before.location.name:
+        events += _sprite_events(before, after)
+    return events
+
+
+def _sprite_events(before: GameState, after: GameState) -> list[Event]:
+    events: list[Event] = []
+    for sprite in after.sprites:
+        was = before.sprite(sprite.slot)
+        same = was is not None and was.kind == sprite.kind
+        if sprite.hostile and sprite.dying and same and was is not None and not was.dying:
+            events.append({"kind": "enemy_killed", "sprite": sprite.name, "slot": sprite.slot})
+        if sprite.pickup and sprite.alive and not (same and was is not None and was.alive):
+            events.append(
+                {
+                    "kind": "drop",
+                    "sprite": sprite.name,
+                    "slot": sprite.slot,
+                    "x": sprite.position.x,
+                    "y": sprite.position.y,
+                }
+            )
     return events
 
 

@@ -75,6 +75,8 @@ Events the runner detects from memory:
 | `died` | | Health ran out |
 | `item` | `item`, `from`, `to` | An inventory slot changed. The value is what the game stores: 0 for none, higher for the item or its level |
 | `key`, `key_used` | `keys` | A small key was picked up or spent; `keys` is how many are held now |
+| `enemy_killed` | `sprite`, `slot` | A hostile [sprite](sprites.md) began to die |
+| `drop` | `sprite`, `slot`, `x`, `y` | A pickup appeared in the room |
 | `result` | `success`, `note` | Always the last event of an attempt |
 
 Item events report what was actually received, read from the inventory. They do not assume what a chest holds, which matters for the randomizer.
@@ -108,7 +110,7 @@ uv run alttp-bot scenario run leave_house --overlay goals,hitboxes
 | Layer | Shows | Drawn by |
 |---|---|---|
 | `goals` | The goal stack, the decision and the buttons, top left | The runner |
-| `hitboxes` | A box on the part of Link that touches things | The runner, and behaviours with `overlay.box` |
+| `hitboxes` | A box on the part of Link that touches things, and on every [sprite](sprites.md), with its name | The runner, and behaviours with `overlay.box` |
 | `path` | The planned route | Behaviours, with `overlay.path(points)` |
 | `target` | A cross on the point being headed for | Behaviours, with `overlay.target(x, y)` |
 | `collision` | Shading over blocked cells | Behaviours, with `overlay.collision(cells)` |

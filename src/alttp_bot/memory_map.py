@@ -267,7 +267,12 @@ ROOM = _add(
 )
 PREVIOUS_ROOM = _add("previous_room", 0x7E00A2, 2, "PREVROOM", "The room Link was in before")
 FLOOR = _add(
-    "floor", 0x7E00A4, 1, "FLOOR", "Dungeon floor: 0 is the first floor, negative is a basement"
+    "floor",
+    0x7E00A4,
+    1,
+    "FLOOR",
+    "Dungeon floor: 0 is the first floor, negative is a basement",
+    verified=True,
 )
 DUNGEON = _add(
     "dungeon",
@@ -294,6 +299,72 @@ DUNGEON_EASTERN_PALACE = 0x04
 ROOM_SIZE = 512
 ROOMS_PER_ROW = 16
 SCREENS_PER_ROW = 8
+
+# --- Sprites and ancillae ---
+# The game has 16 sprite slots. Each table below holds one value per slot.
+
+SPRITE_SLOTS = 16
+ANCILLA_SLOTS = 10
+
+
+_UNVERIFIED_TABLES = {"sprite_layer", "sprite_z"}  # only ever seen holding 0
+
+
+def _sprite(name: str, address: int, symbol: str, meaning: str) -> Entry:
+    verified = name not in _UNVERIFIED_TABLES
+    return _add(name, address, 1, symbol, meaning, count=SPRITE_SLOTS, verified=verified)
+
+
+def _ancilla(name: str, address: int, symbol: str, meaning: str) -> Entry:
+    return _add(name, address, 1, symbol, meaning, count=ANCILLA_SLOTS, verified=True)
+
+
+ANCILLA_Y_LOW = _ancilla("ancilla_y_low", 0x7E0BFA, "ANC0YL", "Low byte of each ancilla's Y")
+ANCILLA_X_LOW = _ancilla("ancilla_x_low", 0x7E0C04, "ANC0XL", "Low byte of each ancilla's X")
+ANCILLA_Y_HIGH = _ancilla("ancilla_y_high", 0x7E0C0E, "ANC0YH", "High byte of each ancilla's Y")
+ANCILLA_X_HIGH = _ancilla("ancilla_x_high", 0x7E0C18, "ANC0XH", "High byte of each ancilla's X")
+ANCILLA_KIND = _ancilla(
+    "ancilla_kind", 0x7E0C4A, "ANC0ID", "What each ancilla is; 0 for an empty slot"
+)
+SPRITE_Y_LOW = _sprite("sprite_y_low", 0x7E0D00, "SPR0YL", "Low byte of each sprite's Y")
+SPRITE_X_LOW = _sprite("sprite_x_low", 0x7E0D10, "SPR0XL", "Low byte of each sprite's X")
+SPRITE_Y_HIGH = _sprite("sprite_y_high", 0x7E0D20, "SPR0YH", "High byte of each sprite's Y")
+SPRITE_X_HIGH = _sprite("sprite_x_high", 0x7E0D30, "SPR0XH", "High byte of each sprite's X")
+SPRITE_SPEED_Y = _sprite(
+    "sprite_speed_y", 0x7E0D40, "SPR0VY", "Each sprite's speed down, signed, in 16ths of a pixel"
+)
+SPRITE_SPEED_X = _sprite(
+    "sprite_speed_x", 0x7E0D50, "SPR0VX", "Each sprite's speed right, signed, in 16ths of a pixel"
+)
+SPRITE_STATE = _sprite(
+    "sprite_state", 0x7E0DD0, "SPR0STATE", "What each slot is doing. See the SPRITE_ values"
+)
+SPRITE_KIND = _sprite("sprite_kind", 0x7E0E20, "SPR0ID", "What each sprite is")
+SPRITE_HEALTH = _sprite("sprite_health", 0x7E0E50, "SPR0HP", "Each sprite's health")
+SPRITE_LAYER = _sprite("sprite_layer", 0x7E0F20, "SPR0LAYER", "The layer each sprite is on")
+SPRITE_COLLISION = _sprite(
+    "sprite_collision",
+    0x7E0F60,
+    "SPR0COLPROP",
+    "Collision settings; the low five bits pick the sprite's hitbox shape",
+)
+SPRITE_Z = _sprite(
+    "sprite_z", 0x7E0F70, "SPR0Z", "Each sprite's height off the ground; 80 or more is out of reach"
+)
+
+# Values of SPRITE_STATE.
+SPRITE_EMPTY = 0x00
+SPRITE_FALLING = 0x01  # into a pit
+SPRITE_POOF = 0x02  # vanishing in a puff, as a broken pot does
+SPRITE_DROWNING = 0x03
+SPRITE_EXPLODING = 0x04
+SPRITE_FALLING_2 = 0x05
+SPRITE_DYING = 0x06
+SPRITE_BURNING = 0x07
+SPRITE_SPAWNING = 0x08
+SPRITE_ACTIVE = 0x09
+SPRITE_CARRIED = 0x0A  # held over Link's head
+SPRITE_STUNNED = 0x0B
 
 # --- The controller, as the game read it ---
 

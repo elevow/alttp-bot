@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 from alttp_bot import memory_map as mm
 from alttp_bot.emulator import Button, Emulator
+from alttp_bot.fixtures import build_fixtures
 from alttp_bot.newgame import LINKS_HOUSE
 from alttp_bot.states import StateLibrary
 
@@ -73,6 +74,7 @@ def verify_memory(emulator: Emulator, library: StateLibrary) -> list[Check]:
     check.equal(mm.LINK_STATE, mm.LINK_GROUND)
     check.equal(mm.RECOIL, 0)
     check.equal(mm.ROOM, HOUSE_ROOM)
+    check.equal(mm.FLOOR, 0)
     check.equal(mm.DUNGEON, mm.NO_DUNGEON)
     check.equal(mm.KEYS, 0xFF)
     check.equal(mm.MAX_HEALTH, START_HEALTH)
@@ -89,6 +91,12 @@ def verify_memory(emulator: Emulator, library: StateLibrary) -> list[Check]:
         lambda v: v & mm.ROOM_FLAG_QUADRANTS != 0 and v & mm.chest_bit(0) == 0,
     )
     check.equal(mm.LAMP, 0)
+    # The blanket on Link's bed is an ancilla, at (2360,8546).
+    check.equal(mm.ANCILLA_KIND.at(0), 0x20)
+    check.equal(mm.ANCILLA_X_LOW.at(0), 0x38)
+    check.equal(mm.ANCILLA_X_HIGH.at(0), 0x09)
+    check.equal(mm.ANCILLA_Y_LOW.at(0), 0x62)
+    check.equal(mm.ANCILLA_Y_HIGH.at(0), 0x21)
     empty = mm.INVENTORY.read_all(emulator)
     check.checks.append(
         Check(mm.INVENTORY.name, check.when, "every slot 0", sum(empty), not any(empty))
@@ -173,6 +181,50 @@ def verify_memory(emulator: Emulator, library: StateLibrary) -> list[Check]:
     check.when = "while hopping off the ledge below the house"
     check.equal(mm.LINK_STATE, mm.LINK_HOP_SOUTH)
     check.equal(mm.RECOIL, 2)
+
+    build_fixtures(emulator, library)
+    library.load(emulator, "castle_gate")
+    check.when = "at the castle gate, where a guard stands at (2048,2192)"
+    guard = 0xD
+    check.equal(mm.SPRITE_STATE.at(guard), mm.SPRITE_ACTIVE)
+    check.equal(mm.SPRITE_KIND.at(guard), 0x3F)
+    check.equal(mm.SPRITE_X_LOW.at(guard), 0x00)
+    check.equal(mm.SPRITE_X_HIGH.at(guard), 0x08)
+    check.equal(mm.SPRITE_Y_LOW.at(guard), 0x90)
+    check.equal(mm.SPRITE_Y_HIGH.at(guard), 0x08)
+    check.equal(mm.SPRITE_STATE.at(0), mm.SPRITE_EMPTY)
+
+    library.load(emulator, "castle_guard")
+    check.when = "in the secret passage, facing a knife guard that has been hit once"
+    check.equal(mm.FLOOR, 0xFF)  # the game shows B1 here
+    check.equal(mm.SPRITE_KIND.at(2), 0x4B)
+    check.equal(mm.SPRITE_HEALTH.at(2), 2)
+    check.equal(mm.SPRITE_HEALTH.at(1), 4)
+    check.test(mm.SPRITE_COLLISION.at(2), "hitbox shape 12", lambda v: v & 0x1F == 0x12)
+
+    library.load(emulator, "castle_heart")
+    check.when = "after the guard died and left a heart"
+    check.equal(mm.SPRITE_KIND.at(2), 0xD8)
+    check.equal(mm.SPRITE_STATE.at(2), mm.SPRITE_ACTIVE)
+    emulator.step(frames=60)
+    check.when = "60 frames later, as the other guard walks left"
+    check.equal(mm.SPRITE_SPEED_X.at(1), 0xF4)
+    check.equal(mm.SPRITE_SPEED_Y.at(1), 0)
+    low, high = mm.read_values(emulator, mm.SPRITE_X_LOW.at(1), mm.SPRITE_X_HIGH.at(1))
+    emulator.step(frames=32)
+    check.when = "32 frames after that, at three quarters of a pixel a frame"
+    now = sum(
+        value << shift
+        for value, shift in zip(
+            mm.read_values(emulator, mm.SPRITE_X_LOW.at(1), mm.SPRITE_X_HIGH.at(1)),
+            (0, 8),
+            strict=True,
+        )
+    )
+    moved = (low | high << 8) - now
+    check.checks.append(
+        Check(mm.SPRITE_SPEED_X.name, check.when, "moved 24 left", moved, moved == 24)
+    )
     return check.checks
 
 

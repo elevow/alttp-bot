@@ -11,6 +11,12 @@ from alttp_bot.gamestate import STATE_RANGES, GameState
 
 # Link standing in his house at the start of the game, facing right.
 HOUSE_VALUES: dict[mm.Entry, int] = {
+    # The blanket on the bed.
+    mm.ANCILLA_KIND.at(0): 0x20,
+    mm.ANCILLA_X_LOW.at(0): 0x38,
+    mm.ANCILLA_X_HIGH.at(0): 0x09,
+    mm.ANCILLA_Y_LOW.at(0): 0x62,
+    mm.ANCILLA_Y_HIGH.at(0): 0x21,
     mm.MODE: 0x07,
     mm.SUBMODE: 0x00,
     mm.FRAME_COUNTER: 0x98,
@@ -40,6 +46,7 @@ OUTSIDE_VALUES: dict[mm.Entry, int] = {
     mm.OVERWORLD_SCREEN: 0x2C,
     mm.CAMERA_X: 0x0832,
     mm.CAMERA_Y: 0x0AE1,
+    mm.ANCILLA_KIND.at(0): 0,
 }
 
 # The text box after opening the chest in the house.
@@ -71,6 +78,64 @@ HOPPING_VALUES: dict[mm.Entry, int] = {
     mm.LINK_Y: 0x0B40,
     mm.LINK_STATE: 0x0B,
     mm.RECOIL: 2,
+}
+
+
+def sprite(
+    slot: int,
+    kind: int,
+    x: int,
+    y: int,
+    state: int = mm.SPRITE_ACTIVE,
+    health: int = 0,
+    speed: tuple[int, int] = (0, 0),
+    shape: int = 0,
+    z: int = 0,
+) -> dict[mm.Entry, int]:
+    """The memory of one sprite slot. Speeds are in the game's 16ths of a pixel."""
+    return {
+        mm.SPRITE_KIND.at(slot): kind,
+        mm.SPRITE_STATE.at(slot): state,
+        mm.SPRITE_X_LOW.at(slot): x & 0xFF,
+        mm.SPRITE_X_HIGH.at(slot): x >> 8,
+        mm.SPRITE_Y_LOW.at(slot): y & 0xFF,
+        mm.SPRITE_Y_HIGH.at(slot): y >> 8,
+        mm.SPRITE_HEALTH.at(slot): health,
+        mm.SPRITE_SPEED_X.at(slot): speed[0] & 0xFF,
+        mm.SPRITE_SPEED_Y.at(slot): speed[1] & 0xFF,
+        mm.SPRITE_COLLISION.at(slot): shape,
+        mm.SPRITE_Z.at(slot): z,
+    }
+
+
+def ancilla(slot: int, kind: int, x: int, y: int) -> dict[mm.Entry, int]:
+    return {
+        mm.ANCILLA_KIND.at(slot): kind,
+        mm.ANCILLA_X_LOW.at(slot): x & 0xFF,
+        mm.ANCILLA_X_HIGH.at(slot): x >> 8,
+        mm.ANCILLA_Y_LOW.at(slot): y & 0xFF,
+        mm.ANCILLA_Y_HIGH.at(slot): y >> 8,
+    }
+
+
+KNIFE_GUARD, HEART, UNCLE, GATE_GUARD, BLANKET = 0x4B, 0xD8, 0x73, 0x3F, 0x20
+
+# In the castle's secret passage with the sword, facing a knife guard that has been
+# hit once. The other guard and the uncle are in the room but out of the picture.
+GUARD_VALUES: dict[mm.Entry, int] = {
+    **HOUSE_VALUES,
+    mm.FRAME_COUNTER: 0x10,
+    mm.LINK_X: 0x0B11,
+    mm.LINK_Y: 0x0B4D,
+    mm.ROOM: 0x0055,
+    mm.FLOOR: 0xFF,  # one floor below ground
+    mm.CAMERA_X: 0x0A99,
+    mm.CAMERA_Y: 0x0B00,
+    mm.SWORD: 1,
+    mm.SHIELD: 1,
+    **sprite(0, UNCLE, 2784, 2688, shape=0x0A),
+    **sprite(1, KNIFE_GUARD, 2970, 2975, health=4, speed=(12, 0), shape=0x12),
+    **sprite(2, KNIFE_GUARD, 2898, 2892, health=2, shape=0x12),
 }
 
 

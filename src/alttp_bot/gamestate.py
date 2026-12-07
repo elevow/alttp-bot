@@ -15,6 +15,13 @@ from dataclasses import dataclass
 from typing import Any, Self
 
 from alttp_bot import memory_map as mm
+from alttp_bot.catalogue import (
+    HITBOXES,
+    Category,
+    ancilla_name,
+    sprite_category,
+    sprite_name,
+)
 from alttp_bot.emulator import Emulator, MemoryRange
 
 STATE_ENTRIES: tuple[mm.Entry, ...] = (
@@ -54,9 +61,26 @@ STATE_ENTRIES: tuple[mm.Entry, ...] = (
     mm.PENDANTS,
     mm.CRYSTALS,
     mm.PROGRESS,
+    mm.SPRITE_Y_LOW,
+    mm.SPRITE_X_LOW,
+    mm.SPRITE_Y_HIGH,
+    mm.SPRITE_X_HIGH,
+    mm.SPRITE_SPEED_Y,
+    mm.SPRITE_SPEED_X,
+    mm.SPRITE_STATE,
+    mm.SPRITE_KIND,
+    mm.SPRITE_HEALTH,
+    mm.SPRITE_LAYER,
+    mm.SPRITE_COLLISION,
+    mm.SPRITE_Z,
+    mm.ANCILLA_Y_LOW,
+    mm.ANCILLA_X_LOW,
+    mm.ANCILLA_Y_HIGH,
+    mm.ANCILLA_X_HIGH,
+    mm.ANCILLA_KIND,
 )
 STATE_RANGES: list[MemoryRange] = mm.plan_ranges(STATE_ENTRIES)
-"""What a `GameState` is built from: a few small blocks, about 200 bytes in all."""
+"""What a `GameState` is built from: a few small blocks, about 600 bytes in all."""
 
 HEART = 8  # health units per heart
 SCREEN_WIDTH, SCREEN_HEIGHT = 256, 224
@@ -202,6 +226,10 @@ class Position:
         column, row = self.cell
         return row * mm.SCREENS_PER_ROW + column + (0x40 if self.plane is Plane.DARK_WORLD else 0)
 
+    @property
+    def xy(self) -> tuple[int, int]:
+        return self.x, self.y
+
     def moved(self, dx: int, dy: int) -> "Position":
         return Position(self.plane, self.x + dx, self.y + dy)
 
@@ -311,13 +339,137 @@ class Room:
         return self.items_taken & (1 << chest) != 0
 
 
+_DEATHS = frozenset(
+    {
+        mm.SPRITE_FALLING,
+        mm.SPRITE_POOF,
+        mm.SPRITE_DROWNING,
+        mm.SPRITE_EXPLODING,
+        mm.SPRITE_FALLING_2,
+        mm.SPRITE_DYING,
+        mm.SPRITE_BURNING,
+    }
+)
+
+
+def _words(low: tuple[int, ...], high: tuple[int, ...]) -> list[int]:
+    """Join a table of low bytes and a table of high bytes."""
+    return [a | b << 8 for a, b in zip(low, high, strict=True)]
+
+
+def _signed(byte: int) -> int:
+    return byte - 0x100 if byte >= 0x80 else byte
+
+
 @dataclass(frozen=True)
 class Sprite:
-    """Something else in the room. The sprite reader fills these in; until then there are none."""
+    """Something else in the room: an enemy, a person, a pickup, a switch.
+
+    `kind` is the game's number for what it is; `name` and `category` look that
+    up in the catalogue.
+    """
+
+    slot: int
+    """Which of the game's 16 sprite slots it is in. The game reuses slots."""
+    kind: int
+    state: int
+    """What the slot is doing, as a `memory_map.SPRITE_` value."""
+    position: Position
+    height: int
+    """Pixels off the ground."""
+    health: int
+    layer: int
+    speed: tuple[float, float]
+    """The speed the game is moving it at, in pixels a frame, right and down."""
+    shape: int
+    """Which of the game's hitbox shapes it has."""
+
+    @property
+    def name(self) -> str:
+        return sprite_name(self.kind)
+
+    @property
+    def category(self) -> Category:
+        return sprite_category(self.kind)
+
+    @property
+    def hostile(self) -> bool:
+        return self.category is Category.HOSTILE
+
+    @property
+    def pickup(self) -> bool:
+        return self.category is Category.PICKUP
+
+    @property
+    def dying(self) -> bool:
+        """On its way out: killed, fallen in a pit, or breaking up."""
+        return self.state in _DEATHS
+
+    @property
+    def alive(self) -> bool:
+        """In the room and able to matter: not dying and not still appearing."""
+        return self.state in (mm.SPRITE_ACTIVE, mm.SPRITE_CARRIED, mm.SPRITE_STUNNED)
+
+    @property
+    def box(self) -> tuple[int, int, int, int]:
+        """The part that touches things: x, y, width, height in world pixels."""
+        dx, dy, width, height = HITBOXES[self.shape]
+        return self.position.x + dx, self.position.y + dy - self.height, width, height
+
+    @property
+    def centre(self) -> Position:
+        x, y, width, height = self.box
+        return Position(self.position.plane, x + width // 2, y + height // 2)
+
+
+@dataclass(frozen=True)
+class Ancilla:
+    """A short-lived effect or a thrown or fired thing: an arrow, a bomb, a sparkle."""
 
     slot: int
     kind: int
     position: Position
+
+    @property
+    def name(self) -> str:
+        return ancilla_name(self.kind)
+
+
+def _sprites(memory: mm.MemoryView, plane: Plane) -> tuple[Sprite, ...]:
+    table = memory.values
+    states, kinds = table(mm.SPRITE_STATE), table(mm.SPRITE_KIND)
+    xs = _words(table(mm.SPRITE_X_LOW), table(mm.SPRITE_X_HIGH))
+    ys = _words(table(mm.SPRITE_Y_LOW), table(mm.SPRITE_Y_HIGH))
+    speed_x, speed_y = table(mm.SPRITE_SPEED_X), table(mm.SPRITE_SPEED_Y)
+    health, layers = table(mm.SPRITE_HEALTH), table(mm.SPRITE_LAYER)
+    collision, z = table(mm.SPRITE_COLLISION), table(mm.SPRITE_Z)
+    return tuple(
+        Sprite(
+            slot=slot,
+            kind=kinds[slot],
+            state=states[slot],
+            position=Position(plane, xs[slot], ys[slot]),
+            height=z[slot],
+            health=health[slot],
+            layer=layers[slot],
+            speed=(_signed(speed_x[slot]) / 16, _signed(speed_y[slot]) / 16),
+            shape=collision[slot] & 0x1F,
+        )
+        for slot in range(mm.SPRITE_SLOTS)
+        if states[slot] != mm.SPRITE_EMPTY
+    )
+
+
+def _ancillae(memory: mm.MemoryView, plane: Plane) -> tuple[Ancilla, ...]:
+    table = memory.values
+    kinds = table(mm.ANCILLA_KIND)
+    xs = _words(table(mm.ANCILLA_X_LOW), table(mm.ANCILLA_X_HIGH))
+    ys = _words(table(mm.ANCILLA_Y_LOW), table(mm.ANCILLA_Y_HIGH))
+    return tuple(
+        Ancilla(slot, kinds[slot], Position(plane, xs[slot], ys[slot]))
+        for slot in range(mm.ANCILLA_SLOTS)
+        if kinds[slot]
+    )
 
 
 @dataclass(frozen=True)
@@ -332,6 +484,8 @@ class GameState:
     inventory: Inventory
     room: Room
     sprites: tuple[Sprite, ...]
+    """Every sprite slot in use, on screen or not, in slot order."""
+    ancillae: tuple[Ancilla, ...]
     camera: tuple[int, int]
     """World position of the top left of the picture."""
     progress: int
@@ -391,7 +545,8 @@ class GameState:
                 items_taken=value(mm.ROOM_ITEMS_TAKEN),
                 doors_opened=value(mm.ROOM_DOORS_OPENED),
             ),
-            sprites=(),
+            sprites=_sprites(memory, plane),
+            ancillae=_ancillae(memory, plane),
             camera=(value(mm.CAMERA_X), value(mm.CAMERA_Y)),
             progress=value(mm.PROGRESS),
         )
@@ -460,6 +615,36 @@ class GameState:
             and link.hurt_timer == 0
         )
 
+    def sprite(self, slot: int) -> Sprite | None:
+        """The sprite in a slot, or None if the slot is empty."""
+        return next((sprite for sprite in self.sprites if sprite.slot == slot), None)
+
+    @property
+    def visible_sprites(self) -> tuple[Sprite, ...]:
+        """The sprites whose hitbox is at least partly in the picture."""
+        return tuple(sprite for sprite in self.sprites if self.shows(sprite))
+
+    @property
+    def enemies(self) -> tuple[Sprite, ...]:
+        """Hostile sprites that are alive, on screen or not."""
+        return tuple(sprite for sprite in self.sprites if sprite.hostile and sprite.alive)
+
+    @property
+    def pickups(self) -> tuple[Sprite, ...]:
+        return tuple(sprite for sprite in self.sprites if sprite.pickup and sprite.alive)
+
+    def shows(self, sprite: Sprite) -> bool:
+        """Whether any of a sprite's hitbox is in the picture."""
+        x, y, width, height = sprite.box
+        left, top = x - self.camera[0], y - self.camera[1]
+        return (
+            sprite.position.plane is self.link.position.plane
+            and left < SCREEN_WIDTH
+            and left + width > 0
+            and top < SCREEN_HEIGHT
+            and top + height > 0
+        )
+
     def on_screen(self, position: Position) -> bool:
         x, y = position.x - self.camera[0], position.y - self.camera[1]
         return (
@@ -500,5 +685,24 @@ class GameState:
                 f"magic {bag.magic}",
                 f"progress {self.progress}, pendants {bag.pendants:02X}, "
                 f"crystals {bag.crystals:02X}",
+                *(self._describe_sprite(sprite) for sprite in self.sprites),
+                *(
+                    f"ancilla  {a.slot:X}: {a.name} ({a.kind:02X}) "
+                    f"at ({a.position.x},{a.position.y})"
+                    for a in self.ancillae
+                ),
             ]
+        )
+
+    def _describe_sprite(self, sprite: Sprite) -> str:
+        notes = [sprite.category.value]
+        if sprite.state != mm.SPRITE_ACTIVE:
+            notes.append(f"state {sprite.state:02X}")
+        if sprite.hostile:
+            notes.append(f"health {sprite.health}")
+        if not self.shows(sprite):
+            notes.append("off screen")
+        return (
+            f"sprite   {sprite.slot:X}: {sprite.name} ({sprite.kind:02X}) "
+            f"at ({sprite.position.x},{sprite.position.y})  {', '.join(notes)}"
         )

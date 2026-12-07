@@ -13,7 +13,7 @@ from pathlib import Path
 from alttp_bot.bridge import BridgeError
 from alttp_bot.emulator import Button, Emulator, EmulatorError
 from alttp_bot.gamestate import STATE_RANGES, GameState
-from alttp_bot.overlay import Overlay
+from alttp_bot.overlay import Overlay, draw_world
 from alttp_bot.replay import InputRecorder, Replay
 from alttp_bot.runlog import Entry, RunLog, Trace, button_names, log_path_for, write_log
 from alttp_bot.states import StateLibrary, file_sha256
@@ -91,9 +91,8 @@ def _draw(overlay: Overlay, trace: Trace, state: GameState, buttons: Button) -> 
     if not overlay.active:
         return
     overlay.hud(trace.goals, trace.decision, button_names(buttons))
-    overlay.box(*state.link.body)
+    draw_world(overlay, state)
     overlay.flush()
-    overlay.set_camera(*state.camera)
 
 
 def run_once(
