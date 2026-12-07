@@ -25,11 +25,13 @@ BizHawk + Lua bridge  <--socket-->  Emulator client
 
 ## Quick start
 
-Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
+Requires Windows, Python 3.12+, [uv](https://docs.astral.sh/uv/), BizHawk 2.11.1, and your own copy of the ROM. The [setup guide](docs/setup.md) walks through all of it.
 
 ```sh
 uv sync
-uv run alttp-bot --version
+cp config.example.toml config.toml   # then edit the paths
+uv run alttp-bot verify-rom          # check the ROM is the right revision
+uv run alttp-bot launch              # start BizHawk with the game and the bridge
 ```
 
 ## Development
@@ -44,4 +46,4 @@ uv run mypy               # type check
 
 ## ROM
 
-No ROM is included, and none may be committed: ROM files, savestates, and local config are git-ignored. You need your own legally dumped copy of the game. The project targets the Japanese v1.0 revision, which is the base the item randomizer builds on.
+No ROM is included, and none may be committed: ROM files, savestates, and local config are git-ignored. You need your own legally dumped copy of the game. The project targets the Japanese v1.0 revision, which is the base the item randomizer builds on; `alttp-bot verify-rom` checks that you have the right one.
