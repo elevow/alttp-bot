@@ -46,8 +46,12 @@ uv run mypy               # type check
 
 Bot code talks to the game through the [`Emulator` interface](docs/emulator.md), which has a real implementation and a replay-based fake for tests. Underneath, a small Lua script inside BizHawk speaks the [bridge protocol](docs/bridge-protocol.md).
 
+Behaviours are developed against savestates, not playthroughs: a [scenario](docs/scenarios.md) starts from a named savestate, runs a behaviour many times with varied timing, and reports how often it succeeded.
+
 ```sh
-uv run alttp-bot benchmark   # how fast the emulator can be stepped on this machine
+uv run alttp-bot benchmark                          # how fast the emulator can be stepped on this machine
+uv run alttp-bot scenario run leave_house --repeat 20   # success rate; failures are saved as replays
+uv run alttp-bot replay runs/<folder>/<file>        # play one back exactly
 ```
 
 ## ROM

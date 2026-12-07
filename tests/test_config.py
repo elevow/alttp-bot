@@ -28,6 +28,20 @@ def test_bridge_settings(tmp_path: Path) -> None:
     assert (config.host, config.port) == ("localhost", 5000)
 
 
+def test_data_folders(tmp_path: Path) -> None:
+    base = '[bizhawk]\npath = "e"\n[rom]\npath = "r"\n'
+    config = load_config(write(tmp_path, base))
+    assert config.states_dir == (tmp_path / "states").resolve()
+    assert config.runs_dir == (tmp_path / "runs").resolve()
+
+    config = load_config(write(tmp_path, base + '[data]\nstates = "s"\nruns = "out/runs"\n'))
+    assert config.states_dir == (tmp_path / "s").resolve()
+    assert config.runs_dir == (tmp_path / "out" / "runs").resolve()
+
+    with pytest.raises(ConfigError, match="folder paths"):
+        load_config(write(tmp_path, base + "[data]\nstates = 3\n"))
+
+
 @pytest.mark.parametrize(
     ("text", "expected"),
     [

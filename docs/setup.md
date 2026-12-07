@@ -46,6 +46,7 @@ Edit `config.toml` so the paths point at your `EmuHawk.exe` and your ROM. Relati
 | `[bizhawk] path` | Path to `EmuHawk.exe` |
 | `[rom] path` | Path to the ROM file |
 | `[bridge] host`, `port` | Where the bot listens for BizHawk to connect. Defaults to `127.0.0.1:43884` |
+| `[data] states`, `runs` | Folders for the [savestate library and scenario output](scenarios.md). Default to `states` and `runs` beside the config file |
 
 ## 4. Check the ROM
 
@@ -79,7 +80,7 @@ BizHawk stays open afterwards, paused, waiting for a bot to connect. Running `la
 uv run pytest --emulator
 ```
 
-This drives the real game: it starts a new file, walks Link around his house, and checks savestates, screenshots, and resets. BizHawk is started if needed and left open.
+This drives the real game: it walks Link around his house, and checks savestates, screenshots, resets, and scenario runs. BizHawk is started if needed and left open. The first run plays a new game from power-on to make the `links_house` savestate, and later runs reuse it.
 
 ## How the bot configures BizHawk
 

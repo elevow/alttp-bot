@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -7,8 +7,9 @@ from alttp_bot.bridge import Bridge
 from alttp_bot.config import load_config
 from alttp_bot.emulator import BizHawkEmulator
 from alttp_bot.launcher import connect
+from alttp_bot.newgame import LINKS_HOUSE, LINKS_HOUSE_DESCRIPTION, start_new_game
 from alttp_bot.rom import verify_rom
-from helpers import MODE_DUNGEON, MODE_FILE_SELECT, MODE_NAME_ENTRY, game_mode, link_xy, tap_until
+from alttp_bot.states import StateLibrary
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -42,31 +43,19 @@ def bridge() -> Iterator[Bridge]:
 
 
 @pytest.fixture(scope="session")
-def house_state(bridge: Bridge, tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """A savestate with Link standing in his house, free to move. Played from power-on."""
-    bridge.reset()
-    tap_until(bridge, "Start", MODE_FILE_SELECT)
-    # A reset keeps the cartridge's save data, so the first file may already exist
-    # from an earlier run. If it does not, picking it leads to name entry first.
-    if tap_until(bridge, "A", MODE_NAME_ENTRY, MODE_DUNGEON) == MODE_NAME_ENTRY:
-        bridge.advance(2, ["A"])  # one letter is enough for a name
-        bridge.advance(20)
-        tap_until(bridge, "Start", MODE_FILE_SELECT)
-        tap_until(bridge, "A", MODE_DUNGEON)
-    # Sit through the opening dialog until a direction press actually moves Link.
-    for _ in range(600):
-        bridge.advance(2, ["A"])
-        bridge.advance(20)
-        if game_mode(bridge) == (MODE_DUNGEON, 0):
-            before = link_xy(bridge)
-            bridge.advance(30, ["Right"])
-            if link_xy(bridge) != before:
-                break
-    else:
-        pytest.fail("Link never became controllable")
-    path = tmp_path_factory.mktemp("states") / "house.State"
-    bridge.save_file(path)
-    return path
+def library() -> StateLibrary:
+    """The savestate library named in the config file."""
+    return StateLibrary(load_config().states_dir)
+
+
+@pytest.fixture(scope="session")
+def house_state(bridge: Bridge, library: StateLibrary) -> Path:
+    """The `links_house` savestate, played from power-on the first time it is needed."""
+    if LINKS_HOUSE not in library:
+        emu = BizHawkEmulator(bridge)
+        start_new_game(emu)
+        library.save(emu, LINKS_HOUSE, LINKS_HOUSE_DESCRIPTION)
+    return library.path(LINKS_HOUSE)
 
 
 @pytest.fixture
@@ -75,3 +64,20 @@ def emulator(bridge: Bridge, house_state: Path) -> BizHawkEmulator:
     emu = BizHawkEmulator(bridge)
     emu.load_state(house_state)
     return emu
+
+
+@pytest.fixture
+def emulator_at(bridge: Bridge, library: StateLibrary) -> Callable[[str], BizHawkEmulator]:
+    """Load a named savestate: `emulator_at("eastern_lobby")` returns the game at that point.
+
+    The test is skipped if the library has no state of that name.
+    """
+
+    def load(name: str) -> BizHawkEmulator:
+        if name not in library:
+            pytest.skip(f"no savestate named '{name}' in {library.root}")
+        emu = BizHawkEmulator(bridge)
+        library.load(emu, name)
+        return emu
+
+    return load

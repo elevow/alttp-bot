@@ -20,6 +20,8 @@ class Config:
     rom_path: Path
     host: str = DEFAULT_HOST
     port: int = DEFAULT_PORT
+    states_dir: Path = Path("states")
+    runs_dir: Path = Path("runs")
 
 
 def _table(data: dict[str, Any], name: str, source: Path) -> dict[str, Any]:
@@ -58,9 +60,17 @@ def load_config(path: Path | None = None) -> Config:
     if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
         raise ConfigError(f"{source}: [bridge] port must be a number from 1 to 65535")
 
+    folders = _table(data, "data", source)
+    states = folders.get("states", "states")
+    runs = folders.get("runs", "runs")
+    if not isinstance(states, str) or not isinstance(runs, str):
+        raise ConfigError(f"{source}: [data] states and runs must be folder paths")
+
     return Config(
         bizhawk_path=_path(_table(data, "bizhawk", source), "bizhawk", source),
         rom_path=_path(_table(data, "rom", source), "rom", source),
         host=host,
         port=port,
+        states_dir=(source.parent / Path(states).expanduser()).resolve(),
+        runs_dir=(source.parent / Path(runs).expanduser()).resolve(),
     )

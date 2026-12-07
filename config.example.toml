@@ -11,3 +11,9 @@ path = "Zelda no Densetsu (V1.0) (J).smc"
 # The bot listens here and BizHawk connects to it. Change the port if it is taken.
 host = "127.0.0.1"
 port = 43884
+
+[data]
+# Savestates the bot tests against, and the output of scenario runs. Both hold
+# game data and are git-ignored.
+states = "states"
+runs = "runs"
