@@ -71,18 +71,27 @@ BizHawk is running and the bridge connected on 127.0.0.1:43884.
   ...
 ```
 
-BizHawk stays open afterwards.
+BizHawk stays open afterwards, paused, waiting for a bot to connect. Running `launch` again while it is open just reconnects to it and reports the same details.
+
+## 6. Run the emulator tests
+
+```sh
+uv run pytest --emulator
+```
+
+This drives the real game: it starts a new file, walks Link around his house, and checks savestates, screenshots, and resets. BizHawk is started if needed and left open.
 
 ## How the bot configures BizHawk
 
 - **SNES core.** The bot uses the **BSNESv115+** core for its accuracy. BizHawk's own default for SNES is Snes9x, so the launcher starts BizHawk with a separate config file, `alttp-bot.ini`, next to `EmuHawk.exe`, and sets the core there. Your normal BizHawk settings in `config.ini` are never touched. Settings you change in a bot-launched BizHawk (controls, window size, sound) are saved to `alttp-bot.ini`.
-- **Bridge script.** `src/alttp_bot/lua/bridge.lua` is loaded through BizHawk's `--lua` option and talks to the bot over a local TCP socket. The bot is the server; BizHawk connects to it at startup, which is why BizHawk has to be started by `alttp-bot launch`, not by hand.
+- **Bridge script.** `src/alttp_bot/lua/bridge.lua` is loaded through BizHawk's `--lua` option and talks to the bot over a local TCP socket. The bot is the server; BizHawk connects to it at startup, which is why BizHawk has to be started by `alttp-bot launch`, not by hand. The details are in [bridge-protocol.md](bridge-protocol.md).
 
 ## Troubleshooting
 
 | Symptom | Likely cause |
 |---|---|
 | `Config file not found` | Step 3 was skipped, or you are not running from the repo root. Use `--config PATH` to point at it. |
-| `Could not listen on 127.0.0.1:43884` | Another bot-launched BizHawk is still open, or the port is taken. Close it or change `[bridge] port`. |
-| `the bridge did not connect` | Look at BizHawk's Lua Console window for a script error. |
+| `Could not listen on 127.0.0.1:43884` | Another bot process is still running, or something else has the port. Stop it or change `[bridge] port`. |
+| `the bridge did not connect` | Look for a dialog box in BizHawk, or a script error in its Lua Console window. |
+| `speaks protocol N` | BizHawk is running an old copy of the bridge script. Close BizHawk and launch again. |
 | Launch warns about the SNES core | `alttp-bot.ini` was edited by hand. Delete it and launch again. |

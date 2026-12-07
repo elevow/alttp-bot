@@ -6,8 +6,9 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from alttp_bot import __version__
+from alttp_bot.bridge import BridgeError
 from alttp_bot.config import ConfigError, load_config
-from alttp_bot.launcher import SNES_CORE, LaunchError, launch
+from alttp_bot.launcher import SNES_CORE, LaunchError, connect
 from alttp_bot.rom import TARGET_NAME, RomError, verify_rom
 
 
@@ -29,9 +30,11 @@ def build_parser() -> argparse.ArgumentParser:
         "path", type=Path, nargs="?", help="ROM file (default: the ROM named in the config file)"
     )
 
-    start = commands.add_parser("launch", help="start BizHawk with the ROM and the Lua bridge")
+    start = commands.add_parser(
+        "launch", help="start BizHawk with the ROM and the Lua bridge, if not already running"
+    )
     start.add_argument(
-        "--timeout", type=float, default=120.0, help="seconds to wait for the bridge to connect"
+        "--timeout", type=float, default=120.0, help="seconds to wait for BizHawk to start"
     )
     start.add_argument("--skip-verify", action="store_true", help="do not check the ROM first")
     return parser
@@ -50,11 +53,13 @@ def _launch(args: argparse.Namespace) -> int:
     config = load_config(args.config)
     if not args.skip_verify:
         verify_rom(config.rom_path)
-    hello = launch(config, timeout=args.timeout).hello
+    with connect(config, launch_timeout=args.timeout) as bridge:
+        fields = bridge.hello.fields
     print(f"BizHawk is running and the bridge connected on {config.host}:{config.port}.")
-    for key, value in hello.fields.items():
+    for key, value in fields.items():
         print(f"  {key}: {value}")
-    core = hello.fields.get("core")
+    print("It is paused, waiting for a bot to connect.")
+    core = fields.get("core")
     if core != SNES_CORE:
         print(
             f"warning: BizHawk reports SNES core {core!r}; expected {SNES_CORE!r}.", file=sys.stderr
@@ -70,7 +75,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _verify_rom(args)
         if args.command == "launch":
             return _launch(args)
-    except (ConfigError, RomError, LaunchError) as exc:
+    except (ConfigError, RomError, LaunchError, BridgeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     parser.print_help()

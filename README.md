@@ -38,11 +38,13 @@ uv run alttp-bot launch              # start BizHawk with the game and the bridg
 
 ```sh
 uv run pytest             # tests that do not need an emulator
-uv run pytest --emulator  # also run tests that drive a live BizHawk
+uv run pytest --emulator  # also run tests that drive a live BizHawk (starts it if needed)
 uv run ruff check         # lint
 uv run ruff format        # format
 uv run mypy               # type check
 ```
+
+The bot talks to BizHawk through a small Lua script; the [bridge protocol](docs/bridge-protocol.md) describes the commands.
 
 ## ROM
 
