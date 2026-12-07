@@ -1,0 +1,45 @@
+# ROMs and save data: never commit these. Supply your own legally dumped copy.
+*.smc
+*.sfc
+*.swc
+*.fig
+*.srm
+*.zip
+*.7z
+
+# Emulator savestates, movies, and BizHawk files
+*.State
+*.state
+*.bk2
+*.tasproj
+/BizHawk/
+/states/
+/fixtures/states/
+
+# Local configuration and run output
+config.toml
+/runs/
+/logs/
+*.log
+*.jsonl
+/recordings/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+.claude/settings.local.json
