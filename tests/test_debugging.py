@@ -1,9 +1,8 @@
-"""The debugging aids: game snapshots and events, the run log, the overlay, and GIFs."""
+"""The debugging aids: events, the run log, the overlay, and GIFs."""
 
 import io
 import json
 from collections.abc import Iterable
-from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -12,7 +11,6 @@ from PIL import Image
 from alttp_bot.bridge import Command
 from alttp_bot.capture import save_gif
 from alttp_bot.emulator import Button
-from alttp_bot.memory_map import INVENTORY, ITEM_NAMES
 from alttp_bot.overlay import LAYERS, Overlay, parse_layers
 from alttp_bot.runlog import (
     HEARTBEAT,
@@ -26,23 +24,8 @@ from alttp_bot.runlog import (
     read_log,
     write_log,
 )
-from alttp_bot.watch import SNAPSHOT_RANGES, Snapshot, events_between
-from toy import ToyEmulator
-
-HOUSE = Snapshot(
-    mode=0x07,
-    submode=0,
-    indoors=True,
-    x=2431,
-    y=8540,
-    area=0x2C,
-    room=0x0104,
-    camera_x=2304,
-    camera_y=8464,
-    max_health=24,
-    health=24,
-    items=bytes(len(ITEM_NAMES)),
-)
+from alttp_bot.watch import events_between
+from dumps import HOUSE, OUTSIDE_VALUES, state
 
 
 class Drawn:
@@ -56,59 +39,20 @@ class Drawn:
         return []
 
 
-# Snapshots and events
+# Events
 
 
-def test_snapshot_ranges_cover_every_item_slot() -> None:
-    assert SNAPSHOT_RANGES[-1] == INVENTORY.range == (INVENTORY.address, len(ITEM_NAMES))
-
-
-def test_snapshot_is_parsed_from_memory() -> None:
-    items = bytearray(len(ITEM_NAMES))
-    items[0x0A] = 1
-    data = [
-        bytes([0x07]),
-        bytes([0x00]),
-        bytes([1]),
-        (8540).to_bytes(2, "little"),
-        (2431).to_bytes(2, "little"),
-        (0x2C).to_bytes(2, "little"),
-        (0x0104).to_bytes(2, "little"),
-        (2304).to_bytes(2, "little"),
-        (8464).to_bytes(2, "little"),
-        bytes([24]),
-        bytes([24]),
-        bytes(items),
-    ]
-    snapshot = Snapshot.parse(data)
-    assert snapshot == replace(HOUSE, items=bytes(items))
-    assert snapshot.place == "room 0104"
-    assert snapshot.summary() == {
-        "mode": "07/00",
-        "place": "room 0104",
-        "x": 2431,
-        "y": 8540,
-        "health": 24,
-    }
-    assert replace(snapshot, indoors=False).place == "overworld 2C"
-    assert Snapshot.read(ToyEmulator()).place == "overworld 00"
-
-
-def test_events_between_snapshots() -> None:
+def test_events_between_states() -> None:
     assert events_between(HOUSE, HOUSE) == []
-    assert events_between(HOUSE, replace(HOUSE, x=2440)) == []
+    assert events_between(HOUSE, state(link_x=2440)) == []
 
-    outside = replace(HOUSE, mode=0x09, indoors=False)
-    assert events_between(HOUSE, outside) == [
+    assert events_between(HOUSE, state(OUTSIDE_VALUES)) == [
         {"kind": "mode", "from": "07", "to": "09"},
         {"kind": "place", "from": "room 0104", "to": "overworld 2C"},
     ]
-    assert events_between(HOUSE, replace(HOUSE, health=16)) == [{"kind": "damage", "amount": 8}]
-    assert events_between(replace(HOUSE, health=16), HOUSE) == [{"kind": "heal", "amount": 8}]
-
-    items = bytearray(len(ITEM_NAMES))
-    items[0x0A] = 1
-    assert events_between(HOUSE, replace(HOUSE, items=bytes(items))) == [
+    assert events_between(HOUSE, state(health=16)) == [{"kind": "damage", "amount": 8}]
+    assert events_between(state(health=16), HOUSE) == [{"kind": "heal", "amount": 8}]
+    assert events_between(HOUSE, state(lamp=1)) == [
         {"kind": "item", "item": "lamp", "from": 0, "to": 1}
     ]
 
@@ -124,7 +68,7 @@ def test_log_keeps_changes_and_a_heartbeat() -> None:
         if i == 40:
             trace.decide("walk right")
         buttons = Button.DOWN if i < 40 else Button.RIGHT
-        log.record(i, 1000 + i, buttons, trace, replace(HOUSE, y=8540 + i))
+        log.record(i, 1000 + i, buttons, trace, state(link_y=8540 + i))
     assert [entry["i"] for entry in log.entries] == [1, HEARTBEAT, 40, 2 * HEARTBEAT]
 
     first = log.entries[0]
@@ -145,7 +89,7 @@ def test_log_records_game_and_behaviour_events() -> None:
     log.record(0, 100, Button.NONE, trace, HOUSE, force=True)
     log.record(1, 101, Button.NONE, trace, HOUSE)
     trace.event("stuck", tries=3)
-    log.record(2, 102, Button.NONE, trace, replace(HOUSE, health=20))
+    log.record(2, 102, Button.NONE, trace, state(health=20))
     # Frame 1 changed nothing, so it has no entry.
     assert [entry["i"] for entry in log.entries] == [0, 2]
     assert log.entries[1]["events"] == [
@@ -155,7 +99,7 @@ def test_log_records_game_and_behaviour_events() -> None:
     assert "events" not in log.entries[0]
 
     # A second record on the same frame adds to the entry instead of repeating it.
-    log.record(2, 102, Button.NONE, trace, replace(HOUSE, health=20), [{"kind": "result"}], True)
+    log.record(2, 102, Button.NONE, trace, state(health=20), [{"kind": "result"}], True)
     assert len(log.entries) == 2
     assert log.entries[1]["events"][-1] == {"kind": "result"}
 
@@ -193,7 +137,7 @@ def test_log_timeline_shows_changes_and_events() -> None:
     trace.decide("walk down")
     log.record(0, 100, Button.NONE, trace, HOUSE, force=True)
     for i in range(1, 2 * HEARTBEAT + 1):
-        after = replace(HOUSE, health=16) if i >= 45 else HOUSE
+        after = state(health=16) if i >= 45 else HOUSE
         log.record(i, 100 + i, Button.DOWN, trace, after)
 
     rows = format_log(log.entries).splitlines()

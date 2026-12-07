@@ -12,11 +12,11 @@ from pathlib import Path
 
 from alttp_bot.bridge import BridgeError
 from alttp_bot.emulator import Button, Emulator, EmulatorError
+from alttp_bot.gamestate import STATE_RANGES, GameState
 from alttp_bot.overlay import Overlay
 from alttp_bot.replay import InputRecorder, Replay
 from alttp_bot.runlog import Entry, RunLog, Trace, button_names, log_path_for, write_log
 from alttp_bot.states import StateLibrary, file_sha256
-from alttp_bot.watch import SNAPSHOT_RANGES, Snapshot
 
 type Controller = Callable[[Emulator], Button]
 """Called once per frame: look at the game, return the buttons to hold next."""
@@ -87,13 +87,13 @@ class ScenarioReport:
         return line
 
 
-def _draw(overlay: Overlay, trace: Trace, snapshot: Snapshot, buttons: Button) -> None:
+def _draw(overlay: Overlay, trace: Trace, state: GameState, buttons: Button) -> None:
     if not overlay.active:
         return
     overlay.hud(trace.goals, trace.decision, button_names(buttons))
-    overlay.box(snapshot.x, snapshot.y + 8, 16, 16)  # the part of Link that touches things
+    overlay.box(*state.link.body)
     overlay.flush()
-    overlay.set_camera(snapshot.camera_x, snapshot.camera_y)
+    overlay.set_camera(*state.camera)
 
 
 def run_once(
@@ -111,13 +111,13 @@ def run_once(
     trace = Trace(overlay)
     log = RunLog()
 
-    snapshot = Snapshot.read(recorder)
-    trace.overlay.set_camera(snapshot.camera_x, snapshot.camera_y)
-    log.record(0, recorder.frame, Button.NONE, trace, snapshot, force=True)
+    state = GameState.read(recorder)
+    trace.overlay.set_camera(*state.camera)
+    log.record(0, recorder.frame, Button.NONE, trace, state, force=True)
     if warmup:
         trace.decide("idle, to vary the start frame")
-        snapshot = Snapshot.parse(recorder.step_and_read(Button.NONE, SNAPSHOT_RANGES, warmup))
-        log.record(recorder.frames, recorder.frame, Button.NONE, trace, snapshot)
+        state = GameState.from_blocks(recorder.step_and_read(Button.NONE, STATE_RANGES, warmup))
+        log.record(recorder.frames, recorder.frame, Button.NONE, trace, state)
         trace.decide("")
 
     success, error = False, ""
@@ -128,9 +128,9 @@ def run_once(
             if success or recorder.frames - warmup >= scenario.frame_budget:
                 break
             buttons = controller(recorder)
-            snapshot = Snapshot.parse(recorder.step_and_read(buttons, SNAPSHOT_RANGES))
-            log.record(recorder.frames, recorder.frame, buttons, trace, snapshot)
-            _draw(trace.overlay, trace, snapshot, buttons)
+            state = GameState.from_blocks(recorder.step_and_read(buttons, STATE_RANGES))
+            log.record(recorder.frames, recorder.frame, buttons, trace, state)
+            _draw(trace.overlay, trace, state, buttons)
     except (BridgeError, EmulatorError):
         raise  # the emulator is in trouble, not the behaviour
     except Exception as exc:
@@ -145,7 +145,7 @@ def run_once(
         recorder.frame,
         Button.NONE,
         trace,
-        Snapshot.read(recorder),
+        GameState.read(recorder),
         [outcome],
         True,
     )

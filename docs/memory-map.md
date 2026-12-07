@@ -17,6 +17,8 @@ ranges = [mm.MODE.range, mm.ROOM.range]  # for step_and_read
 mode = mm.MODE.decode(data[0])
 ```
 
+Most code should not read entries one by one. It should take a [`GameState`](gamestate.md), which reads everything it needs in one batch. For other batches, `plan_ranges(entries)` joins nearby entries into a few blocks and a `MemoryView` looks entries up in what was read.
+
 An entry has a name, an address, a size in bytes, a meaning, and the name the disassembly gives it. Values are plain numbers, read little-endian as the console stores them. A table, such as the inventory or the per-room flags, is one entry with a `count`; `at(index)` gives one of its values and `read_all` gives them all.
 
 The module also names the values that code compares against, such as `MODE_OVERWORLD`, `FACING_DOWN` and `NO_DUNGEON`, and the bits inside flag words, through `chest_bit`, `dungeon_bit` and the `ROOM_FLAG_` and `PENDANT_` constants.

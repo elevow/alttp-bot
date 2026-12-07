@@ -12,7 +12,9 @@ and not yet confirmed here, usually because no savestate reaches a moment where
 they change. Numbers are little-endian, as the console stores them.
 """
 
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from typing import Self
 
 from alttp_bot.emulator import WRAM_START, Emulator, MemoryRange
 
@@ -443,3 +445,73 @@ def markdown_table() -> str:
             f"| `{entry.symbol}` | {'yes' if entry.verified else 'no'} |"
         )
     return "\n".join(rows)
+
+
+def plan_ranges(entries: Iterable[Entry], gap: int = 32) -> list[MemoryRange]:
+    """The fewest ranges that cover `entries`, joining ones within `gap` bytes of each other.
+
+    Reading a few slightly larger blocks is cheaper than many tiny ones.
+    """
+    merged: list[list[int]] = []
+    for start, length in sorted(entry.range for entry in entries):
+        if merged and start - merged[-1][1] <= gap:
+            merged[-1][1] = max(merged[-1][1], start + length)
+        else:
+            merged.append([start, start + length])
+    return [(start, end - start) for start, end in merged]
+
+
+class MemoryView:
+    """Bytes read from the game in one go, looked up by map entry."""
+
+    def __init__(self, ranges: Sequence[MemoryRange], blocks: Sequence[bytes]) -> None:
+        if len(ranges) != len(blocks) or any(
+            length != len(block) for (_, length), block in zip(ranges, blocks, strict=False)
+        ):
+            raise ValueError("the blocks do not match the ranges they were read from")
+        self.ranges = tuple(ranges)
+        self.blocks = tuple(bytes(block) for block in blocks)
+
+    @classmethod
+    def read(cls, emulator: Emulator, ranges: Sequence[MemoryRange]) -> Self:
+        return cls(ranges, emulator.read_many(ranges))
+
+    @classmethod
+    def blank(cls, ranges: Sequence[MemoryRange]) -> Self:
+        """All zeroes. A starting point for building memory by hand in tests."""
+        return cls(ranges, [bytes(length) for _, length in ranges])
+
+    def _find(self, entry: Entry) -> tuple[int, int]:
+        address, length = entry.range
+        for index, (start, size) in enumerate(self.ranges):
+            if start <= address and address + length <= start + size:
+                return index, address - start
+        raise KeyError(f"{entry.name} is not in the memory that was read")
+
+    def raw(self, entry: Entry) -> bytes:
+        index, offset = self._find(entry)
+        return self.blocks[index][offset : offset + entry.size * entry.count]
+
+    def value(self, entry: Entry) -> int:
+        return entry.decode(self.raw(entry))
+
+    def values(self, entry: Entry) -> tuple[int, ...]:
+        return entry.decode_all(self.raw(entry))
+
+    def with_values(self, values: Mapping[Entry, int]) -> Self:
+        """A copy with some single values changed."""
+        blocks = [bytearray(block) for block in self.blocks]
+        for entry, value in values.items():
+            index, offset = self._find(entry)
+            if entry.count != 1:
+                raise ValueError(f"{entry.name} is a table; set one of its values with at()")
+            blocks[index][offset : offset + entry.size] = value.to_bytes(entry.size, "little")
+        return type(self)(self.ranges, [bytes(block) for block in blocks])
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, MemoryView):
+            return NotImplemented
+        return self.ranges == other.ranges and self.blocks == other.blocks
+
+    def __hash__(self) -> int:
+        return hash((self.ranges, self.blocks))

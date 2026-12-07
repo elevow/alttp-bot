@@ -46,7 +46,7 @@ uv run mypy               # type check
 
 Bot code talks to the game through the [`Emulator` interface](docs/emulator.md), which has a real implementation and a replay-based fake for tests. Underneath, a small Lua script inside BizHawk speaks the [bridge protocol](docs/bridge-protocol.md).
 
-Everything the bot knows about where the game keeps its state is in the [memory map](docs/memory-map.md), which is checked against the real game.
+Everything the bot knows about where the game keeps its state is in the [memory map](docs/memory-map.md), which is checked against the real game. Decision code reads one immutable [game state](docs/gamestate.md) per frame, built from that map.
 
 Behaviours are developed against savestates, not playthroughs: a [scenario](docs/scenarios.md) starts from a named savestate, runs a behaviour many times with varied timing, and reports how often it succeeded.
 

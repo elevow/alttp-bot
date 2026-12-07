@@ -60,7 +60,7 @@ A log is a JSON-lines file named like its replay: `leave_house-003-fail.replay.j
 | `buttons` | What was held on the frame that led here |
 | `goals` | The bot's goal stack, outermost first |
 | `decision` | Why it pressed what it pressed |
-| `state` | Game mode and submode, the room or overworld screen, Link's position and health |
+| `state` | Game mode and submode, the room or overworld screen, Link's position and health, from the [game state](gamestate.md) |
 | `events` | What happened on this frame, if anything |
 
 A line is written whenever the buttons, goals or decision change, whenever there is an event, and every 30 frames otherwise. Nothing is lost by the gaps: the replay holds every frame.

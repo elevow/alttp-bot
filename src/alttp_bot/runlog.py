@@ -12,8 +12,9 @@ from pathlib import Path
 from typing import Any
 
 from alttp_bot.emulator import Button
+from alttp_bot.gamestate import GameState
 from alttp_bot.overlay import Overlay
-from alttp_bot.watch import Snapshot, events_between
+from alttp_bot.watch import events_between
 
 HEARTBEAT = 30
 
@@ -59,7 +60,7 @@ class RunLog:
 
     def __init__(self) -> None:
         self.entries: list[Entry] = []
-        self._last: Snapshot | None = None
+        self._last: GameState | None = None
         self._last_key: tuple[Any, ...] | None = None
 
     def record(
@@ -68,14 +69,14 @@ class RunLog:
         frame: int,
         buttons: Button,
         trace: Trace,
-        snapshot: Snapshot,
+        state: GameState,
         extra_events: list[Entry] | None = None,
         force: bool = False,
     ) -> None:
         """Note the state after replay frame `index`, reached by holding `buttons`."""
-        events = events_between(self._last, snapshot) if self._last else []
+        events = events_between(self._last, state) if self._last else []
         events += trace.take_events() + (extra_events or [])
-        self._last = snapshot
+        self._last = state
         key = (buttons, trace.goals, trace.decision)
         if self.entries and self.entries[-1]["i"] == index:
             if events:  # no frame has run since the last entry, so add to it
@@ -90,7 +91,7 @@ class RunLog:
             "buttons": button_names(buttons),
             "goals": list(trace.goals),
             "decision": trace.decision,
-            "state": snapshot.summary(),
+            "state": state.summary(),
         }
         if events:
             entry["events"] = events

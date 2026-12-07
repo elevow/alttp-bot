@@ -13,6 +13,7 @@ from alttp_bot.bridge import BridgeError
 from alttp_bot.capture import save_gif
 from alttp_bot.config import Config, ConfigError, load_config
 from alttp_bot.emulator import BizHawkEmulator, Button, EmulatorError, Recording
+from alttp_bot.gamestate import GameState
 from alttp_bot.harness import RunResult, run_scenario
 from alttp_bot.launcher import SNES_CORE, LaunchError, connect
 from alttp_bot.memory_map import ENTRIES, markdown_table
@@ -31,7 +32,6 @@ from alttp_bot.runlog import (
 from alttp_bot.scenarios import SCENARIOS
 from alttp_bot.states import StateError, StateLibrary
 from alttp_bot.verify_memory import format_checks, verify_memory
-from alttp_bot.watch import Snapshot
 
 
 class UsageError(Exception):
@@ -80,6 +80,12 @@ def build_parser() -> argparse.ArgumentParser:
     save = state_commands.add_parser("save", help="save BizHawk's current state under a name")
     save.add_argument("name")
     save.add_argument("--description", default="", help="what this state is, for the manifest")
+    show = state_commands.add_parser(
+        "show", help="print what the bot reads from the game, now or in a named state"
+    )
+    show.add_argument(
+        "name", nargs="?", help="a savestate to load first; default: the game as it is"
+    )
     load = state_commands.add_parser("load", help="put BizHawk into a named state")
     load.add_argument("name")
     state_commands.add_parser(
@@ -205,10 +211,15 @@ def _state(args: argparse.Namespace) -> int:
         for entry in entries:
             print(f"{entry.name:<24} frame {entry.frame:<8} {entry.description}")
         return 0
-    if args.action == "load":
+    if args.action == "load" or (args.action == "show" and args.name):
         library.path(args.name)  # fail before starting BizHawk if the state is missing
     with _fast_emulator(config) as emulator:
         try:
+            if args.action == "show":
+                if args.name:
+                    library.load(emulator, args.name)
+                print(GameState.read(emulator).describe())
+                return 0
             if args.action == "load":
                 entry = library.load(emulator, args.name)
                 print(f"Loaded {entry.name} (frame {entry.frame}).")
@@ -333,9 +344,9 @@ def _replay(args: argparse.Namespace) -> int:
             entry = entry_at(entries, position)
             if entry:
                 overlay.hud(entry["goals"], entry["decision"], entry["buttons"])
-            now = Snapshot.read(emulator)
-            overlay.set_camera(now.camera_x, now.camera_y)
-            overlay.box(now.x, now.y + 8, 16, 16)
+            now = GameState.read(emulator)
+            overlay.set_camera(*now.camera)
+            overlay.box(*now.link.body)
             overlay.flush()
 
         def picture() -> None:

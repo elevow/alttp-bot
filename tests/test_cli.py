@@ -146,3 +146,12 @@ def test_bad_overlay_layer(toy_config: list[str], capsys: pytest.CaptureFixture[
     main([*toy_config, "state", "save", "start"])
     assert main([*toy_config, "scenario", "run", "walk", "--overlay", "sparkles"]) == 1
     assert "unknown overlay layer" in capsys.readouterr().err
+
+
+def test_state_show_command(toy_config: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    assert main([*toy_config, "state", "show"]) == 0
+    out = capsys.readouterr().out
+    assert "place    overworld 00" in out
+    assert "health   0 of 0 hearts" in out
+    assert main([*toy_config, "state", "show", "nowhere"]) == 1
+    assert "no savestate named 'nowhere'" in capsys.readouterr().err
