@@ -54,7 +54,10 @@ class FakeBizHawk:
                 request = rest[: int(prefix)].decode()
                 buffer = rest[int(prefix) :]
                 self.requests.append(request)
-                self._sock.sendall(self._respond(request))
+                try:
+                    self._sock.sendall(self._respond(request))
+                except OSError:
+                    return
 
     def close(self) -> None:
         self._sock.close()

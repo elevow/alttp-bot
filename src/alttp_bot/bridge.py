@@ -7,6 +7,7 @@ BizHawk runs them in order and answers once. See docs/bridge-protocol.md.
 import contextlib
 import socket
 import struct
+import sys
 import tempfile
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -303,7 +304,9 @@ class BridgeListener:
         # Close with a reset, never a graceful shutdown, even if this process is killed.
         # BizHawk's receive call spins forever on a graceful close but fails cleanly on a
         # reset, which lets the bridge script notice and wait for the next bot.
-        conn.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("hh", 1, 0))
+        # The linger option is two 16-bit fields on Windows and two ints elsewhere.
+        linger = struct.pack("hh" if sys.platform == "win32" else "ii", 1, 0)
+        conn.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, linger)
         try:
             return Bridge(conn)
         except BaseException:
