@@ -33,9 +33,11 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
 [tool.mypy]
 strict = true
 files = ["src", "tests"]
+mypy_path = ["tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests"]
 addopts = "--strict-markers"
 markers = [
     "needs_emulator: test drives a real BizHawk instance; skipped unless --emulator is given",

@@ -200,27 +200,33 @@ class Bridge:
 
     def advance(self, frames: int = 1, buttons: Iterable[str] = ()) -> int:
         """Run frames with the given buttons held. Returns the emulator's frame count."""
-        timeout = self.timeout + frames * _SECONDS_PER_FRAME
-        return int(self._one(*advance_command(frames, buttons), timeout=timeout))
+        command = advance_command(frames, buttons)
+        return int(self._one(*command, timeout=self.advance_timeout(frames)))
+
+    def advance_timeout(self, frames: int) -> float:
+        """How long to wait for a request that advances this many frames."""
+        return self.timeout + frames * _SECONDS_PER_FRAME
 
     def save_slot(self, slot: int) -> None:
         self._one("save_slot", slot)
 
-    def load_slot(self, slot: int) -> None:
-        self._one("load_slot", slot)
+    def load_slot(self, slot: int) -> int:
+        """Returns the frame count of the loaded state."""
+        return int(self._one("load_slot", slot))
 
     def save_file(self, path: Path) -> None:
         self._one("save_file", str(path.resolve()))
 
-    def load_file(self, path: Path) -> None:
-        self._one("load_file", str(path.resolve()))
+    def load_file(self, path: Path) -> int:
+        """Returns the frame count of the loaded state."""
+        return int(self._one("load_file", str(path.resolve())))
 
     def screenshot(self, path: Path) -> None:
         self._one("screenshot", str(path.resolve()))
 
-    def reset(self) -> None:
-        """Power-cycle the console."""
-        self._one("reset")
+    def reset(self) -> int:
+        """Power-cycle the console. Returns the frame count, which restarts from 0."""
+        return int(self._one("reset"))
 
     def set_speed(self, percent: int) -> None:
         """100 is real time. BizHawk allows up to 6400."""

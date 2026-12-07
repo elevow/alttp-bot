@@ -83,6 +83,7 @@ This drives the real game: it starts a new file, walks Link around his house, an
 
 ## How the bot configures BizHawk
 
+- **Rewind.** The same file turns off BizHawk's rewind feature, which the bot never uses and which slows emulation.
 - **SNES core.** The bot uses the **BSNESv115+** core for its accuracy. BizHawk's own default for SNES is Snes9x, so the launcher starts BizHawk with a separate config file, `alttp-bot.ini`, next to `EmuHawk.exe`, and sets the core there. Your normal BizHawk settings in `config.ini` are never touched. Settings you change in a bot-launched BizHawk (controls, window size, sound) are saved to `alttp-bot.ini`.
 - **Bridge script.** `src/alttp_bot/lua/bridge.lua` is loaded through BizHawk's `--lua` option and talks to the bot over a local TCP socket. The bot is the server; BizHawk connects to it at startup, which is why BizHawk has to be started by `alttp-bot launch`, not by hand. The details are in [bridge-protocol.md](bridge-protocol.md).
 

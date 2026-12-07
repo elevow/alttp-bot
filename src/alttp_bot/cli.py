@@ -6,8 +6,10 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from alttp_bot import __version__
+from alttp_bot.benchmark import format_results, run_benchmark
 from alttp_bot.bridge import BridgeError
 from alttp_bot.config import ConfigError, load_config
+from alttp_bot.emulator import BizHawkEmulator, EmulatorError
 from alttp_bot.launcher import SNES_CORE, LaunchError, connect
 from alttp_bot.rom import TARGET_NAME, RomError, verify_rom
 
@@ -37,6 +39,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--timeout", type=float, default=120.0, help="seconds to wait for BizHawk to start"
     )
     start.add_argument("--skip-verify", action="store_true", help="do not check the ROM first")
+
+    bench = commands.add_parser("benchmark", help="measure how fast the emulator can be stepped")
+    bench.add_argument("--frames", type=int, default=600, help="frames per measurement")
     return parser
 
 
@@ -67,6 +72,12 @@ def _launch(args: argparse.Namespace) -> int:
     return 0
 
 
+def _benchmark(args: argparse.Namespace) -> int:
+    with BizHawkEmulator.open(load_config(args.config)) as emulator:
+        print(format_results(run_benchmark(emulator, frames=args.frames)))
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -75,7 +86,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _verify_rom(args)
         if args.command == "launch":
             return _launch(args)
-    except (ConfigError, RomError, LaunchError, BridgeError) as exc:
+        if args.command == "benchmark":
+            return _benchmark(args)
+    except (ConfigError, RomError, LaunchError, BridgeError, EmulatorError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     parser.print_help()

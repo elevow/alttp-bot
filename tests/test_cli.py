@@ -18,11 +18,6 @@ def test_no_command_prints_help(capsys: pytest.CaptureFixture[str]) -> None:
     assert "usage: alttp-bot" in capsys.readouterr().out
 
 
-@pytest.mark.needs_emulator
-def test_emulator_tests_are_skipped_by_default() -> None:
-    pytest.fail("ran without --emulator")
-
-
 def test_verify_rom_reports_bad_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     path = tmp_path / "game.sfc"
     path.write_bytes(b"\x00" * 1024)

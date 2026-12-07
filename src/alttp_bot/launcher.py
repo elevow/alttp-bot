@@ -22,7 +22,10 @@ class LaunchError(Exception):
 
 
 def ensure_bizhawk_config(bizhawk_dir: Path) -> Path:
-    """Create or update the bot's own BizHawk config so SNES games use the BSNES core.
+    """Create or update the bot's own BizHawk config.
+
+    It makes SNES games use the BSNES core, and turns off rewind, which the bot
+    never uses and which slows emulation by several percent.
 
     This is a separate file from BizHawk's default config.ini, so the bot never
     changes settings used when BizHawk is started by hand.
@@ -38,11 +41,18 @@ def ensure_bizhawk_config(bizhawk_dir: Path) -> Path:
             loaded = None
         if isinstance(loaded, dict):
             settings = fresh | loaded
-    cores = settings.get("PreferredCores")
-    if not isinstance(cores, dict):
-        cores = settings["PreferredCores"] = {}
-    if cores.get("SNES") != SNES_CORE or not path.exists():
-        cores["SNES"] = SNES_CORE
+    changed = not path.exists()
+    for section, key, value in (
+        ("PreferredCores", "SNES", SNES_CORE),
+        ("Rewind", "Enabled", False),
+    ):
+        table = settings.get(section)
+        if not isinstance(table, dict):
+            table = settings[section] = {}
+        if table.get(key) != value:
+            table[key] = value
+            changed = True
+    if changed:
         path.write_text(json.dumps(settings, indent=2), encoding="utf-8")
     return path
 

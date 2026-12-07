@@ -44,7 +44,11 @@ uv run ruff format        # format
 uv run mypy               # type check
 ```
 
-The bot talks to BizHawk through a small Lua script; the [bridge protocol](docs/bridge-protocol.md) describes the commands.
+Bot code talks to the game through the [`Emulator` interface](docs/emulator.md), which has a real implementation and a replay-based fake for tests. Underneath, a small Lua script inside BizHawk speaks the [bridge protocol](docs/bridge-protocol.md).
+
+```sh
+uv run alttp-bot benchmark   # how fast the emulator can be stepped on this machine
+```
 
 ## ROM
 

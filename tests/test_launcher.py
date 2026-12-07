@@ -34,15 +34,21 @@ def test_command_puts_rom_last(tmp_path: Path) -> None:
 def test_bizhawk_config_is_created(tmp_path: Path) -> None:
     settings = json.loads(ensure_bizhawk_config(tmp_path).read_text())
     assert settings["PreferredCores"]["SNES"] == SNES_CORE
+    assert settings["Rewind"]["Enabled"] is False
     assert settings["LastWrittenFrom"] == BIZHAWK_VERSION
 
 
 def test_bizhawk_config_keeps_other_settings(tmp_path: Path) -> None:
-    existing = {"PreferredCores": {"SNES": "Snes9x", "NES": "NesHawk"}, "SoundVolume": 40}
+    existing = {
+        "PreferredCores": {"SNES": "Snes9x", "NES": "NesHawk"},
+        "Rewind": {"Enabled": True, "BufferSize": 512},
+        "SoundVolume": 40,
+    }
     # BizHawk writes its config with a byte order mark.
     (tmp_path / BIZHAWK_CONFIG_NAME).write_text(json.dumps(existing), encoding="utf-8-sig")
     settings = json.loads(ensure_bizhawk_config(tmp_path).read_text())
     assert settings["PreferredCores"] == {"SNES": SNES_CORE, "NES": "NesHawk"}
+    assert settings["Rewind"] == {"Enabled": False, "BufferSize": 512}
     assert settings["SoundVolume"] == 40
 
 

@@ -23,9 +23,23 @@ for _, name in ipairs({ "Up", "Down", "Left", "Right", "Select", "Start", "Y", "
     BUTTONS[name] = true
 end
 
-local HEX = {}
-for i = 0, 255 do
-    HEX[i] = string.format("%02x", i)
+-- Hex-encode a binary string. Formatting many bytes per call is several times
+-- faster than building the result one byte at a time.
+local HEX_CHUNK = 200
+local HEX_FORMAT = string.rep("%02x", HEX_CHUNK)
+
+local function to_hex(data)
+    local out = {}
+    local length = #data
+    local at = 1
+    while at + HEX_CHUNK - 1 <= length do
+        out[#out + 1] = string.format(HEX_FORMAT, string.byte(data, at, at + HEX_CHUNK - 1))
+        at = at + HEX_CHUNK
+    end
+    if at <= length then
+        out[#out + 1] = string.format(string.rep("%02x", length - at + 1), string.byte(data, at, length))
+    end
+    return table.concat(out)
 end
 
 -- True while emulation is paused because this script paused it, not the user.
@@ -144,12 +158,7 @@ function commands.read(args)
     local size = domain_size(args[1])
     local address = integer(args[2], "address", 0, size - 1)
     local length = integer(args[3], "length", 1, size - address)
-    local bytes = memory.read_bytes_as_array(address, length, args[1])
-    local out = {}
-    for i = 1, length do
-        out[i] = HEX[bytes[i]]
-    end
-    return table.concat(out)
+    return to_hex(memory.read_bytes_as_binary_string(address, length, args[1]))
 end
 
 -- advance <frames> [<button>,<button>...]: run frames with those buttons held.
