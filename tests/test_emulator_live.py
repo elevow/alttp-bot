@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from alttp_bot import memory_map as mm
 from alttp_bot.benchmark import REAL_TIME_FPS, run_benchmark
 from alttp_bot.emulator import (
     WRAM_SIZE,
@@ -18,9 +19,9 @@ from alttp_bot.emulator import (
 
 pytestmark = pytest.mark.needs_emulator
 
-LINK_Y = 0x7E0020
-LINK_X = 0x7E0022
-WATCHED = [(0x7E0000, 0x400), (0x7EF000, 0x500)]
+LINK_Y = mm.LINK_Y.address
+LINK_X = mm.LINK_X.address
+WATCHED = [(WRAM_START, 0x400), mm.SAVE_DATA]
 
 
 def link_x(emulator: Emulator) -> int:

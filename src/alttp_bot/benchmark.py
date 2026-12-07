@@ -6,14 +6,15 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from alttp_bot.emulator import BizHawkEmulator, Button, MemoryRange
+from alttp_bot.memory_map import COLLISION_MAPS, LOW_MEMORY, SAVE_DATA
 
 REAL_TIME_FPS = 60.0
 
 # What the bot needs on a typical frame: Link, sprites, and other live game state in
 # low memory, plus the save data block (inventory, health, progress).
-TYPICAL_READ: tuple[MemoryRange, ...] = ((0x7E0000, 0x1000), (0x7EF000, 0x500))
+TYPICAL_READ: tuple[MemoryRange, ...] = (LOW_MEMORY, SAVE_DATA)
 # The same, plus both layers of a dungeon room's collision map.
-HEAVY_READ: tuple[MemoryRange, ...] = (*TYPICAL_READ, (0x7F2000, 0x2000), (0x7F3000, 0x2000))
+HEAVY_READ: tuple[MemoryRange, ...] = (*TYPICAL_READ, COLLISION_MAPS)
 
 
 @dataclass(frozen=True)

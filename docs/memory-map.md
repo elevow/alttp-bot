@@ -1,0 +1,133 @@
+# The memory map
+
+The bot plays by reading the game's memory. [`memory_map.py`](../src/alttp_bot/memory_map.py) is the one place that says where things are: every address the bot reads has a named entry there, and no other module may hold an address. A test enforces that.
+
+## Using an entry
+
+```python
+from alttp_bot import memory_map as mm
+
+health = mm.HEALTH.read(emulator)  # one value
+x, y = mm.read_values(emulator, mm.LINK_X, mm.LINK_Y)  # several, in one round trip
+
+flags = mm.ROOM_FLAGS.at(0x104).read(emulator)  # one value of a table
+opened = flags & mm.chest_bit(0) != 0
+
+ranges = [mm.MODE.range, mm.ROOM.range]  # for step_and_read
+mode = mm.MODE.decode(data[0])
+```
+
+An entry has a name, an address, a size in bytes, a meaning, and the name the disassembly gives it. Values are plain numbers, read little-endian as the console stores them. A table, such as the inventory or the per-room flags, is one entry with a `count`; `at(index)` gives one of its values and `read_all` gives them all.
+
+The module also names the values that code compares against, such as `MODE_OVERWORLD`, `FACING_DOWN` and `NO_DUNGEON`, and the bits inside flag words, through `chest_bit`, `dungeon_bit` and the `ROOM_FLAG_` and `PENDANT_` constants.
+
+## Where the entries come from
+
+Each entry cites the [public disassembly](https://github.com/spannerisms/jpdasm) of the Japan 1.0 ROM, which is the revision this project targets. Its files `symbols_wram.asm` and `symbols_sram.asm` name and describe work RAM and the save data. The "Disassembly name" column below is the name to search for in those files.
+
+A citation is not proof, so each entry is also marked verified or not. Verified means the check described next saw the entry hold the documented value on the real game. Unverified entries are transcribed from the disassembly and have not been confirmed here yet, mostly because no savestate reaches a moment where they change. Treat them with suspicion, and add a check when a savestate that exercises one exists.
+
+## Checking the map against the game
+
+```sh
+uv run alttp-bot memory verify
+```
+
+This loads the `links_house` [savestate](scenarios.md) and plays a few known inputs, checking entries as it goes:
+
+- **At the start:** game mode, room number, three hearts of health, an empty inventory, and Link's position lying inside the room his room number names.
+- **Walking each way:** the facing value, the controller bits, and that the right coordinate moves in the right direction while the other stays put.
+- **Opening the chest:** the room's chest bit, the same bit in the saved room flags, the lamp arriving in the inventory, and the text box mode.
+- **Walking out of the door:** overworld mode, the screen number, and Link's position lying inside that screen.
+
+It prints every check and exits with an error if any fails. The same checks run in the test suite under `pytest --emulator`, which also fails if an entry is marked verified without a check, or checked without being marked.
+
+`alttp-bot memory list` prints the map. With `--markdown` it prints the table below; a test fails if this page falls out of step with the code.
+
+## The entries
+
+| Name | Address | Bytes | Meaning | Disassembly name | Verified |
+|---|---|---|---|---|---|
+| `mode` | `$7E0010` | 1 | Main game mode. See the MODE_ values | `MODE` | yes |
+| `submode` | `$7E0011` | 1 | Step within the main mode; 0 is normal play | `SUBMODE` | yes |
+| `frame_counter` | `$7E001A` | 1 | Goes up by one every frame the game does not lag | `FRAME` | yes |
+| `indoors` | `$7E001B` | 1 | 1 indoors, 0 on the overworld | `INDOORS` | yes |
+| `link_y` | `$7E0020` | 2 | Link's Y in the world, in pixels | `POSY` | yes |
+| `link_x` | `$7E0022` | 2 | Link's X in the world, in pixels | `POSX` | yes |
+| `link_z` | `$7E0024` | 2 | Link's height off the ground; FFFF when on it | `POSZ` | yes |
+| `facing` | `$7E002F` | 1 | The way Link faces. See the FACING_ values | `LDIR` | yes |
+| `hurt_timer` | `$7E0046` | 1 | Counts down while Link reels from damage | `INPAIN` | no |
+| `recoil` | `$7E004D` | 1 | 0 none; 1 knocked back, hurt, or entering or leaving water; 2 hopping a ledge | `JUMPING` | no |
+| `link_state` | `$7E005D` | 1 | Which of Link's state handlers is running; 0 is standing or walking | `LINKDO` | no |
+| `overworld_screen` | `$7E008A` | 2 | Overworld screen number. Bit 6 means Dark World. Only current while outdoors | `OWSCR` | yes |
+| `room` | `$7E00A0` | 2 | Indoor room number. Only current while indoors | `ROOM` | yes |
+| `previous_room` | `$7E00A2` | 2 | The room Link was in before | `PREVROOM` | no |
+| `floor` | `$7E00A4` | 1 | Dungeon floor: 0 is the first floor, negative is a basement | `FLOOR` | no |
+| `camera_x` | `$7E00E2` | 2 | World X of the left edge of the picture | `BG2H` | yes |
+| `camera_y` | `$7E00E8` | 2 | World Y of the top edge of the picture | `BG2V` | yes |
+| `link_layer` | `$7E00EE` | 1 | The layer Link is on: 0 upper, 1 lower, 2 jumping, 3 lower spiral stairs | `LAYER` | no |
+| `joypad_held` | `$7E00F0` | 1 | Buttons held: B 80, Y 40, Select 20, Start 10, Up 08, Down 04, Left 02, Right 01 | `JOY1AALL` | yes |
+| `joypad_held_2` | `$7E00F2` | 1 | Buttons held: A 80, X 40, L 20, R 10 | `JOY1BALL` | yes |
+| `bunny` | `$7E02E0` | 1 | 1 while Link is a bunny | `BUNNY` | no |
+| `cutscene` | `$7E02E4` | 1 | Not 0 while a cutscene holds Link still | `CUTSCENE` | yes |
+| `invincible_timer` | `$7E031F` | 1 | Counts down while Link blinks and cannot be hurt | `IFRAMES` | no |
+| `dashing` | `$7E0372` | 1 | Not 0 while Link is dashing | `DASHING` | no |
+| `room_doors_opened` | `$7E0401` | 1 | Doors opened in this room, door 0 in bit 7 | `UNLOCKED` | no |
+| `room_items_taken` | `$7E0403` | 1 | Things taken in this room: chests 0 to 4 in bits 0 to 4, keys and boss in bits 5 to 7 | `TAKEN` | yes |
+| `dungeon` | `$7E040C` | 1 | Dungeon number, always even, or FF when not in a dungeon. See the DUNGEON_ values | `DUNGEON` | yes |
+| `world` | `$7E0FFF` | 1 | 0 in the Light World, 1 in the Dark World | `WORLDFLAG` | no |
+| `room_flags` | `$7EF000` | 296 x 2 | One word per room, indexed by room number. See the ROOM_FLAG_ values | `RMFLG000 to RMFLG127` | yes |
+| `overworld_flags` | `$7EF280` | 128 x 1 | One byte per overworld screen. Bits: item taken 40, overlay 20, bomb wall 02 | `OWFLG00 to OWFLG7F` | no |
+| `inventory` | `$7EF340` | 28 x 1 | Every inventory slot in memory order. See ITEMS for each one | `BOW to ARMOR` | yes |
+| `bow` | `$7EF340` | 1 | 0 for none, 1 bow, 2 with arrows, 3 silver, 4 silver with arrows | `BOW` | no |
+| `boomerang` | `$7EF341` | 1 | 0 for none, 1 blue, 2 red | `BOOMER` | no |
+| `hookshot` | `$7EF342` | 1 | 0 for none, 1 owned | `HOOKSHOT` | no |
+| `bombs` | `$7EF343` | 1 | Number of bombs | `BOMBS` | no |
+| `powder` | `$7EF344` | 1 | 0 for none, 1 mushroom, 2 magic powder | `SHROOM` | no |
+| `fire_rod` | `$7EF345` | 1 | 0 for none, 1 owned | `FIREROD` | no |
+| `ice_rod` | `$7EF346` | 1 | 0 for none, 1 owned | `ICEROD` | no |
+| `bombos` | `$7EF347` | 1 | 0 for none, 1 owned | `BOMBOS` | no |
+| `ether` | `$7EF348` | 1 | 0 for none, 1 owned | `ETHER` | no |
+| `quake` | `$7EF349` | 1 | 0 for none, 1 owned | `QUAKE` | no |
+| `lamp` | `$7EF34A` | 1 | 0 for none, 1 owned | `LAMP` | yes |
+| `hammer` | `$7EF34B` | 1 | 0 for none, 1 owned | `HAMMER` | no |
+| `flute` | `$7EF34C` | 1 | 0 for none, 1 shovel, 2 flute, 3 flute with the bird freed | `FLUTE` | no |
+| `net` | `$7EF34D` | 1 | 0 for none, 1 owned | `BUGNET` | no |
+| `book` | `$7EF34E` | 1 | 0 for none, 1 owned | `BOOK` | no |
+| `bottles` | `$7EF34F` | 1 | 0 for none, otherwise which bottle is selected | `BOTSEL` | no |
+| `somaria` | `$7EF350` | 1 | 0 for none, 1 owned | `SOMARIA` | no |
+| `byrna` | `$7EF351` | 1 | 0 for none, 1 owned | `BYRNA` | no |
+| `cape` | `$7EF352` | 1 | 0 for none, 1 owned | `CAPE` | no |
+| `mirror` | `$7EF353` | 1 | 0 for none, 1 letter, 2 mirror | `MIRROR` | no |
+| `gloves` | `$7EF354` | 1 | 0 for none, 1 power glove, 2 titan's mitt | `GLOVES` | no |
+| `boots` | `$7EF355` | 1 | 0 for none, 1 owned; dashing also needs bit 2 of abilities | `BOOTS` | no |
+| `flippers` | `$7EF356` | 1 | 0 for none, 1 owned | `FLIPPERS` | no |
+| `moon_pearl` | `$7EF357` | 1 | 0 for none, 1 owned | `PEARL` | no |
+| `unused` | `$7EF358` | 1 | Not used by the game | `UNUSED_7EF358` | no |
+| `sword` | `$7EF359` | 1 | 0 for none, 1 fighter, 2 master, 3 tempered, 4 golden; FF while at the smithy | `SWORD` | no |
+| `shield` | `$7EF35A` | 1 | 0 for none, 1 fighter, 2 fire, 3 mirror | `SHIELD` | no |
+| `armor` | `$7EF35B` | 1 | 0 green, 1 blue, 2 red | `ARMOR` | no |
+| `bottle_contents` | `$7EF35C` | 4 x 1 | Each bottle: 0 none, 2 empty, 3 red potion, 4 green, 5 blue, 6 fairy, 7 bee, 8 good bee | `BOTTLE1 to BOTTLE4` | no |
+| `rupees` | `$7EF360` | 2 | Rupees owned | `RUPEES` | no |
+| `rupees_shown` | `$7EF362` | 2 | Rupees on screen, counting toward the real number | `RUPEEDISP` | no |
+| `compasses` | `$7EF364` | 2 | Compass owned, one bit per dungeon. See dungeon_bit | `COMPASS1` | no |
+| `big_keys` | `$7EF366` | 2 | Big key owned, one bit per dungeon. See dungeon_bit | `BIGKEY1` | no |
+| `dungeon_maps` | `$7EF368` | 2 | Map owned, one bit per dungeon. See dungeon_bit | `DNGMAP1` | no |
+| `heart_pieces` | `$7EF36B` | 1 | Heart pieces toward the next heart | `HEARTPC` | no |
+| `max_health` | `$7EF36C` | 1 | Health capacity; one heart is 8 | `MAXHP` | yes |
+| `health` | `$7EF36D` | 1 | Health now; one heart is 8 | `CURHP` | yes |
+| `magic` | `$7EF36E` | 1 | Magic power, up to 128 | `MAGPOW` | no |
+| `keys` | `$7EF36F` | 1 | Small keys for the dungeon Link is in; FF when not in one | `KEYS` | yes |
+| `health_refill` | `$7EF372` | 1 | Health still being added | `HEALME` | no |
+| `magic_refill` | `$7EF373` | 1 | Magic still being added | `ZAPME` | no |
+| `pendants` | `$7EF374` | 1 | Bits: green 04, blue 02, red 01 | `PENDANTS` | no |
+| `arrows` | `$7EF377` | 1 | Number of arrows | `ARROWS` | no |
+| `abilities` | `$7EF379` | 1 | Bits: lift 80, read 40, talk 20, pull 08, run 04, swim 02 | `ABILITY` | no |
+| `crystals` | `$7EF37A` | 1 | One bit per crystal owned | `CRYSTALS` | no |
+| `magic_cost` | `$7EF37B` | 1 | 0 normal, 1 half magic, 2 quarter magic | `MAGCON` | no |
+| `dungeon_keys` | `$7EF37C` | 14 x 1 | Small keys held per dungeon, indexed by half the dungeon number | `KEYSSEWER to KEYSGANON` | no |
+| `progress` | `$7EF3C5` | 1 | 0 at the very start, 1 uncle reached, 2 Zelda rescued, 3 Agahnim defeated | `GAMESTATE` | no |
+| `progress_flags` | `$7EF3C6` | 1 | Bits: uncle met in the passage 01, Zelda in the sanctuary 04, uncle left the house 10 | `PROGLITE` | yes |
+| `spawn_point` | `$7EF3C8` | 1 | Where a loaded game starts: 0 house, 1 sanctuary | `SPAWNPT` | no |
+| `saved_world` | `$7EF3CA` | 1 | 40 in the Dark World, else 0 | `SAVEWORLD` | no |
+| `follower` | `$7EF3CC` | 1 | Who follows Link; 0 for nobody | `FOLLOWER` | no |

@@ -8,7 +8,8 @@ import pytest
 
 from alttp_bot.emulator import BizHawkEmulator, FakeEmulator, Recording
 from alttp_bot.harness import run_scenario
-from alttp_bot.newgame import LINKS_HOUSE, MODE_DUNGEON, MODE_OVERWORLD, game_mode
+from alttp_bot.memory_map import LAMP, MODE_DUNGEON, MODE_OVERWORLD
+from alttp_bot.newgame import LINKS_HOUSE, game_mode
 from alttp_bot.overlay import Overlay
 from alttp_bot.replay import Replay, play_replay
 from alttp_bot.scenarios import SCENARIOS
@@ -88,7 +89,7 @@ def test_log_records_what_came_out_of_the_chest(
     for buttons in list(result.replay.per_frame())[: opening["i"] - 1]:
         emulator.step(buttons)
     assert emulator.frame == opening["frame"] - 1
-    assert emulator.read(0x7EF34A, 1) == b"\x00"
+    assert LAMP.read(emulator) == 0
 
 
 def test_overlay_is_drawn_on_the_game_and_can_be_captured(

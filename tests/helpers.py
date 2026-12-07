@@ -1,10 +1,12 @@
 """Shared helpers for tests that drive the real game."""
 
 from alttp_bot.bridge import Bridge
+from alttp_bot.emulator import WRAM_START
+from alttp_bot.memory_map import LINK_Y, MODE
 
-GAME_MODE = 0x10  # WRAM: main mode, then submode
-LINK_POSITION = 0x20  # WRAM: Y then X, two bytes each, little-endian
-MODE_DUNGEON = 0x07
+# The bridge addresses work RAM from 0, not from the console's $7E0000.
+GAME_MODE = MODE.address - WRAM_START  # main mode, then submode
+LINK_POSITION = LINK_Y.address - WRAM_START  # Y then X, two bytes each, little-endian
 
 
 def game_mode(bridge: Bridge) -> tuple[int, int]:

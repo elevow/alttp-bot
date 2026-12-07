@@ -15,6 +15,7 @@ from alttp_bot.config import Config, ConfigError, load_config
 from alttp_bot.emulator import BizHawkEmulator, Button, EmulatorError, Recording
 from alttp_bot.harness import RunResult, run_scenario
 from alttp_bot.launcher import SNES_CORE, LaunchError, connect
+from alttp_bot.memory_map import ENTRIES, markdown_table
 from alttp_bot.newgame import LINKS_HOUSE, LINKS_HOUSE_DESCRIPTION, start_new_game
 from alttp_bot.overlay import Overlay, parse_layers
 from alttp_bot.replay import Replay, ReplayError, start_replay, wram_sha256
@@ -29,6 +30,7 @@ from alttp_bot.runlog import (
 )
 from alttp_bot.scenarios import SCENARIOS
 from alttp_bot.states import StateError, StateLibrary
+from alttp_bot.verify_memory import format_checks, verify_memory
 from alttp_bot.watch import Snapshot
 
 
@@ -82,6 +84,14 @@ def build_parser() -> argparse.ArgumentParser:
     load.add_argument("name")
     state_commands.add_parser(
         "new-game", help=f"play a new game to the first controllable frame; save as {LINKS_HOUSE}"
+    )
+
+    memory = commands.add_parser("memory", help="show or check the map of game memory")
+    memory_commands = memory.add_subparsers(dest="action", metavar="<action>", required=True)
+    listing = memory_commands.add_parser("list", help="show every address the bot knows")
+    listing.add_argument("--markdown", action="store_true", help="print the table used in the docs")
+    memory_commands.add_parser(
+        "verify", help="check the map against the real game, from the links_house savestate"
     )
 
     scenario = commands.add_parser("scenario", help="run a behaviour against a savestate")
@@ -213,6 +223,24 @@ def _state(args: argparse.Namespace) -> int:
             emulator.set_speed(100)
     print(f"Saved {entry.name} (frame {entry.frame}) to {library.root / entry.file}")
     return 0
+
+
+def _memory(args: argparse.Namespace) -> int:
+    if args.action == "list":
+        if args.markdown:
+            print(markdown_table())
+            return 0
+        for entry in sorted(ENTRIES.values(), key=lambda e: (e.address, -e.count)):
+            size = f"{entry.count}x{entry.size}" if entry.count > 1 else str(entry.size)
+            mark = "verified" if entry.verified else "-"
+            print(f"${entry.address:06X} {size:>5}  {entry.name:<18} {mark:<9} {entry.meaning}")
+        return 0
+    config = load_config(args.config)
+    library = StateLibrary(config.states_dir)
+    with _fast_emulator(config) as emulator:
+        checks = verify_memory(emulator, library)
+    print(format_checks(checks))
+    return 0 if all(check.ok for check in checks) else 1
 
 
 def _print_result(result: RunResult) -> None:
@@ -386,6 +414,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _benchmark(args)
         if args.command == "state":
             return _state(args)
+        if args.command == "memory":
+            return _memory(args)
         if args.command == "scenario":
             return _scenario(args)
         if args.command == "replay":

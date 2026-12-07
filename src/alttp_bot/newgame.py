@@ -1,29 +1,29 @@
 """Play from power-on to the first moment of the game where Link can be controlled."""
 
 from alttp_bot.emulator import Button, Emulator, EmulatorError
-
-# Work RAM addresses.
-GAME_MODE = 0x7E0010  # main mode, then submode
-LINK_Y = 0x7E0020
-LINK_X = 0x7E0022
-
-MODE_FILE_SELECT = 0x01
-MODE_NAME_ENTRY = 0x04
-MODE_DUNGEON = 0x07  # every indoor area, including Link's house
-MODE_OVERWORLD = 0x09
+from alttp_bot.memory_map import (
+    LINK_X,
+    LINK_Y,
+    MODE,
+    MODE_DUNGEON,
+    MODE_FILE_SELECT,
+    MODE_NAME_ENTRY,
+    SUBMODE,
+    read_values,
+)
 
 LINKS_HOUSE = "links_house"
 LINKS_HOUSE_DESCRIPTION = "New game: Link in his house at the start, free to move"
 
 
 def game_mode(emulator: Emulator) -> tuple[int, int]:
-    data = emulator.read(GAME_MODE, 2)
-    return data[0], data[1]
+    mode, submode = read_values(emulator, MODE, SUBMODE)
+    return mode, submode
 
 
 def link_xy(emulator: Emulator) -> tuple[int, int]:
-    y, x = emulator.read_many([(LINK_Y, 2), (LINK_X, 2)])
-    return int.from_bytes(x, "little"), int.from_bytes(y, "little")
+    x, y = read_values(emulator, LINK_X, LINK_Y)
+    return x, y
 
 
 def _tap_until(emulator: Emulator, button: Button, *modes: int, limit: int = 400) -> int:

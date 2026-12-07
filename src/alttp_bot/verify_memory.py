@@ -1,0 +1,190 @@
+"""Check the memory map against the real game.
+
+Starting from the `links_house` savestate, this plays a few known inputs and
+checks that each entry it can reach holds what the map says it should. An entry
+marked `verified` in the map is one that has a check here.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from alttp_bot import memory_map as mm
+from alttp_bot.emulator import Button, Emulator
+from alttp_bot.newgame import LINKS_HOUSE
+from alttp_bot.states import StateLibrary
+
+HOUSE_ROOM = 0x0104
+HOUSE_SCREEN = 0x2C  # the overworld screen outside Link's house
+START_HEALTH = 24  # three hearts
+SCREEN_WIDTH, SCREEN_HEIGHT = 256, 224
+
+
+@dataclass(frozen=True)
+class Check:
+    entry: str
+    when: str
+    expected: str
+    actual: int
+    ok: bool
+
+
+class _Checker:
+    def __init__(self, emulator: Emulator) -> None:
+        self.emulator = emulator
+        self.checks: list[Check] = []
+        self.when = ""
+
+    def test(self, entry: mm.Entry, expected: str, ok: Callable[[int], bool]) -> int:
+        actual = entry.read(self.emulator)
+        self.checks.append(Check(entry.name, self.when, expected, actual, ok(actual)))
+        return actual
+
+    def equal(self, entry: mm.Entry, expected: int) -> int:
+        return self.test(entry, f"{expected:X}", lambda actual: actual == expected)
+
+    def within(self, entry: mm.Entry, low: int, size: int, what: str) -> int:
+        return self.test(
+            entry, f"{low:X} to {low + size - 1:X}, {what}", lambda v: low <= v < low + size
+        )
+
+    def camera_shows_link(self) -> None:
+        x, y = mm.read_values(self.emulator, mm.LINK_X, mm.LINK_Y)
+        self.test(mm.CAMERA_X, "Link's X is on screen", lambda v: 0 <= x - v < SCREEN_WIDTH)
+        self.test(mm.CAMERA_Y, "Link's Y is on screen", lambda v: 0 <= y - v < SCREEN_HEIGHT)
+
+
+def _grid_origin(number: int, per_row: int) -> tuple[int, int]:
+    """World X and Y of the top left of a room or overworld screen."""
+    return (number % per_row) * mm.ROOM_SIZE, (number // per_row) * mm.ROOM_SIZE
+
+
+def verify_memory(emulator: Emulator, library: StateLibrary) -> list[Check]:
+    """Run every check and return them all, passed or not."""
+    check = _Checker(emulator)
+    house_flags = mm.ROOM_FLAGS.at(HOUSE_ROOM)
+    left, top = _grid_origin(HOUSE_ROOM, mm.ROOMS_PER_ROW)
+
+    library.load(emulator, LINKS_HOUSE)
+    check.when = "in Link's house at the start of the game"
+    check.equal(mm.MODE, mm.MODE_DUNGEON)
+    check.equal(mm.SUBMODE, 0)
+    check.equal(mm.INDOORS, 1)
+    check.equal(mm.CUTSCENE, 0)
+    check.equal(mm.ROOM, HOUSE_ROOM)
+    check.equal(mm.DUNGEON, mm.NO_DUNGEON)
+    check.equal(mm.KEYS, 0xFF)
+    check.equal(mm.MAX_HEALTH, START_HEALTH)
+    check.equal(mm.HEALTH, START_HEALTH)
+    check.equal(mm.LINK_Z, 0xFFFF)
+    check.within(mm.LINK_X, left, mm.ROOM_SIZE, "inside the room")
+    check.within(mm.LINK_Y, top, mm.ROOM_SIZE, "inside the room")
+    check.camera_shows_link()
+    check.test(mm.PROGRESS_FLAGS, "bit 10 set: uncle has left", lambda v: v & 0x10 != 0)
+    check.test(mm.ROOM_ITEMS_TAKEN, "bit 01 clear: chest shut", lambda v: v & 0x01 == 0)
+    check.test(
+        house_flags,
+        "a quadrant visited, chest 0 not opened",
+        lambda v: v & mm.ROOM_FLAG_QUADRANTS != 0 and v & mm.chest_bit(0) == 0,
+    )
+    check.equal(mm.LAMP, 0)
+    empty = mm.INVENTORY.read_all(emulator)
+    check.checks.append(
+        Check(mm.INVENTORY.name, check.when, "every slot 0", sum(empty), not any(empty))
+    )
+
+    check.when = "after 6 frames with nothing held"
+    before = mm.FRAME_COUNTER.read(emulator)
+    emulator.step(frames=6)
+    check.equal(mm.FRAME_COUNTER, (before + 6) % 256)
+    check.equal(mm.JOYPAD_HELD, 0)
+    check.equal(mm.JOYPAD_HELD_2, 0)
+
+    moves = (
+        ("Down", Button.DOWN, 0x04, mm.FACING_DOWN, mm.LINK_Y, 1),
+        ("Left", Button.LEFT, 0x02, mm.FACING_LEFT, mm.LINK_X, -1),
+        ("Up", Button.UP, 0x08, mm.FACING_UP, mm.LINK_Y, -1),
+        ("Right", Button.RIGHT, 0x01, mm.FACING_RIGHT, mm.LINK_X, 1),
+    )
+    for name, button, bit, facing, moving, sign in moves:
+        still = mm.LINK_X if moving is mm.LINK_Y else mm.LINK_Y
+        was, other = mm.read_values(emulator, moving, still)
+        emulator.step(button, 6)
+        check.when = f"after holding {name} for 6 frames"
+        check.equal(mm.JOYPAD_HELD, bit)
+        check.equal(mm.FACING, facing)
+        check.test(
+            moving,
+            f"{'more' if sign > 0 else 'less'} than {was:X}",
+            lambda v, was=was, sign=sign: (v - was) * sign > 0,  # type: ignore[misc]
+        )
+        check.equal(still, other)
+
+    for name, button, entry, bit in (
+        ("A", Button.A, mm.JOYPAD_HELD_2, 0x80),
+        ("X", Button.X, mm.JOYPAD_HELD_2, 0x40),
+        ("B", Button.B, mm.JOYPAD_HELD, 0x80),
+        ("Y", Button.Y, mm.JOYPAD_HELD, 0x40),
+    ):
+        library.load(emulator, LINKS_HOUSE)
+        emulator.step(button)
+        check.when = f"while holding {name}"
+        check.equal(entry, bit)
+
+    library.load(emulator, LINKS_HOUSE)
+    for button, frames in ((Button.DOWN, 70), (Button.RIGHT, 50), (Button.UP, 20), (Button.A, 2)):
+        emulator.step(button, frames)
+    check.when = "just after opening the chest in Link's house"
+    check.test(mm.ROOM_ITEMS_TAKEN, "bit 01 set: chest 0 opened", lambda v: v & 0x01 != 0)
+    check.test(house_flags, "chest 0 opened", lambda v: v & mm.chest_bit(0) != 0)
+    check.equal(mm.LAMP, 1)
+    slots = mm.INVENTORY.read_all(emulator)
+    check.checks.append(
+        Check(
+            mm.INVENTORY.name,
+            check.when,
+            "only the lamp slot is not 0",
+            sum(slots),
+            [i for i, v in enumerate(slots) if v] == [mm.ITEM_NAMES.index("lamp")],
+        )
+    )
+    check.test(mm.CUTSCENE, "not 0: Link holds the item up", lambda v: v != 0)
+    emulator.step(frames=60)
+    check.when = "while the chest's text box is showing"
+    check.equal(mm.MODE, mm.MODE_TEXT)
+    check.test(mm.SUBMODE, "not 0", lambda v: v != 0)
+
+    library.load(emulator, LINKS_HOUSE)
+    emulator.step(Button.DOWN, 300)
+    check.when = "outside, after walking out of the door"
+    left, top = _grid_origin(HOUSE_SCREEN, mm.SCREENS_PER_ROW)
+    check.equal(mm.MODE, mm.MODE_OVERWORLD)
+    check.equal(mm.SUBMODE, 0)
+    check.equal(mm.INDOORS, 0)
+    check.equal(mm.OVERWORLD_SCREEN, HOUSE_SCREEN)
+    check.within(mm.LINK_X, left, mm.ROOM_SIZE, "inside the screen")
+    check.within(mm.LINK_Y, top, mm.ROOM_SIZE, "inside the screen")
+    check.camera_shows_link()
+    check.equal(mm.FACING, mm.FACING_DOWN)
+    return check.checks
+
+
+def checked_entries(checks: list[Check]) -> set[str]:
+    """Names of map entries that have a check, counting a table for any of its values."""
+    return {check.entry.split("[")[0] for check in checks}
+
+
+def format_checks(checks: list[Check]) -> str:
+    lines = []
+    when = None
+    for check in checks:
+        if check.when != when:
+            when = check.when
+            lines.append(f"{when}:")
+        mark = "ok  " if check.ok else "FAIL"
+        lines.append(f"  {mark} {check.entry:<20} is {check.actual:X}; expected {check.expected}")
+    failed = sum(not check.ok for check in checks)
+    entries = len(checked_entries(checks))
+    lines.append(
+        f"{len(checks) - failed} of {len(checks)} checks passed, covering {entries} map entries"
+    )
+    return "\n".join(lines)

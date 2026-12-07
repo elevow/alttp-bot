@@ -1,66 +1,32 @@
 """A small per-frame summary of the game, and the events between two of them.
 
 This is what the run log records. It reads only a few dozen bytes, so it is cheap
-enough for every frame. The full memory map and game-state model come later and
-will replace the address table here.
+enough for every frame. Every address comes from the memory map; the full
+game-state model comes later.
 """
 
 from dataclasses import dataclass
 from typing import Any, Self
 
+from alttp_bot import memory_map as mm
 from alttp_bot.emulator import Emulator, MemoryRange
 
-_INVENTORY = 0x7EF340
-_INVENTORY_LENGTH = 0x1C
-
-SNAPSHOT_RANGES: list[MemoryRange] = [
-    (0x7E0010, 2),  # main mode, submode
-    (0x7E001B, 1),  # 1 when indoors
-    (0x7E0020, 4),  # Link's Y, then X
-    (0x7E008A, 2),  # overworld screen
-    (0x7E00A0, 2),  # indoor room
-    (0x7E00E2, 2),  # camera X
-    (0x7E00E8, 2),  # camera Y
-    (0x7EF36C, 2),  # health: capacity, then current, in eighths of a heart
-    (_INVENTORY, _INVENTORY_LENGTH),
-]
-
-# Inventory slots, in memory order from $7EF340. A slot holds 0 for "none" and a
-# higher number for the item or its upgrade level; for bombs it is a count.
-ITEM_SLOTS = (
-    "bow",
-    "boomerang",
-    "hookshot",
-    "bombs",
-    "powder",
-    "fire_rod",
-    "ice_rod",
-    "bombos",
-    "ether",
-    "quake",
-    "lamp",
-    "hammer",
-    "flute",
-    "net",
-    "book",
-    "bottles",
-    "somaria",
-    "byrna",
-    "cape",
-    "mirror",
-    "gloves",
-    "boots",
-    "flippers",
-    "moon_pearl",
-    "unused",
-    "sword",
-    "shield",
-    "armor",
+# What a snapshot reads, in the order `Snapshot.parse` expects.
+SNAPSHOT_ENTRIES = (
+    mm.MODE,
+    mm.SUBMODE,
+    mm.INDOORS,
+    mm.LINK_Y,
+    mm.LINK_X,
+    mm.OVERWORLD_SCREEN,
+    mm.ROOM,
+    mm.CAMERA_X,
+    mm.CAMERA_Y,
+    mm.MAX_HEALTH,
+    mm.HEALTH,
+    mm.INVENTORY,
 )
-
-
-def _word(data: bytes) -> int:
-    return int.from_bytes(data, "little")
+SNAPSHOT_RANGES: list[MemoryRange] = [entry.range for entry in SNAPSHOT_ENTRIES]
 
 
 @dataclass(frozen=True)
@@ -81,19 +47,22 @@ class Snapshot:
     @classmethod
     def parse(cls, data: list[bytes]) -> Self:
         """Build a snapshot from the bytes of `SNAPSHOT_RANGES`, in order."""
-        mode, indoors, position, area, room, camera_x, camera_y, health, items = data
+        *values, items = data
+        mode, submode, indoors, y, x, area, room, camera_x, camera_y, max_health, health = (
+            entry.decode(block) for entry, block in zip(SNAPSHOT_ENTRIES, values, strict=False)
+        )
         return cls(
-            mode=mode[0],
-            submode=mode[1],
-            indoors=indoors[0] != 0,
-            x=_word(position[2:4]),
-            y=_word(position[0:2]),
-            area=_word(area),
-            room=_word(room),
-            camera_x=_word(camera_x),
-            camera_y=_word(camera_y),
-            max_health=health[0],
-            health=health[1],
+            mode=mode,
+            submode=submode,
+            indoors=indoors != 0,
+            x=x,
+            y=y,
+            area=area,
+            room=room,
+            camera_x=camera_x,
+            camera_y=camera_y,
+            max_health=max_health,
+            health=health,
             items=items,
         )
 
@@ -130,5 +99,5 @@ def events_between(before: Snapshot, after: Snapshot) -> list[dict[str, Any]]:
         events.append({"kind": "heal", "amount": after.health - before.health})
     for slot, (old, new) in enumerate(zip(before.items, after.items, strict=True)):
         if old != new:
-            events.append({"kind": "item", "item": ITEM_SLOTS[slot], "from": old, "to": new})
+            events.append({"kind": "item", "item": mm.ITEM_NAMES[slot], "from": old, "to": new})
     return events

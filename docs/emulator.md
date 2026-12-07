@@ -66,15 +66,16 @@ Recordings and savestates contain game data, so do not commit them.
 
 | | Bytes read per frame | Frames per second | Times real time |
 |---|---|---|---|
-| Many frames per request | 0 | 290 | 4.8 |
-| One frame per request | 0 | 270 | 4.5 |
+| Many frames per request | 0 | 280 | 4.6 |
+| One frame per request | 0 | 260 | 4.4 |
 | One frame + typical read | 5,376 | 190 | 3.2 |
-| One frame + heavy read | 21,760 | 105 | 1.7 |
+| One frame + heavy read | 13,568 | 135 | 2.3 |
 
 The "typical read" is the first 4 KB of work RAM (Link, sprites, and other live state) plus the save data block. The "heavy read" adds both layers of a dungeon room's collision map.
 
 What these numbers say:
 
-- **The emulator core sets the ceiling**, at just under five times real time. Turning off sound or skipping drawn frames made no measurable difference. Turning off rewind was worth several percent, so the launcher does that.
+- **The emulator core sets the ceiling**, at a little under five times real time. Turning off sound or skipping drawn frames made no measurable difference. Turning off rewind was worth several percent, so the launcher does that.
 - **The bridge itself is cheap.** Going from 600 frames in one request to one request per frame costs under 10%.
+- **Addresses come from one place.** Code reads named entries of the [memory map](memory-map.md), never an address of its own.
 - **Reading memory is the cost to watch**: about 0.25 ms per kilobyte, spent inside BizHawk fetching the bytes from the core. Read what changes every frame on every frame, and read large, slow-changing tables such as collision maps only when the room changes.

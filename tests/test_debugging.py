@@ -12,6 +12,7 @@ from PIL import Image
 from alttp_bot.bridge import Command
 from alttp_bot.capture import save_gif
 from alttp_bot.emulator import Button
+from alttp_bot.memory_map import INVENTORY, ITEM_NAMES
 from alttp_bot.overlay import LAYERS, Overlay, parse_layers
 from alttp_bot.runlog import (
     HEARTBEAT,
@@ -25,7 +26,7 @@ from alttp_bot.runlog import (
     read_log,
     write_log,
 )
-from alttp_bot.watch import ITEM_SLOTS, SNAPSHOT_RANGES, Snapshot, events_between
+from alttp_bot.watch import SNAPSHOT_RANGES, Snapshot, events_between
 from toy import ToyEmulator
 
 HOUSE = Snapshot(
@@ -40,7 +41,7 @@ HOUSE = Snapshot(
     camera_y=8464,
     max_health=24,
     health=24,
-    items=bytes(len(ITEM_SLOTS)),
+    items=bytes(len(ITEM_NAMES)),
 )
 
 
@@ -59,23 +60,24 @@ class Drawn:
 
 
 def test_snapshot_ranges_cover_every_item_slot() -> None:
-    assert SNAPSHOT_RANGES[-1] == (0x7EF340, len(ITEM_SLOTS))
-    assert ITEM_SLOTS[0x0A] == "lamp"
-    assert ITEM_SLOTS[0x19] == "sword"
+    assert SNAPSHOT_RANGES[-1] == INVENTORY.range == (INVENTORY.address, len(ITEM_NAMES))
 
 
 def test_snapshot_is_parsed_from_memory() -> None:
-    items = bytearray(len(ITEM_SLOTS))
+    items = bytearray(len(ITEM_NAMES))
     items[0x0A] = 1
     data = [
-        bytes([0x07, 0x00]),
+        bytes([0x07]),
+        bytes([0x00]),
         bytes([1]),
-        (8540).to_bytes(2, "little") + (2431).to_bytes(2, "little"),
+        (8540).to_bytes(2, "little"),
+        (2431).to_bytes(2, "little"),
         (0x2C).to_bytes(2, "little"),
         (0x0104).to_bytes(2, "little"),
         (2304).to_bytes(2, "little"),
         (8464).to_bytes(2, "little"),
-        bytes([24, 24]),
+        bytes([24]),
+        bytes([24]),
         bytes(items),
     ]
     snapshot = Snapshot.parse(data)
@@ -104,7 +106,7 @@ def test_events_between_snapshots() -> None:
     assert events_between(HOUSE, replace(HOUSE, health=16)) == [{"kind": "damage", "amount": 8}]
     assert events_between(replace(HOUSE, health=16), HOUSE) == [{"kind": "heal", "amount": 8}]
 
-    items = bytearray(len(ITEM_SLOTS))
+    items = bytearray(len(ITEM_NAMES))
     items[0x0A] = 1
     assert events_between(HOUSE, replace(HOUSE, items=bytes(items))) == [
         {"kind": "item", "item": "lamp", "from": 0, "to": 1}

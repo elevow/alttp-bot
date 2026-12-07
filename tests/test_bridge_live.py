@@ -9,7 +9,8 @@ import pytest
 
 from alttp_bot.bridge import Bridge, CommandError
 from alttp_bot.launcher import SNES_CORE
-from helpers import MODE_DUNGEON, game_mode, link_xy
+from alttp_bot.memory_map import MODE_DUNGEON
+from helpers import game_mode, link_xy
 
 pytestmark = pytest.mark.needs_emulator
 

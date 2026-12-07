@@ -12,8 +12,9 @@ from alttp_bot.emulator import (
     MemoryRange,
     wram_offset,
 )
+from alttp_bot.memory_map import LINK_X
 
-X = 0x7E0022
+X = LINK_X.address
 
 
 class ToyEmulator:

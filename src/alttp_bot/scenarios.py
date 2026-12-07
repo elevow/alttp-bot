@@ -4,13 +4,11 @@ from collections.abc import Sequence
 
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.harness import Controller, Scenario
-from alttp_bot.newgame import LINKS_HOUSE, MODE_OVERWORLD, game_mode
+from alttp_bot.memory_map import MODE_OVERWORLD, ROOM_ITEMS_TAKEN
+from alttp_bot.newgame import LINKS_HOUSE, game_mode
 from alttp_bot.runlog import Trace
 
 SCENARIOS: dict[str, Scenario] = {}
-
-# Bit 0 is set once the first chest of the current room has been opened.
-ROOM_CHESTS_OPENED = 0x7E0403
 
 
 def register(scenario: Scenario) -> Scenario:
@@ -51,7 +49,7 @@ def _leave_house(trace: Trace) -> Controller:
 
 
 def _chest_opened(emulator: Emulator) -> bool:
-    return emulator.read(ROOM_CHESTS_OPENED, 1)[0] & 1 != 0
+    return ROOM_ITEMS_TAKEN.read(emulator) & 1 != 0  # bit 0 is the room's first chest
 
 
 def _open_house_chest(trace: Trace) -> Controller:

@@ -1,0 +1,445 @@
+"""Every memory address the bot reads, by name.
+
+Nothing else in the bot may hold a game address: code imports the entry it needs
+from here. Each entry cites its name in the public disassembly of this ROM
+revision (Japan 1.0), whose symbol files document work RAM and the save data:
+
+    https://github.com/spannerisms/jpdasm  (symbols_wram.asm, symbols_sram.asm)
+
+An entry is `verified` once `alttp_bot.verify_memory` has seen it hold the
+documented value on the real game. The rest are transcribed from the disassembly
+and not yet confirmed here, usually because no savestate reaches a moment where
+they change. Numbers are little-endian, as the console stores them.
+"""
+
+from dataclasses import dataclass, replace
+
+from alttp_bot.emulator import WRAM_START, Emulator, MemoryRange
+
+DISASSEMBLY = "https://github.com/spannerisms/jpdasm"
+WRAM_SYMBOLS = "symbols_wram.asm"
+SAVE_SYMBOLS = "symbols_sram.asm"
+
+
+@dataclass(frozen=True)
+class Entry:
+    """One named value in memory, or a table of `count` equal-sized values."""
+
+    name: str
+    address: int
+    size: int  # bytes per value
+    meaning: str
+    symbol: str  # its name in the disassembly
+    file: str  # the disassembly file that documents it
+    verified: bool = False
+    count: int = 1
+
+    @property
+    def range(self) -> MemoryRange:
+        return (self.address, self.size * self.count)
+
+    @property
+    def source(self) -> str:
+        return f"{self.file}: {self.symbol}"
+
+    def decode(self, data: bytes) -> int:
+        """The value held in `data`, the bytes of this entry's range."""
+        if self.count != 1 or len(data) != self.size:
+            raise ValueError(f"{self.name} is not a single {self.size}-byte value of these bytes")
+        return int.from_bytes(data, "little")
+
+    def decode_all(self, data: bytes) -> tuple[int, ...]:
+        """Every value of a table, in order."""
+        if len(data) != self.size * self.count:
+            raise ValueError(f"{self.name} needs {self.size * self.count} bytes, got {len(data)}")
+        step = self.size
+        return tuple(
+            int.from_bytes(data[i : i + step], "little") for i in range(0, len(data), step)
+        )
+
+    def at(self, index: int) -> "Entry":
+        """One value of a table, as an entry of its own."""
+        if not 0 <= index < self.count:
+            raise IndexError(f"{self.name} has entries 0 to {self.count - 1}, not {index}")
+        return replace(
+            self,
+            name=f"{self.name}[{index:#x}]",
+            address=self.address + index * self.size,
+            count=1,
+        )
+
+    def read(self, emulator: Emulator) -> int:
+        return self.decode(emulator.read(*self.range))
+
+    def read_all(self, emulator: Emulator) -> tuple[int, ...]:
+        return self.decode_all(emulator.read(*self.range))
+
+
+ENTRIES: dict[str, Entry] = {}
+
+
+def _add(
+    name: str,
+    address: int,
+    size: int,
+    symbol: str,
+    meaning: str,
+    *,
+    verified: bool = False,
+    count: int = 1,
+) -> Entry:
+    if name in ENTRIES:
+        raise ValueError(f"two memory map entries are named {name}")
+    file = SAVE_SYMBOLS if address >= SAVE_DATA[0] else WRAM_SYMBOLS
+    entry = Entry(name, address, size, meaning, symbol, file, verified, count)
+    ENTRIES[name] = entry
+    return entry
+
+
+def read_values(emulator: Emulator, *entries: Entry) -> list[int]:
+    """Read several single-value entries in one round trip."""
+    data = emulator.read_many([entry.range for entry in entries])
+    return [entry.decode(block) for entry, block in zip(entries, data, strict=True)]
+
+
+# Regions, for code that reads memory in bulk.
+LOW_MEMORY: MemoryRange = (WRAM_START, 0x1000)  # the state of the game being played
+SAVE_DATA: MemoryRange = (0x7EF000, 0x500)  # the copy of the save file the game works on
+# What each 8-pixel tile of a dungeon room does, upper layer then lower. Not yet verified.
+COLLISION_MAPS: MemoryRange = (0x7F2000, 0x2000)
+
+# --- What the game is doing ---
+
+MODE = _add("mode", 0x7E0010, 1, "MODE", "Main game mode. See the MODE_ values", verified=True)
+SUBMODE = _add(
+    "submode", 0x7E0011, 1, "SUBMODE", "Step within the main mode; 0 is normal play", verified=True
+)
+FRAME_COUNTER = _add(
+    "frame_counter",
+    0x7E001A,
+    1,
+    "FRAME",
+    "Goes up by one every frame the game does not lag",
+    verified=True,
+)
+INDOORS = _add("indoors", 0x7E001B, 1, "INDOORS", "1 indoors, 0 on the overworld", verified=True)
+CUTSCENE = _add(
+    "cutscene", 0x7E02E4, 1, "CUTSCENE", "Not 0 while a cutscene holds Link still", verified=True
+)
+
+MODE_FILE_SELECT = 0x01
+MODE_NAME_ENTRY = 0x04
+MODE_DUNGEON = 0x07  # every indoor area, including Link's house
+MODE_OVERWORLD = 0x09
+MODE_TEXT = 0x0E  # text boxes and menus over the game
+MODE_TRANSITION = 0x0F  # the closing or opening circle when going through a door
+
+# --- Link ---
+
+LINK_Y = _add("link_y", 0x7E0020, 2, "POSY", "Link's Y in the world, in pixels", verified=True)
+LINK_X = _add("link_x", 0x7E0022, 2, "POSX", "Link's X in the world, in pixels", verified=True)
+LINK_Z = _add(
+    "link_z", 0x7E0024, 2, "POSZ", "Link's height off the ground; FFFF when on it", verified=True
+)
+FACING = _add(
+    "facing", 0x7E002F, 1, "LDIR", "The way Link faces. See the FACING_ values", verified=True
+)
+LINK_STATE = _add(
+    "link_state",
+    0x7E005D,
+    1,
+    "LINKDO",
+    "Which of Link's state handlers is running; 0 is standing or walking",
+)
+LINK_LAYER = _add(
+    "link_layer",
+    0x7E00EE,
+    1,
+    "LAYER",
+    "The layer Link is on: 0 upper, 1 lower, 2 jumping, 3 lower spiral stairs",
+)
+RECOIL = _add(
+    "recoil",
+    0x7E004D,
+    1,
+    "JUMPING",
+    "0 none; 1 knocked back, hurt, or entering or leaving water; 2 hopping a ledge",
+)
+HURT_TIMER = _add("hurt_timer", 0x7E0046, 1, "INPAIN", "Counts down while Link reels from damage")
+INVINCIBLE_TIMER = _add(
+    "invincible_timer", 0x7E031F, 1, "IFRAMES", "Counts down while Link blinks and cannot be hurt"
+)
+BUNNY = _add("bunny", 0x7E02E0, 1, "BUNNY", "1 while Link is a bunny")
+DASHING = _add("dashing", 0x7E0372, 1, "DASHING", "Not 0 while Link is dashing")
+
+FACING_UP = 0x00
+FACING_DOWN = 0x02
+FACING_LEFT = 0x04
+FACING_RIGHT = 0x06
+
+# --- Where Link is ---
+
+OVERWORLD_SCREEN = _add(
+    "overworld_screen",
+    0x7E008A,
+    2,
+    "OWSCR",
+    "Overworld screen number. Bit 6 means Dark World. Only current while outdoors",
+    verified=True,
+)
+ROOM = _add(
+    "room", 0x7E00A0, 2, "ROOM", "Indoor room number. Only current while indoors", verified=True
+)
+PREVIOUS_ROOM = _add("previous_room", 0x7E00A2, 2, "PREVROOM", "The room Link was in before")
+FLOOR = _add(
+    "floor", 0x7E00A4, 1, "FLOOR", "Dungeon floor: 0 is the first floor, negative is a basement"
+)
+DUNGEON = _add(
+    "dungeon",
+    0x7E040C,
+    1,
+    "DUNGEON",
+    "Dungeon number, always even, or FF when not in a dungeon. See the DUNGEON_ values",
+    verified=True,
+)
+WORLD = _add("world", 0x7E0FFF, 1, "WORLDFLAG", "0 in the Light World, 1 in the Dark World")
+CAMERA_X = _add(
+    "camera_x", 0x7E00E2, 2, "BG2H", "World X of the left edge of the picture", verified=True
+)
+CAMERA_Y = _add(
+    "camera_y", 0x7E00E8, 2, "BG2V", "World Y of the top edge of the picture", verified=True
+)
+
+NO_DUNGEON = 0xFF
+DUNGEON_SEWERS = 0x00
+DUNGEON_HYRULE_CASTLE = 0x02
+DUNGEON_EASTERN_PALACE = 0x04
+
+# Rooms sit on a 16-wide grid of 512-pixel squares; so do overworld screens, 8 wide.
+ROOM_SIZE = 512
+ROOMS_PER_ROW = 16
+SCREENS_PER_ROW = 8
+
+# --- The controller, as the game read it ---
+
+JOYPAD_HELD = _add(
+    "joypad_held",
+    0x7E00F0,
+    1,
+    "JOY1AALL",
+    "Buttons held: B 80, Y 40, Select 20, Start 10, Up 08, Down 04, Left 02, Right 01",
+    verified=True,
+)
+JOYPAD_HELD_2 = _add(
+    "joypad_held_2", 0x7E00F2, 1, "JOY1BALL", "Buttons held: A 80, X 40, L 20, R 10", verified=True
+)
+
+# --- The room Link is in ---
+
+ROOM_DOORS_OPENED = _add(
+    "room_doors_opened", 0x7E0401, 1, "UNLOCKED", "Doors opened in this room, door 0 in bit 7"
+)
+ROOM_ITEMS_TAKEN = _add(
+    "room_items_taken",
+    0x7E0403,
+    1,
+    "TAKEN",
+    "Things taken in this room: chests 0 to 4 in bits 0 to 4, keys and boss in bits 5 to 7",
+    verified=True,
+)
+
+# --- Save data: what Link owns ---
+
+INVENTORY = _add(
+    "inventory",
+    0x7EF340,
+    1,
+    "BOW to ARMOR",
+    "Every inventory slot in memory order. See ITEMS for each one",
+    verified=True,
+    count=0x1C,
+)
+
+_NO = "0 for none, "
+_SLOTS = (
+    ("bow", "BOW", _NO + "1 bow, 2 with arrows, 3 silver, 4 silver with arrows"),
+    ("boomerang", "BOOMER", _NO + "1 blue, 2 red"),
+    ("hookshot", "HOOKSHOT", _NO + "1 owned"),
+    ("bombs", "BOMBS", "Number of bombs"),
+    ("powder", "SHROOM", _NO + "1 mushroom, 2 magic powder"),
+    ("fire_rod", "FIREROD", _NO + "1 owned"),
+    ("ice_rod", "ICEROD", _NO + "1 owned"),
+    ("bombos", "BOMBOS", _NO + "1 owned"),
+    ("ether", "ETHER", _NO + "1 owned"),
+    ("quake", "QUAKE", _NO + "1 owned"),
+    ("lamp", "LAMP", _NO + "1 owned"),
+    ("hammer", "HAMMER", _NO + "1 owned"),
+    ("flute", "FLUTE", _NO + "1 shovel, 2 flute, 3 flute with the bird freed"),
+    ("net", "BUGNET", _NO + "1 owned"),
+    ("book", "BOOK", _NO + "1 owned"),
+    ("bottles", "BOTSEL", _NO + "otherwise which bottle is selected"),
+    ("somaria", "SOMARIA", _NO + "1 owned"),
+    ("byrna", "BYRNA", _NO + "1 owned"),
+    ("cape", "CAPE", _NO + "1 owned"),
+    ("mirror", "MIRROR", _NO + "1 letter, 2 mirror"),
+    ("gloves", "GLOVES", _NO + "1 power glove, 2 titan's mitt"),
+    ("boots", "BOOTS", _NO + "1 owned; dashing also needs bit 2 of abilities"),
+    ("flippers", "FLIPPERS", _NO + "1 owned"),
+    ("moon_pearl", "PEARL", _NO + "1 owned"),
+    ("unused", "UNUSED_7EF358", "Not used by the game"),
+    ("sword", "SWORD", _NO + "1 fighter, 2 master, 3 tempered, 4 golden; FF while at the smithy"),
+    ("shield", "SHIELD", _NO + "1 fighter, 2 fire, 3 mirror"),
+    ("armor", "ARMOR", "0 green, 1 blue, 2 red"),
+)
+_VERIFIED_SLOTS = {"lamp"}
+
+# One entry per inventory slot, in memory order.
+ITEMS: tuple[Entry, ...] = tuple(
+    _add(name, INVENTORY.address + slot, 1, symbol, meaning, verified=name in _VERIFIED_SLOTS)
+    for slot, (name, symbol, meaning) in enumerate(_SLOTS)
+)
+ITEM_NAMES: tuple[str, ...] = tuple(entry.name for entry in ITEMS)
+LAMP = ENTRIES["lamp"]
+SWORD = ENTRIES["sword"]
+SHIELD = ENTRIES["shield"]
+
+BOTTLE_CONTENTS = _add(
+    "bottle_contents",
+    0x7EF35C,
+    1,
+    "BOTTLE1 to BOTTLE4",
+    "Each bottle: 0 none, 2 empty, 3 red potion, 4 green, 5 blue, 6 fairy, 7 bee, 8 good bee",
+    count=4,
+)
+RUPEES = _add("rupees", 0x7EF360, 2, "RUPEES", "Rupees owned")
+RUPEES_SHOWN = _add(
+    "rupees_shown", 0x7EF362, 2, "RUPEEDISP", "Rupees on screen, counting toward the real number"
+)
+HEART_PIECES = _add("heart_pieces", 0x7EF36B, 1, "HEARTPC", "Heart pieces toward the next heart")
+MAX_HEALTH = _add(
+    "max_health", 0x7EF36C, 1, "MAXHP", "Health capacity; one heart is 8", verified=True
+)
+HEALTH = _add("health", 0x7EF36D, 1, "CURHP", "Health now; one heart is 8", verified=True)
+MAGIC = _add("magic", 0x7EF36E, 1, "MAGPOW", "Magic power, up to 128")
+KEYS = _add(
+    "keys",
+    0x7EF36F,
+    1,
+    "KEYS",
+    "Small keys for the dungeon Link is in; FF when not in one",
+    verified=True,
+)
+HEALTH_REFILL = _add("health_refill", 0x7EF372, 1, "HEALME", "Health still being added")
+MAGIC_REFILL = _add("magic_refill", 0x7EF373, 1, "ZAPME", "Magic still being added")
+ARROWS = _add("arrows", 0x7EF377, 1, "ARROWS", "Number of arrows")
+ABILITIES = _add(
+    "abilities",
+    0x7EF379,
+    1,
+    "ABILITY",
+    "Bits: lift 80, read 40, talk 20, pull 08, run 04, swim 02",
+)
+MAGIC_COST = _add("magic_cost", 0x7EF37B, 1, "MAGCON", "0 normal, 1 half magic, 2 quarter magic")
+
+# --- Save data: dungeons ---
+
+COMPASSES = _add(
+    "compasses", 0x7EF364, 2, "COMPASS1", "Compass owned, one bit per dungeon. See dungeon_bit"
+)
+BIG_KEYS = _add(
+    "big_keys", 0x7EF366, 2, "BIGKEY1", "Big key owned, one bit per dungeon. See dungeon_bit"
+)
+DUNGEON_MAPS = _add(
+    "dungeon_maps", 0x7EF368, 2, "DNGMAP1", "Map owned, one bit per dungeon. See dungeon_bit"
+)
+DUNGEON_KEYS = _add(
+    "dungeon_keys",
+    0x7EF37C,
+    1,
+    "KEYSSEWER to KEYSGANON",
+    "Small keys held per dungeon, indexed by half the dungeon number",
+    count=14,
+)
+PENDANTS = _add("pendants", 0x7EF374, 1, "PENDANTS", "Bits: green 04, blue 02, red 01")
+CRYSTALS = _add("crystals", 0x7EF37A, 1, "CRYSTALS", "One bit per crystal owned")
+
+PENDANT_GREEN = 0x04  # Eastern Palace
+PENDANT_BLUE = 0x02
+PENDANT_RED = 0x01
+
+
+def dungeon_bit(dungeon: int) -> int:
+    """The bit for a dungeon number in `COMPASSES`, `BIG_KEYS` and `DUNGEON_MAPS`."""
+    return 0x8000 >> (dungeon // 2)
+
+
+# --- Save data: story ---
+
+PROGRESS = _add(
+    "progress",
+    0x7EF3C5,
+    1,
+    "GAMESTATE",
+    "0 at the very start, 1 uncle reached, 2 Zelda rescued, 3 Agahnim defeated",
+)
+PROGRESS_FLAGS = _add(
+    "progress_flags",
+    0x7EF3C6,
+    1,
+    "PROGLITE",
+    "Bits: uncle met in the passage 01, Zelda in the sanctuary 04, uncle left the house 10",
+    verified=True,
+)
+SPAWN_POINT = _add(
+    "spawn_point", 0x7EF3C8, 1, "SPAWNPT", "Where a loaded game starts: 0 house, 1 sanctuary"
+)
+SAVED_WORLD = _add("saved_world", 0x7EF3CA, 1, "SAVEWORLD", "40 in the Dark World, else 0")
+FOLLOWER = _add("follower", 0x7EF3CC, 1, "FOLLOWER", "Who follows Link; 0 for nobody")
+
+# --- Save data: what has been done where ---
+
+ROOM_FLAGS = _add(
+    "room_flags",
+    0x7EF000,
+    2,
+    "RMFLG000 to RMFLG127",
+    "One word per room, indexed by room number. See the ROOM_FLAG_ values",
+    verified=True,
+    count=0x128,
+)
+OVERWORLD_FLAGS = _add(
+    "overworld_flags",
+    0x7EF280,
+    1,
+    "OWFLG00 to OWFLG7F",
+    "One byte per overworld screen. Bits: item taken 40, overlay 20, bomb wall 02",
+    count=0x80,
+)
+
+ROOM_FLAG_QUADRANTS = 0x000F  # quadrants visited: north-west 8, north-east 4, south-west 2
+ROOM_FLAG_CHEST_0 = 0x0010  # chests 0 to 5 are bits 4 to 9
+ROOM_FLAG_KEY = 0x0400  # a key or heart piece was taken
+ROOM_FLAG_BOSS = 0x0800  # the boss is dead or the heart container was taken
+ROOM_FLAG_DOORS = 0xF000  # doors opened, door 0 in the top bit
+
+
+def chest_bit(chest: int) -> int:
+    """The bit for a chest (0 to 5) in a room's word of `ROOM_FLAGS`."""
+    if not 0 <= chest <= 5:
+        raise ValueError(f"a room has chests 0 to 5, not {chest}")
+    return ROOM_FLAG_CHEST_0 << chest
+
+
+def markdown_table() -> str:
+    """Every entry as a markdown table, for the documentation."""
+    rows = [
+        "| Name | Address | Bytes | Meaning | Disassembly name | Verified |",
+        "|---|---|---|---|---|---|",
+    ]
+    for entry in sorted(ENTRIES.values(), key=lambda e: (e.address, -e.count)):
+        size = str(entry.size) if entry.count == 1 else f"{entry.count} x {entry.size}"
+        rows.append(
+            f"| `{entry.name}` | `${entry.address:06X}` | {size} | {entry.meaning} "
+            f"| `{entry.symbol}` | {'yes' if entry.verified else 'no'} |"
+        )
+    return "\n".join(rows)
