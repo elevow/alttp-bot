@@ -13,7 +13,7 @@ Write bot code against `Emulator`, never against one of the implementations, and
 from alttp_bot.config import load_config
 from alttp_bot.emulator import BizHawkEmulator, Button
 
-with BizHawkEmulator.open(load_config()) as emulator:   # starts BizHawk if needed
+with BizHawkEmulator.open(load_config()) as emulator:  # starts BizHawk if needed
     emulator.step(Button.RIGHT | Button.B, frames=30)
     x = int.from_bytes(emulator.read(0x7E0022, 2), "little")
 ```
@@ -44,10 +44,10 @@ A `Recording` is all of work RAM on a run of consecutive frames, with the input 
 ```python
 from alttp_bot.emulator import FakeEmulator, Recording
 
-recording = Recording.capture(emulator, inputs=[Button.RIGHT] * 60)   # from the real game
+recording = Recording.capture(emulator, inputs=[Button.RIGHT] * 60)  # from the real game
 recording.save(path)
 
-fake = FakeEmulator(Recording.load(path))    # later, with no emulator
+fake = FakeEmulator(Recording.load(path))  # later, with no emulator
 fake.step(Button.RIGHT)
 fake.read(0x7E0022, 2)
 ```
