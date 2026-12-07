@@ -31,18 +31,18 @@ register(
         name="leave_house",
         description="Walk out of Link's house onto the overworld",
         state="links_house",
-        behaviour=lambda: _hold(Button.DOWN),
+        behaviour=_leave_house,
         success=_on_overworld,
         frame_budget=600,
     )
 )
 ```
 
-- **`behaviour`** is called once per attempt and returns a controller. The controller is called once per frame with the emulator and returns the buttons to hold for the next frame. Making a new controller per attempt means a behaviour can keep state without it leaking between attempts.
+- **`behaviour`** is called once per attempt and returns a controller. The controller is called once per frame with the emulator and returns the buttons to hold for the next frame. Making a new controller per attempt means a behaviour can keep state without it leaking between attempts. It is given a `Trace`, which it uses to [report its goals and decisions](debugging.md#reporting-from-a-behaviour).
 - **`success`** is checked before every frame. The attempt ends as soon as it is true.
 - **`frame_budget`** is how many frames the behaviour gets. Running out is a failure. So is an exception raised by the behaviour; an emulator or bridge error stops the whole run instead.
 
-`leave_house` is the only scenario so far. It exists to prove the harness on the real game; later issues add one scenario per behaviour.
+There are two scenarios so far, `leave_house` and `open_house_chest`. Both play a fixed list of inputs and cannot react to anything. They exist to prove the harness on the real game; later issues add one scenario per real behaviour.
 
 ### Running one
 
@@ -58,7 +58,7 @@ uv run alttp-bot scenario run leave_house --repeat 20
 leave_house: 20/20 succeeded (100%); frames to succeed: min 250, max 251
 ```
 
-A replay of every failed attempt is saved to a new folder under `runs`, named for the scenario and the time. Add `--save-all` to keep the successful attempts too.
+A replay of every failed attempt is saved to a new folder under `runs`, named for the scenario and the time, with a log of the attempt beside it. Add `--save-all` to keep the successful attempts too. [Seeing what the bot is doing](debugging.md) covers reading the log, jumping to a moment in a replay, the on-screen overlay, and GIFs.
 
 ### How repeats differ
 

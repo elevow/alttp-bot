@@ -55,12 +55,12 @@ def toy_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Command-line arguments selecting a scratch config, with the toy game as the emulator."""
     path = tmp_path / "config.toml"
     path.write_text('[bizhawk]\npath = "e"\n[rom]\npath = "r"\n')
-    monkeypatch.setattr("alttp_bot.cli._fast_emulator", lambda config: ToyBizHawk())
+    monkeypatch.setattr("alttp_bot.cli._fast_emulator", lambda config, speed=6400: ToyBizHawk())
     walk = Scenario(
         name="walk",
         description="walk right",
         state="start",
-        behaviour=lambda: lambda emulator: Button.RIGHT,
+        behaviour=lambda trace: lambda emulator: Button.RIGHT,
         success=lambda emulator: toy_x(emulator) >= 12,
         frame_budget=14,  # enough from some starting frames and not from others
     )
@@ -117,3 +117,32 @@ def test_scenario_run_errors(toy_config: list[str], capsys: pytest.CaptureFixtur
     assert "no scenario named 'nope'" in capsys.readouterr().err
     assert main([*toy_config, "scenario", "run", "walk"]) == 1
     assert "no savestate named 'start'" in capsys.readouterr().err
+
+
+def test_log_and_jumping_to_a_log_line(
+    toy_config: list[str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    main([*toy_config, "state", "save", "start"])
+    main([*toy_config, "scenario", "run", "walk", "--repeat", "10"])
+    replay = sorted((tmp_path / "runs").glob("walk-*/*.replay.json"))[0]
+    capsys.readouterr()
+
+    assert main([*toy_config, "log", str(replay)]) == 0
+    out = capsys.readouterr().out
+    assert "** result(success=False, note=not done within 14 frames)" in out
+    assert "--to-line <line>" in out
+    assert main([*toy_config, "log", str(replay.with_name("absent.log.jsonl"))]) == 1
+    assert "could not read" in capsys.readouterr().err
+
+    assert main([*toy_config, "replay", str(replay), "--to-line", "2"]) == 0
+    assert "stopped after 7 of 21 frames" in capsys.readouterr().out
+    assert main([*toy_config, "replay", str(replay), "--to-frame", "12"]) == 0
+    assert "stopped after 12 of 21 frames" in capsys.readouterr().out
+    assert main([*toy_config, "replay", str(replay), "--to-line", "99"]) == 1
+    assert "has lines 1 to" in capsys.readouterr().err
+
+
+def test_bad_overlay_layer(toy_config: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    main([*toy_config, "state", "save", "start"])
+    assert main([*toy_config, "scenario", "run", "walk", "--overlay", "sparkles"]) == 1
+    assert "unknown overlay layer" in capsys.readouterr().err

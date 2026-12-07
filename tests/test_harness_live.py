@@ -9,6 +9,7 @@ import pytest
 from alttp_bot.emulator import BizHawkEmulator, FakeEmulator, Recording
 from alttp_bot.harness import run_scenario
 from alttp_bot.newgame import LINKS_HOUSE, MODE_DUNGEON, MODE_OVERWORLD, game_mode
+from alttp_bot.overlay import Overlay
 from alttp_bot.replay import Replay, play_replay
 from alttp_bot.scenarios import SCENARIOS
 from alttp_bot.states import StateLibrary
@@ -60,3 +61,48 @@ def test_a_scenario_run_feeds_the_fake_emulator(
     assert not scenario.success(fake)
     fake.step(frames=replay.frames)
     assert scenario.success(fake)
+
+
+def test_log_records_where_link_went(emulator: BizHawkEmulator, library: StateLibrary) -> None:
+    result = run_scenario(emulator, library, SCENARIOS["leave_house"]).results[0]
+    events = [event for entry in result.log for event in entry.get("events", [])]
+    assert {"kind": "place", "from": "room 0104", "to": "overworld 2C"} in events
+    assert events[-1] == {"kind": "result", "success": True}
+    assert result.log[1]["goals"] == ["leave Link's house"]
+    assert result.log[-1]["state"]["place"] == "overworld 2C"
+
+
+def test_log_records_what_came_out_of_the_chest(
+    emulator: BizHawkEmulator, library: StateLibrary
+) -> None:
+    report = run_scenario(emulator, library, SCENARIOS["open_house_chest"], repeat=2)
+    assert report.success_rate == 1.0
+    for result in report.results:
+        found = [e for entry in result.log for e in entry.get("events", []) if e["kind"] == "item"]
+        assert found == [{"kind": "item", "item": "lamp", "from": 0, "to": 1}]
+
+    # A log line leads back to its moment in the game: just before the chest opens.
+    result = report.results[1]
+    opening = next(entry for entry in result.log if entry["decision"] == "open it")
+    library.load(emulator, result.replay.state)
+    for buttons in list(result.replay.per_frame())[: opening["i"] - 1]:
+        emulator.step(buttons)
+    assert emulator.frame == opening["frame"] - 1
+    assert emulator.read(0x7EF34A, 1) == b"\x00"
+
+
+def test_overlay_is_drawn_on_the_game_and_can_be_captured(
+    emulator: BizHawkEmulator, library: StateLibrary
+) -> None:
+    plain = emulator.screenshot(overlay=True)
+    overlay = Overlay(emulator.bridge)
+    run_scenario(emulator, library, SCENARIOS["open_house_chest"], overlay=overlay)
+    emulator.step()  # drawings appear with the next frame
+    drawn = emulator.screenshot(overlay=True)
+    assert drawn != plain
+    without = emulator.screenshot()
+
+    overlay.clear()
+    emulator.step()
+    assert emulator.screenshot(overlay=True) != drawn
+    assert emulator.screenshot() == without, "the plain picture never includes the overlay"

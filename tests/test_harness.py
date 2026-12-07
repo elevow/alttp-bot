@@ -1,9 +1,12 @@
 """The replay format and scenario runner, tested on a made-up game."""
 
+from collections.abc import Iterable
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
+from alttp_bot.bridge import Command
 from alttp_bot.emulator import Button, Emulator, EmulatorError
 from alttp_bot.harness import (
     WARMUP_STEP,
@@ -13,7 +16,9 @@ from alttp_bot.harness import (
     run_once,
     run_scenario,
 )
+from alttp_bot.overlay import Overlay
 from alttp_bot.replay import InputRecorder, Replay, ReplayError, play_replay
+from alttp_bot.runlog import Trace, log_path_for, read_log
 from alttp_bot.states import StateLibrary
 from toy import ToyEmulator, toy_x
 
@@ -30,7 +35,7 @@ def walk_to(target: int, budget: int, behaviour: Controller | None = None) -> Sc
         name="walk",
         description="walk right",
         state="start",
-        behaviour=lambda: behaviour or (lambda emulator: Button.RIGHT),
+        behaviour=lambda trace: behaviour or (lambda emulator: Button.RIGHT),
         success=lambda emulator: toy_x(emulator) >= target,
         frame_budget=budget,
     )
@@ -164,3 +169,84 @@ def test_replay_notices_a_different_ending(library: StateLibrary) -> None:
         final_wram_sha256=result.replay.final_wram_sha256,
     )
     assert not play_replay(ToyEmulator(), library, shorter)
+
+
+def test_every_run_has_a_log_that_lines_up_with_its_replay(
+    library: StateLibrary, tmp_path: Path
+) -> None:
+    def explain(trace: Trace) -> Controller:
+        trace.set_goals("cross the room")
+
+        def controller(emulator: Emulator) -> Button:
+            trace.decide("walk right")
+            if emulator.frame == 6:
+                trace.event("halfway")
+            return Button.RIGHT
+
+        return controller
+
+    scenario = Scenario("walk", "walk right", "start", explain, lambda e: toy_x(e) >= 8, 50)
+    result = run_once(ToyEmulator(), library, scenario, warmup=3)
+
+    first, idle, started, *_, last = result.log
+    assert (first["i"], first["goals"], first["decision"]) == (0, [], "")
+    assert (idle["i"], idle["decision"]) == (3, "idle, to vary the start frame")
+    assert (started["i"], started["buttons"], started["goals"]) == (4, "Right", ["cross the room"])
+    assert started["decision"] == "walk right"
+    assert last["i"] == result.replay.frames
+    assert last["events"][-1] == {"kind": "result", "success": True}
+    halfway = next(e for e in result.log if {"kind": "halfway"} in e.get("events", []))
+    assert halfway["i"] == 7  # asked for on frame 6, so logged with the frame that followed
+
+    # Playing the replay up to an entry's `i` gives the frame that entry recorded.
+    toy = ToyEmulator()
+    library.load(toy, "start")
+    toy.step(Button.NONE, 3)
+    toy.step(Button.RIGHT, halfway["i"] - 3)
+    assert toy.frame == halfway["frame"]
+
+
+def test_failed_runs_save_a_log_beside_the_replay(library: StateLibrary, tmp_path: Path) -> None:
+    def crash(emulator: Emulator) -> Button:
+        raise KeyError("no route")
+
+    report = run_scenario(ToyEmulator(), library, walk_to(100, budget=20))
+    crashed = run_scenario(ToyEmulator(), library, walk_to(100, budget=20, behaviour=crash))
+    report.results += crashed.results
+    report.results[1] = replace(report.results[1], index=1)
+
+    replays = report.save_replays(tmp_path)
+    logs = [read_log(log_path_for(path)) for path in replays]
+    assert logs[0][-1]["events"] == [
+        {"kind": "result", "success": False, "note": "not done within 20 frames"}
+    ]
+    assert "KeyError" in logs[1][-1]["events"][0]["note"]
+
+
+def test_overlay_shows_goals_and_decision_each_frame(library: StateLibrary) -> None:
+    class Drawn:
+        def __init__(self) -> None:
+            self.requests: list[list[Command]] = []
+
+        def request(self, commands: Iterable[Command], timeout: float | None = None) -> list[str]:
+            self.requests.append(list(commands))
+            return []
+
+    def explain(trace: Trace) -> Controller:
+        trace.set_goals("cross the room")
+
+        def controller(emulator: Emulator) -> Button:
+            trace.decide("walk right")
+            trace.overlay.target(100, 100)
+            return Button.RIGHT
+
+        return controller
+
+    drawn = Drawn()
+    scenario = Scenario("walk", "walk right", "start", explain, lambda e: toy_x(e) >= 4, 50)
+    result = run_once(ToyEmulator(), library, scenario, overlay=Overlay(drawn))
+    assert len(drawn.requests) == result.frames
+    texts = [command[5] for command in drawn.requests[0] if command[0] == "draw_text"]
+    assert texts == ["cross the room", "walk right", "Right"]
+    assert sum(command[0] == "draw_line" for command in drawn.requests[0]) == 2
+    assert sum(command[0] == "draw_box" for command in drawn.requests[0]) == 1

@@ -29,7 +29,7 @@ with BizHawkEmulator.open(load_config()) as emulator:  # starts BizHawk if neede
 | `screenshot()` | The game picture as PNG bytes |
 | `reset()` | Power-cycle the console |
 
-`BizHawkEmulator` also has `set_speed(percent)`: 100 is real time and 6400 is the maximum.
+`BizHawkEmulator` also has `set_speed(percent)`: 100 is real time and 6400 is the maximum. Its `screenshot(overlay=True)` returns BizHawk's window picture with the [debug overlay](debugging.md#the-overlay) drawn on it.
 
 **Buttons** are a flag enum: `Button.A`, `B`, `X`, `Y`, `L`, `R`, `START`, `SELECT`, `UP`, `DOWN`, `LEFT`, `RIGHT`, combined with `|`. `Button.NONE` presses nothing. Buttons are held only for the frames of their own `step`.
 

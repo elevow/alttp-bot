@@ -15,7 +15,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import Self
 
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2
 GREETING = "hello alttp-bot-bridge"
 BUTTONS = frozenset(
     {"Up", "Down", "Left", "Right", "Select", "Start", "Y", "B", "X", "A", "L", "R"}
@@ -221,8 +221,9 @@ class Bridge:
         """Returns the frame count of the loaded state."""
         return int(self._one("load_file", str(path.resolve())))
 
-    def screenshot(self, path: Path) -> None:
-        self._one("screenshot", str(path.resolve()))
+    def screenshot(self, path: Path, overlay: bool = False) -> None:
+        """Write a PNG. With `overlay`, it is BizHawk's window picture, drawings included."""
+        self._one("screenshot", str(path.resolve()), "overlay" if overlay else "")
 
     def reset(self) -> int:
         """Power-cycle the console. Returns the frame count, which restarts from 0."""

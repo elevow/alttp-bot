@@ -52,7 +52,10 @@ Behaviours are developed against savestates, not playthroughs: a [scenario](docs
 uv run alttp-bot benchmark                          # how fast the emulator can be stepped on this machine
 uv run alttp-bot scenario run leave_house --repeat 20   # success rate; failures are saved as replays
 uv run alttp-bot replay runs/<folder>/<file>        # play one back exactly
+uv run alttp-bot log runs/<folder>/<file>           # what the bot saw, wanted and pressed
 ```
+
+Every attempt is logged, and `--overlay` draws the bot's goals and decisions on the game picture. [Seeing what the bot is doing](docs/debugging.md) covers the log, the overlay, jumping from a log line to that moment in the game, and GIF capture.
 
 ## ROM
 

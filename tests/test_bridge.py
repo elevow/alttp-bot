@@ -17,7 +17,7 @@ from alttp_bot.bridge import (
     parse_hello,
 )
 
-HELLO = "hello alttp-bot-bridge 1\tsystem=SNES\tcore=BSNESv115+"
+HELLO = "hello alttp-bot-bridge 2\tsystem=SNES\tcore=BSNESv115+"
 
 
 def frame(text: str) -> bytes:
@@ -197,7 +197,7 @@ def test_listener_accepts_and_marks_itself(tmp_path: Path) -> None:
         client.sendall(frame(HELLO))
         bridge = listener.accept(timeout=2)
         assert bridge is not None
-        assert bridge.hello.protocol == 1
+        assert bridge.hello.protocol == 2
         client.close()
     assert not listening_marker(port).exists()
 

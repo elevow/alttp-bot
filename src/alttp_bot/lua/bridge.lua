@@ -4,7 +4,7 @@
 -- sends requests and this script answers each one; the emulator only advances a
 -- frame when a request says so. The protocol is described in docs/bridge-protocol.md.
 
-local PROTOCOL_VERSION = 1
+local PROTOCOL_VERSION = 2
 
 -- How long one wait for a request may block BizHawk's window, in milliseconds.
 local RECEIVE_TIMEOUT_MS = 50
@@ -207,8 +207,11 @@ function commands.load_file(args)
     return tostring(emu.framecount())
 end
 
+-- screenshot <path> [overlay]: with "overlay", the picture includes the drawings.
 function commands.screenshot(args)
-    client.screenshot(required(args[1], "path"))
+    local path = required(args[1], "path")
+    client.setscreenshotosd(args[2] == "overlay")
+    client.screenshot(path)
     return ""
 end
 
@@ -364,6 +367,10 @@ if not has_socket or not connected then
     print("alttp-bot bridge: no socket connection. Start BizHawk with `alttp-bot launch`.")
     return
 end
+
+-- BizHawk's own on-screen messages ("screenshot saved", speed changes) would
+-- cover the bot's overlay and end up in captured pictures.
+client.displaymessages(false)
 
 if greet() then
     print("alttp-bot bridge: bot connected")

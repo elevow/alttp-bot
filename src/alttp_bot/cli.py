@@ -10,15 +10,37 @@ from pathlib import Path
 from alttp_bot import __version__
 from alttp_bot.benchmark import format_results, run_benchmark
 from alttp_bot.bridge import BridgeError
+from alttp_bot.capture import save_gif
 from alttp_bot.config import Config, ConfigError, load_config
-from alttp_bot.emulator import BizHawkEmulator, EmulatorError, Recording
+from alttp_bot.emulator import BizHawkEmulator, Button, EmulatorError, Recording
 from alttp_bot.harness import RunResult, run_scenario
 from alttp_bot.launcher import SNES_CORE, LaunchError, connect
 from alttp_bot.newgame import LINKS_HOUSE, LINKS_HOUSE_DESCRIPTION, start_new_game
+from alttp_bot.overlay import Overlay, parse_layers
 from alttp_bot.replay import Replay, ReplayError, start_replay, wram_sha256
 from alttp_bot.rom import TARGET_NAME, RomError, verify_rom
+from alttp_bot.runlog import (
+    Entry,
+    LogError,
+    entry_at,
+    format_log,
+    log_path_for,
+    read_log,
+)
 from alttp_bot.scenarios import SCENARIOS
 from alttp_bot.states import StateError, StateLibrary
+from alttp_bot.watch import Snapshot
+
+
+class UsageError(Exception):
+    """A command-line argument does not make sense."""
+
+
+def _layers(text: str | None) -> frozenset[str]:
+    try:
+        return parse_layers(text) if text else frozenset()
+    except ValueError as exc:
+        raise UsageError(str(exc)) from None
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -71,6 +93,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--save-all", action="store_true", help="save a replay of every attempt, not just failures"
     )
+    _add_viewing_options(run)
 
     replay = commands.add_parser("replay", help="play a saved replay and check it reproduces")
     replay.add_argument("file", type=Path)
@@ -80,7 +103,41 @@ def build_parser() -> argparse.ArgumentParser:
     replay.add_argument(
         "--dump-frames", type=int, default=600, help="frames to record with --dump (default: 600)"
     )
+    stop = replay.add_mutually_exclusive_group()
+    stop.add_argument(
+        "--to-line", type=int, metavar="N", help="stop at the moment of line N of the run's log"
+    )
+    stop.add_argument(
+        "--to-frame", type=int, metavar="I", help="stop after I frames of the replay (a log's `i`)"
+    )
+    replay.add_argument("--gif", type=Path, metavar="PATH", help="save the run as an animated GIF")
+    replay.add_argument(
+        "--gif-every", type=int, default=4, metavar="N", help="GIF: one picture per N frames (4)"
+    )
+    _add_viewing_options(replay)
+
+    log = commands.add_parser("log", help="print a run's log as a readable timeline")
+    log.add_argument("file", type=Path, help="a .log.jsonl file, or the replay it belongs to")
+    log.add_argument("--all", action="store_true", help="show every line, not just the changes")
     return parser
+
+
+def _add_viewing_options(command: argparse.ArgumentParser) -> None:
+    command.add_argument(
+        "--overlay",
+        nargs="?",
+        const="all",
+        metavar="LAYERS",
+        help="draw what the bot is thinking on the game picture; optionally a comma-separated "
+        "list of layers: goals, path, target, hitboxes, collision (default: all)",
+    )
+    command.add_argument(
+        "--speed",
+        type=int,
+        default=6400,
+        metavar="PERCENT",
+        help="100 is real time (default: 6400)",
+    )
 
 
 def _verify_rom(args: argparse.Namespace) -> int:
@@ -116,10 +173,14 @@ def _benchmark(args: argparse.Namespace) -> int:
     return 0
 
 
-def _fast_emulator(config: Config) -> BizHawkEmulator:
+def _fast_emulator(config: Config, speed: int = 6400) -> BizHawkEmulator:
     emulator = BizHawkEmulator.open(config)
-    emulator.set_speed(6400)
+    emulator.set_speed(speed)
     return emulator
+
+
+def _overlay(emulator: BizHawkEmulator, layers: frozenset[str]) -> Overlay:
+    return Overlay(emulator.bridge, layers) if layers else Overlay()
 
 
 def _state(args: argparse.Namespace) -> int:
@@ -177,7 +238,8 @@ def _scenario(args: argparse.Namespace) -> int:
     library = StateLibrary(config.states_dir)
     if scenario.state != LINKS_HOUSE:
         library.path(scenario.state)  # fail before starting BizHawk if the state is missing
-    with _fast_emulator(config) as emulator:
+    layers = _layers(args.overlay)
+    with _fast_emulator(config, args.speed) as emulator:
         try:
             if scenario.state not in library:
                 print(
@@ -185,41 +247,130 @@ def _scenario(args: argparse.Namespace) -> int:
                 )
                 start_new_game(emulator)
                 library.save(emulator, LINKS_HOUSE, LINKS_HOUSE_DESCRIPTION)
-            report = run_scenario(emulator, library, scenario, args.repeat, _print_result)
+            overlay = _overlay(emulator, layers)
+            report = run_scenario(emulator, library, scenario, args.repeat, _print_result, overlay)
         finally:
             emulator.set_speed(100)
     print(report.summary())
     folder = config.runs_dir / f"{scenario.name}-{datetime.now():%Y%m%d-%H%M%S}"
     saved = report.save_replays(folder, failures_only=not args.save_all)
     if saved:
-        print(f"Saved {len(saved)} replay(s) to {folder}")
+        print(f"Saved {len(saved)} replay(s), each with its log, to {folder}")
+        print(f"Read a log with: alttp-bot log {saved[0]}")
     return 0
+
+
+def _play(emulator: BizHawkEmulator, inputs: Sequence[Button]) -> None:
+    for buttons, group in itertools.groupby(inputs):
+        emulator.step(buttons, len(list(group)))
+
+
+def _describe(entry: Entry) -> str:
+    state = entry["state"]
+    plan = " > ".join(entry["goals"])
+    if entry["decision"]:
+        plan = f"{plan} | {entry['decision']}" if plan else entry["decision"]
+    return f"{state['place']} at ({state['x']},{state['y']}), health {state['health']}: {plan}"
 
 
 def _replay(args: argparse.Namespace) -> int:
     replay = Replay.load(args.file)
+    log_path = log_path_for(args.file)
+    entries = read_log(log_path) if log_path.is_file() else []
+    inputs = list(replay.per_frame())
+
+    stop = len(inputs)
+    if args.to_line is not None:
+        if not entries:
+            raise LogError(f"--to-line needs the run's log, and {log_path} does not exist")
+        if not 1 <= args.to_line <= len(entries):
+            raise LogError(f"{log_path} has lines 1 to {len(entries)}, not {args.to_line}")
+        stop = entries[args.to_line - 1]["i"]
+    elif args.to_frame is not None:
+        stop = max(0, min(args.to_frame, len(inputs)))
+    if args.gif and args.gif_every < 1:
+        print("error: --gif-every must be at least 1", file=sys.stderr)
+        return 1
+    layers = _layers(args.overlay)
+
     config = load_config(args.config)
     library = StateLibrary(config.states_dir)
-    inputs = list(replay.per_frame())
-    with _fast_emulator(config) as emulator:
+    pictures: list[bytes] = []
+    with _fast_emulator(config, args.speed) as emulator:
+        overlay = _overlay(emulator, layers)
+
+        def show(position: int) -> None:
+            if not overlay.active:
+                return
+            entry = entry_at(entries, position)
+            if entry:
+                overlay.hud(entry["goals"], entry["decision"], entry["buttons"])
+            now = Snapshot.read(emulator)
+            overlay.set_camera(now.camera_x, now.camera_y)
+            overlay.box(now.x, now.y + 8, 16, 16)
+            overlay.flush()
+
+        def picture() -> None:
+            if args.gif:
+                pictures.append(emulator.screenshot(overlay=overlay.active))
+
         try:
             start_replay(emulator, library, replay)
-            dumped = 0
+            position = 0
             if args.dump:
-                dumped = max(0, min(args.dump_frames, len(inputs)))
+                position = max(0, min(args.dump_frames, stop))
                 args.dump.parent.mkdir(parents=True, exist_ok=True)
-                Recording.capture(emulator, inputs[:dumped]).save(args.dump)
-                print(f"Recorded memory for the first {dumped} frames to {args.dump}")
-            for buttons, group in itertools.groupby(inputs[dumped:]):
-                emulator.step(buttons, len(list(group)))
+                Recording.capture(emulator, inputs[:position]).save(args.dump)
+                print(f"Recorded memory for the first {position} frames to {args.dump}")
+            # Stop wherever there is something to draw or a picture to take.
+            stops = {stop}
+            if overlay.active:
+                stops |= {entry["i"] for entry in entries}
+            if args.gif:
+                stops |= set(range(0, stop, args.gif_every))
+            show(position)
+            picture()
+            for target in sorted(point for point in stops if position < point <= stop):
+                _play(emulator, inputs[position:target])
+                position = target
+                show(position)
+                if position % args.gif_every == 0 or position == stop:
+                    picture()
             matches = wram_sha256(emulator) == replay.final_wram_sha256
         finally:
             emulator.set_speed(100)
-    what = f"{replay.scenario or 'replay'} from {replay.state}, {replay.frames} frames"
+
+    if args.gif:
+        save_gif(pictures, args.gif, args.gif_every)
+        print(f"Saved {len(pictures)} pictures to {args.gif}")
+    what = f"{replay.scenario or 'replay'} from {replay.state}"
+    if stop < len(inputs):
+        print(f"{what}: stopped after {stop} of {len(inputs)} frames. BizHawk is left there.")
+        entry = entry_at(entries, stop)
+        if entry:
+            print(f"  {_describe(entry)}")
+        return 0
     if not matches:
-        print(f"error: {what}: ended in a different state from the original run", file=sys.stderr)
+        print(
+            f"error: {what}, {len(inputs)} frames: ended in a different state from the original",
+            file=sys.stderr,
+        )
         return 1
-    print(f"{what}: reproduced exactly. BizHawk is left at the end of the run.")
+    print(
+        f"{what}, {len(inputs)} frames: reproduced exactly. BizHawk is left at the end of the run."
+    )
+    return 0
+
+
+def _log(args: argparse.Namespace) -> int:
+    is_replay = args.file.name.endswith(".replay.json")
+    path = log_path_for(args.file) if is_replay else args.file
+    entries = read_log(path)
+    print(format_log(entries, everything=args.all))
+    replay = path.with_name(path.name.removesuffix(".log.jsonl") + ".replay.json")
+    if replay.is_file():
+        print("\nThe first column is the log line. To see one in the game:")
+        print(f"  alttp-bot replay {replay} --to-line <line>")
     return 0
 
 
@@ -239,6 +390,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _scenario(args)
         if args.command == "replay":
             return _replay(args)
+        if args.command == "log":
+            return _log(args)
     except (
         ConfigError,
         RomError,
@@ -247,6 +400,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         EmulatorError,
         StateError,
         ReplayError,
+        LogError,
+        UsageError,
     ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

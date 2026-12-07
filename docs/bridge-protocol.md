@@ -14,7 +14,7 @@ The bot listens on a local TCP port (`[bridge]` in `config.toml`) and BizHawk co
 On connecting, the bridge sends a greeting:
 
 ```
-hello alttp-bot-bridge 1<TAB>system=SNES<TAB>core=BSNESv115+<TAB>rom_name=...<TAB>rom_hash=...<TAB>bizhawk=2.11.1
+hello alttp-bot-bridge 2<TAB>system=SNES<TAB>core=BSNESv115+<TAB>rom_name=...<TAB>rom_hash=...<TAB>bizhawk=2.11.1
 ```
 
 After that the bot sends requests and the bridge answers each one, strictly in turn.
@@ -67,7 +67,7 @@ Numbers are decimal. Memory contents are lowercase hex, two digits per byte.
 | `load_slot` | slot (1 to 10) | frame count | |
 | `save_file` | path | | Absolute path of a savestate file |
 | `load_file` | path | frame count | |
-| `screenshot` | path | | Writes a PNG of the game picture, without the overlay |
+| `screenshot` | path, [`overlay`] | | Writes a PNG of the game picture (256 by 224). With `overlay` as the second argument, it is BizHawk's window picture instead, at window size, with the overlay drawings on it |
 | `reset` | | frame count (0) | Power-cycles the console. Cartridge save data is kept |
 | `speed` | percent (1 to 6400) | | 100 is real time |
 | `draw_clear` | | | Removes all overlay drawings |
@@ -78,7 +78,7 @@ Numbers are decimal. Memory contents are lowercase hex, two digits per byte.
 
 Button names: `Up` `Down` `Left` `Right` `A` `B` `X` `Y` `L` `R` `Start` `Select`.
 
-Colours are `AARRGGBB` hex, for example `FFFF0000` for opaque red. An empty colour means the default (white for lines and text, none for fills and backgrounds). Drawing coordinates are game-screen pixels (256 by 224), and drawings stay on screen until `draw_clear`.
+Colours are `AARRGGBB` hex, for example `FFFF0000` for opaque red. An empty colour means the default (white for lines and text, none for fills and backgrounds). Drawing coordinates are game-screen pixels (256 by 224), and drawings stay on screen until `draw_clear`. They appear with the next frame that is emulated. The script turns off BizHawk's own on-screen messages, which would otherwise cover the drawings and show up in overlay screenshots.
 
 ## Lockstep
 

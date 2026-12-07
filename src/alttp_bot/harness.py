@@ -3,7 +3,7 @@
 A scenario is a starting savestate, a behaviour, a test for success, and a frame
 budget. Each repeat idles a different number of frames first, which changes the
 game's random numbers, so the repeats are different attempts and not one attempt
-run many times. Every attempt is recorded as a replay.
+run many times. Every attempt is recorded as a replay and a log.
 """
 
 from collections.abc import Callable
@@ -12,8 +12,11 @@ from pathlib import Path
 
 from alttp_bot.bridge import BridgeError
 from alttp_bot.emulator import Button, Emulator, EmulatorError
+from alttp_bot.overlay import Overlay
 from alttp_bot.replay import InputRecorder, Replay
+from alttp_bot.runlog import Entry, RunLog, Trace, button_names, log_path_for, write_log
 from alttp_bot.states import StateLibrary, file_sha256
+from alttp_bot.watch import SNAPSHOT_RANGES, Snapshot
 
 type Controller = Callable[[Emulator], Button]
 """Called once per frame: look at the game, return the buttons to hold next."""
@@ -29,8 +32,8 @@ class Scenario:
     description: str
     state: str
     """Name of the savestate to start from."""
-    behaviour: Callable[[], Controller]
-    """Makes a fresh controller for each attempt."""
+    behaviour: Callable[[Trace], Controller]
+    """Makes a fresh controller for each attempt. It reports what it is doing to the trace."""
     success: Callable[[Emulator], bool]
     frame_budget: int
     """Frames the behaviour gets, not counting the idle frames before it starts."""
@@ -44,6 +47,7 @@ class RunResult:
     """Frames the behaviour used."""
     replay: Replay
     error: str = ""
+    log: list[Entry] = field(default_factory=list)
 
 
 @dataclass
@@ -60,6 +64,7 @@ class ScenarioReport:
         return self.successes / len(self.results) if self.results else 0.0
 
     def save_replays(self, folder: Path, failures_only: bool = True) -> list[Path]:
+        """Save each attempt's replay, with its log beside it. Returns the replay files."""
         saved = []
         for result in self.results:
             if result.success and failures_only:
@@ -67,6 +72,7 @@ class ScenarioReport:
             outcome = "ok" if result.success else "fail"
             path = folder / f"{self.scenario.name}-{result.index:03d}-{outcome}.replay.json"
             result.replay.save(path)
+            write_log(log_path_for(path), result.log)
             saved.append(path)
         return saved
 
@@ -81,29 +87,68 @@ class ScenarioReport:
         return line
 
 
+def _draw(overlay: Overlay, trace: Trace, snapshot: Snapshot, buttons: Button) -> None:
+    if not overlay.active:
+        return
+    overlay.hud(trace.goals, trace.decision, button_names(buttons))
+    overlay.box(snapshot.x, snapshot.y + 8, 16, 16)  # the part of Link that touches things
+    overlay.flush()
+    overlay.set_camera(snapshot.camera_x, snapshot.camera_y)
+
+
 def run_once(
-    emulator: Emulator, library: StateLibrary, scenario: Scenario, index: int = 0, warmup: int = 0
+    emulator: Emulator,
+    library: StateLibrary,
+    scenario: Scenario,
+    index: int = 0,
+    warmup: int = 0,
+    overlay: Overlay | None = None,
 ) -> RunResult:
     """One attempt at a scenario, after idling for `warmup` frames."""
     state_path = library.path(scenario.state)
     emulator.load_state(state_path)
     recorder = InputRecorder(emulator)
-    recorder.step(Button.NONE, warmup)
+    trace = Trace(overlay)
+    log = RunLog()
 
-    controller = scenario.behaviour()
+    snapshot = Snapshot.read(recorder)
+    trace.overlay.set_camera(snapshot.camera_x, snapshot.camera_y)
+    log.record(0, recorder.frame, Button.NONE, trace, snapshot, force=True)
+    if warmup:
+        trace.decide("idle, to vary the start frame")
+        snapshot = Snapshot.parse(recorder.step_and_read(Button.NONE, SNAPSHOT_RANGES, warmup))
+        log.record(recorder.frames, recorder.frame, Button.NONE, trace, snapshot)
+        trace.decide("")
+
     success, error = False, ""
     try:
+        controller = scenario.behaviour(trace)
         while True:
             success = scenario.success(recorder)
             if success or recorder.frames - warmup >= scenario.frame_budget:
                 break
-            recorder.step(controller(recorder))
+            buttons = controller(recorder)
+            snapshot = Snapshot.parse(recorder.step_and_read(buttons, SNAPSHOT_RANGES))
+            log.record(recorder.frames, recorder.frame, buttons, trace, snapshot)
+            _draw(trace.overlay, trace, snapshot, buttons)
     except (BridgeError, EmulatorError):
         raise  # the emulator is in trouble, not the behaviour
     except Exception as exc:
         error = f"{type(exc).__name__}: {exc}"
 
     note = error or ("" if success else f"not done within {scenario.frame_budget} frames")
+    outcome: Entry = {"kind": "result", "success": success}
+    if note:
+        outcome["note"] = note
+    log.record(
+        recorder.frames,
+        recorder.frame,
+        Button.NONE,
+        trace,
+        Snapshot.read(recorder),
+        [outcome],
+        True,
+    )
     replay = recorder.finish(
         Replay(
             state=scenario.state,
@@ -114,7 +159,7 @@ def run_once(
             note=note,
         )
     )
-    return RunResult(index, success, recorder.frames - warmup, replay, error)
+    return RunResult(index, success, recorder.frames - warmup, replay, error, log.entries)
 
 
 def run_scenario(
@@ -123,10 +168,11 @@ def run_scenario(
     scenario: Scenario,
     repeat: int = 1,
     on_result: Callable[[RunResult], None] | None = None,
+    overlay: Overlay | None = None,
 ) -> ScenarioReport:
     report = ScenarioReport(scenario)
     for index in range(repeat):
-        result = run_once(emulator, library, scenario, index, warmup=index * WARMUP_STEP)
+        result = run_once(emulator, library, scenario, index, index * WARMUP_STEP, overlay)
         report.results.append(result)
         if on_result:
             on_result(result)

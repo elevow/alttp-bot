@@ -169,10 +169,11 @@ class BizHawkEmulator:
     def load_state(self, path: Path) -> None:
         self._frame = self.bridge.load_file(path)
 
-    def screenshot(self) -> bytes:
+    def screenshot(self, overlay: bool = False) -> bytes:
+        """The game picture, or with `overlay` BizHawk's window picture with the drawings."""
         with tempfile.TemporaryDirectory(prefix="alttp-bot-") as folder:
             path = Path(folder) / "screenshot.png"
-            self.bridge.screenshot(path)
+            self.bridge.screenshot(path, overlay)
             return path.read_bytes()
 
     def reset(self) -> None:

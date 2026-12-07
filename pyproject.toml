@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "A bot that plays The Legend of Zelda: A Link to the Past by reading game state from the BizHawk emulator."
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "pillow>=11",
+]
 
 [project.scripts]
 alttp-bot = "alttp_bot.cli:main"
