@@ -15,7 +15,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import Self
 
-PROTOCOL_VERSION = 2
+PROTOCOL_VERSION = 3
 GREETING = "hello alttp-bot-bridge"
 BUTTONS = frozenset(
     {"Up", "Down", "Left", "Right", "Select", "Start", "Y", "B", "X", "A", "L", "R"}
@@ -197,6 +197,10 @@ class Bridge:
         """Read several (domain, address, length) ranges in one round trip."""
         results = self.request(("read", *r) for r in ranges)
         return [bytes.fromhex(result) for result in results]
+
+    def write(self, domain: str, address: int, data: bytes) -> None:
+        """Change memory. For setting up tests; the bot never does this while playing."""
+        self._one("write", domain, address, data.hex())
 
     def advance(self, frames: int = 1, buttons: Iterable[str] = ()) -> int:
         """Run frames with the given buttons held. Returns the emulator's frame count."""

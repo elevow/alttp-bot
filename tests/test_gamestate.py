@@ -185,7 +185,7 @@ def test_memory_view() -> None:
 
 def test_describe() -> None:
     lines = state(CHEST_TEXT_VALUES, rupees=5).describe().splitlines()
-    assert lines[0] == "mode     0E/02  cutscene  (cannot act)"
+    assert lines[0] == "mode     0E/02  dialog  (cannot act)"
     assert lines[1] == "place    room 0104  (underworld)"
     assert lines[2] == "Link     (2502,8632) facing up, layer 0, action 00"
     assert lines[3] == "health   3 of 3 hearts"

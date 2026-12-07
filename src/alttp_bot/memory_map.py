@@ -129,12 +129,49 @@ CUTSCENE = _add(
     "cutscene", 0x7E02E4, 1, "CUTSCENE", "Not 0 while a cutscene holds Link still", verified=True
 )
 
+MODE_TITLE = 0x00
 MODE_FILE_SELECT = 0x01
+MODE_COPY_FILE = 0x02
+MODE_ERASE_FILE = 0x03
 MODE_NAME_ENTRY = 0x04
+MODE_LOAD_FILE = 0x05
+MODE_DUNGEON_LOAD = 0x06
 MODE_DUNGEON = 0x07  # every indoor area, including Link's house
+MODE_OVERWORLD_LOAD = 0x08
 MODE_OVERWORLD = 0x09
+MODE_SPECIAL_LOAD = 0x0A
+MODE_SPECIAL = 0x0B  # the few overworld areas off the main map
 MODE_TEXT = 0x0E  # text boxes and menus over the game
-MODE_TRANSITION = 0x0F  # the closing or opening circle when going through a door
+MODE_TRANSITION = 0x0F  # the closing circle when going through a door
+MODE_TRANSITION_OPEN = 0x10  # the opening circle on the other side
+MODE_FALL_IN = 0x11  # falling into a room from a hole outside
+MODE_GAME_OVER = 0x12
+MODE_PENDANT_WON = 0x13
+MODE_ATTRACT = 0x14  # the story shown when the title screen is left alone
+MODE_MIRROR_FROM_TOWER = 0x15
+MODE_CRYSTAL_WON = 0x16
+MODE_SAVE_AND_QUIT = 0x17
+MODE_GANON_EMERGES = 0x18
+MODE_TRIFORCE_ROOM = 0x19
+MODE_CREDITS = 0x1A
+MODE_SPAWN_SELECT = 0x1B  # choosing where to start after loading a file
+
+# Submodes of MODE_TEXT: what is drawn over the game.
+TEXT_ITEM_MENU = 0x01
+TEXT_DIALOG = 0x02
+TEXT_DUNGEON_MAP = 0x03
+TEXT_RED_POTION = 0x04
+TEXT_DESERT_PRAYER = 0x05
+TEXT_OVERWORLD_MAP = 0x07
+TEXT_GREEN_POTION = 0x08
+TEXT_BLUE_POTION = 0x09
+TEXT_FLUTE_MAP = 0x0A
+TEXT_SAVE_MENU = 0x0B
+
+# Submodes of MODE_DUNGEON and MODE_GAME_OVER that matter on their own.
+DUNGEON_FALLING = 0x07  # falling through a pit into the room below
+DUNGEON_FALL_RECOVER = 0x14  # put back at the door after falling where there is no room below
+GAME_OVER_MENU = 0x09  # the menu asking whether to save and continue; before it Link is dying
 
 # --- Link ---
 
@@ -151,7 +188,8 @@ LINK_STATE = _add(
     0x7E005D,
     1,
     "LINKDO",
-    "Which of Link's state handlers is running; 0 is standing or walking",
+    "Which of Link's state handlers is running; 0 is standing or walking. See LINK_ values",
+    verified=True,
 )
 LINK_LAYER = _add(
     "link_layer",
@@ -166,6 +204,13 @@ RECOIL = _add(
     1,
     "JUMPING",
     "0 none; 1 knocked back, hurt, or entering or leaving water; 2 hopping a ledge",
+    verified=True,
+)
+PIT_FALL = _add(
+    "pit_fall", 0x7E005B, 1, "SLIP", "0 none; 1 at the edge of a pit; 2 or 3 falling into it"
+)
+DAMAGE_QUEUED = _add(
+    "damage_queued", 0x7E0373, 1, "HURTME", "Damage the game will take from Link on its next frame"
 )
 HURT_TIMER = _add("hurt_timer", 0x7E0046, 1, "INPAIN", "Counts down while Link reels from damage")
 INVINCIBLE_TIMER = _add(
@@ -173,6 +218,34 @@ INVINCIBLE_TIMER = _add(
 )
 BUNNY = _add("bunny", 0x7E02E0, 1, "BUNNY", "1 while Link is a bunny")
 DASHING = _add("dashing", 0x7E0372, 1, "DASHING", "Not 0 while Link is dashing")
+
+# Values of LINK_STATE.
+LINK_GROUND = 0x00  # standing or walking
+LINK_PIT = 0x01  # at the edge of a pit, or falling into it
+LINK_RECOIL = 0x02  # thrown back
+LINK_SPIN_ATTACK = 0x03
+LINK_SWIMMING = 0x04
+LINK_ON_ICE = 0x05
+LINK_RECOIL_2 = 0x06
+LINK_ZAPPED = 0x07
+LINK_ETHER = 0x08
+LINK_BOMBOS = 0x09
+LINK_QUAKE = 0x0A
+LINK_HOP_SOUTH = 0x0B  # hopping off a ledge; 0C to 10 are the other directions
+LINK_DASHING = 0x11
+LINK_DASH_END = 0x12
+LINK_HOOKSHOT = 0x13
+LINK_MIRROR = 0x14  # crossing between the worlds
+LINK_ITEM_HELD_UP = 0x15
+LINK_ASLEEP = 0x16
+LINK_BUNNY = 0x17
+LINK_BIG_ROCK = 0x18  # stuck under a rock too heavy to lift
+LINK_GETTING_ETHER = 0x19
+LINK_GETTING_BOMBOS = 0x1A
+LINK_READING_TABLET = 0x1B
+LINK_BRIEFLY_BUNNY = 0x1C
+LINK_TREE_PULL = 0x1D
+LINK_SPIN_ATTACK_2 = 0x1E
 
 FACING_UP = 0x00
 FACING_DOWN = 0x02

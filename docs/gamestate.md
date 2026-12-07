@@ -22,7 +22,7 @@ uv run alttp-bot state show links_house
 ```
 
 ```
-mode     07/00  (can act)
+mode     07/00  play  (can act)
 place    room 0104  (underworld)
 Link     (2431,8540) facing right, layer 0, action 00
 health   3 of 3 hearts
@@ -49,7 +49,8 @@ Helpers on the state itself:
 
 | Helper | Meaning |
 |---|---|
-| `can_act` | The game would act on a button press: normal play, with no cutscene |
+| `screen` | What kind of screen this is: play, dialog, item menu, transition, dying and so on. See [screens](screens.md) |
+| `can_act` | The game would act on a button press this frame, as Link |
 | `in_play` | Link is in a room or on the overworld with nothing else on screen |
 | `is_indoors` | In a house, cave or dungeon |
 | `hearts` | Health in hearts, so 2.5 for two and a half |
@@ -58,9 +59,9 @@ Helpers on the state itself:
 
 `inventory.level(item)` gives the number the game stores for an item, such as 2 for the master sword or the bomb count. `inventory.owned` lists everything held. An unknown item name raises an error that lists the valid names.
 
-`can_act` is deliberately simple for now. It is false in menus, text boxes, room transitions and cutscenes. It does not yet catch the short moments within normal play when Link is out of control, such as being knocked back; those belong to mode and transition detection.
+`can_act` is true only on the play screen, and false there too while Link is thrown back, reeling from a hit, or hopping off a ledge. [Screens, waiting, and events](screens.md) covers this, along with waiting for the game and the events worked out from one state to the next.
 
-Most of the state rests on memory map entries that are verified against the game. A few fields rest on entries that are not yet verified, because no savestate reaches a moment where they change: `link.layer`, `link.action`, `link.recoil`, the two timers, `bunny`, `dashing`, `location.floor`, `room.doors_opened`, and the inventory counts other than health and keys. The [memory map](memory-map.md) lists which entries are verified.
+Most of the state rests on memory map entries that are verified against the game. A few fields rest on entries that are not yet verified, because no savestate reaches a moment where they change: `link.layer`, the two timers, `bunny`, `dashing`, `falling`, `location.floor`, `room.doors_opened`, and the inventory counts other than health and keys. The [memory map](memory-map.md) lists which entries are verified.
 
 ## Positions
 

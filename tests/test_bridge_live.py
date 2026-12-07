@@ -36,6 +36,19 @@ def test_emulator_only_advances_when_asked(bridge: Bridge) -> None:
     assert bridge.advance(0) == start + 7
 
 
+def test_write_changes_memory(bridge: Bridge, house_state: Path) -> None:
+    bridge.load_file(house_state)
+    spare = 0x1FFF0  # the far end of work RAM, which the game leaves alone
+    bridge.write("WRAM", spare, bytes([1, 2, 0xFE]))
+    assert bridge.read("WRAM", spare, 4) == bytes([1, 2, 0xFE, 0])
+    with pytest.raises(CommandError, match="past the end"):
+        bridge.write("WRAM", 0x1FFFF, bytes(2))
+    with pytest.raises(CommandError, match="hex"):
+        bridge.request([("write", "WRAM", 0, "0g")])
+    bridge.load_file(house_state)
+    assert bridge.read("WRAM", spare, 3) == bytes(3)
+
+
 def test_batched_request(bridge: Bridge) -> None:
     start = bridge.framecount()
     frame, low, high = bridge.request(

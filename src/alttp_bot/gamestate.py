@@ -30,6 +30,7 @@ STATE_ENTRIES: tuple[mm.Entry, ...] = (
     mm.LINK_STATE,
     mm.LINK_LAYER,
     mm.RECOIL,
+    mm.PIT_FALL,
     mm.HURT_TIMER,
     mm.INVINCIBLE_TIMER,
     mm.BUNNY,
@@ -66,6 +67,91 @@ class Facing(enum.IntEnum):
     DOWN = mm.FACING_DOWN
     LEFT = mm.FACING_LEFT
     RIGHT = mm.FACING_RIGHT
+
+
+class Screen(enum.Enum):
+    """What kind of screen the game is showing, which decides what a button press would do."""
+
+    TITLE = "title"
+    FILE_SELECT = "file select"
+    NAME_ENTRY = "name entry"
+    LOADING = "loading"  # a saved game is being loaded
+    PLAY = "play"  # Link is in a room or outside, and the game is running him
+    DIALOG = "dialog"  # a text box is up
+    ITEM_MENU = "item menu"
+    MAP = "map"
+    SAVE_MENU = "save menu"  # the save-and-quit menu, or the game saving and quitting
+    TRANSITION = "transition"  # the game is busy changing the room or the screen
+    FALLING = "falling"  # Link is falling into a pit or landing from one
+    DYING = "dying"  # health ran out; the death animation is playing
+    GAME_OVER = "game over"  # the menu after dying
+    CUTSCENE = "cutscene"  # the game is moving Link or showing something
+    UNKNOWN = "unknown"
+
+
+_MODE_SCREENS = {
+    mm.MODE_TITLE: Screen.TITLE,
+    mm.MODE_ATTRACT: Screen.TITLE,
+    mm.MODE_FILE_SELECT: Screen.FILE_SELECT,
+    mm.MODE_COPY_FILE: Screen.FILE_SELECT,
+    mm.MODE_ERASE_FILE: Screen.FILE_SELECT,
+    mm.MODE_SPAWN_SELECT: Screen.FILE_SELECT,
+    mm.MODE_NAME_ENTRY: Screen.NAME_ENTRY,
+    mm.MODE_LOAD_FILE: Screen.LOADING,
+    mm.MODE_DUNGEON_LOAD: Screen.TRANSITION,
+    mm.MODE_OVERWORLD_LOAD: Screen.TRANSITION,
+    mm.MODE_SPECIAL_LOAD: Screen.TRANSITION,
+    mm.MODE_TRANSITION: Screen.TRANSITION,
+    mm.MODE_TRANSITION_OPEN: Screen.TRANSITION,
+    mm.MODE_FALL_IN: Screen.FALLING,
+    mm.MODE_SAVE_AND_QUIT: Screen.SAVE_MENU,
+    mm.MODE_PENDANT_WON: Screen.CUTSCENE,
+    mm.MODE_MIRROR_FROM_TOWER: Screen.CUTSCENE,
+    mm.MODE_CRYSTAL_WON: Screen.CUTSCENE,
+    mm.MODE_GANON_EMERGES: Screen.CUTSCENE,
+    mm.MODE_TRIFORCE_ROOM: Screen.CUTSCENE,
+    mm.MODE_CREDITS: Screen.CUTSCENE,
+}
+_TEXT_SCREENS = {
+    mm.TEXT_ITEM_MENU: Screen.ITEM_MENU,
+    mm.TEXT_DIALOG: Screen.DIALOG,
+    mm.TEXT_DUNGEON_MAP: Screen.MAP,
+    mm.TEXT_OVERWORLD_MAP: Screen.MAP,
+    mm.TEXT_FLUTE_MAP: Screen.MAP,
+    mm.TEXT_SAVE_MENU: Screen.SAVE_MENU,
+    mm.TEXT_RED_POTION: Screen.CUTSCENE,
+    mm.TEXT_GREEN_POTION: Screen.CUTSCENE,
+    mm.TEXT_BLUE_POTION: Screen.CUTSCENE,
+    mm.TEXT_DESERT_PRAYER: Screen.CUTSCENE,
+}
+_PLAY_MODES = (mm.MODE_DUNGEON, mm.MODE_OVERWORLD, mm.MODE_SPECIAL)
+
+# What Link is doing when the game, not the player, is moving him for show.
+_SHOW_ACTIONS = frozenset(
+    {
+        mm.LINK_ETHER,
+        mm.LINK_BOMBOS,
+        mm.LINK_QUAKE,
+        mm.LINK_MIRROR,
+        mm.LINK_ITEM_HELD_UP,
+        mm.LINK_ASLEEP,
+        mm.LINK_GETTING_ETHER,
+        mm.LINK_GETTING_BOMBOS,
+        mm.LINK_READING_TABLET,
+        mm.LINK_TREE_PULL,
+    }
+)
+# What Link is doing when the buttons move him.
+_FREE_ACTIONS = frozenset(
+    {
+        mm.LINK_GROUND,
+        mm.LINK_SWIMMING,
+        mm.LINK_ON_ICE,
+        mm.LINK_DASHING,
+        mm.LINK_BUNNY,
+        mm.LINK_BRIEFLY_BUNNY,
+    }
+)
 
 
 class Plane(enum.Enum):
@@ -142,6 +228,8 @@ class Link:
     invincible_timer: int
     bunny: bool
     dashing: bool
+    falling: bool
+    """Falling into a pit, past the point where walking away would save him."""
 
     @property
     def x(self) -> int:
@@ -279,6 +367,7 @@ class GameState:
                 invincible_timer=value(mm.INVINCIBLE_TIMER),
                 bunny=value(mm.BUNNY) != 0,
                 dashing=value(mm.DASHING) != 0,
+                falling=value(mm.PIT_FALL) >= 2,
             ),
             location=Location(
                 indoors=indoors,
@@ -331,18 +420,45 @@ class GameState:
     @property
     def in_play(self) -> bool:
         """Link is in a room or on the overworld, with nothing else on screen."""
-        return self.mode in (mm.MODE_DUNGEON, mm.MODE_OVERWORLD) and self.submode == 0
+        return self.mode in _PLAY_MODES and self.submode == 0
+
+    @property
+    def screen(self) -> Screen:
+        """What kind of screen this is. See `Screen`."""
+        mode, submode = self.mode, self.submode
+        if mode in _PLAY_MODES:
+            if submode in (mm.DUNGEON_FALLING, mm.DUNGEON_FALL_RECOVER) and mode == mm.MODE_DUNGEON:
+                return Screen.FALLING
+            if submode != 0:
+                return Screen.TRANSITION
+            if self.link.falling:
+                return Screen.FALLING
+            if self.cutscene or self.link.action in _SHOW_ACTIONS:
+                return Screen.CUTSCENE
+            return Screen.PLAY
+        if mode == mm.MODE_TEXT:
+            return _TEXT_SCREENS.get(submode, Screen.UNKNOWN)
+        if mode == mm.MODE_GAME_OVER:
+            if submode == mm.GAME_OVER_MENU:
+                return Screen.GAME_OVER
+            # Past the menu's number, a fairy from a bottle is bringing Link back.
+            return Screen.DYING if submode < mm.GAME_OVER_MENU else Screen.CUTSCENE
+        return _MODE_SCREENS.get(mode, Screen.UNKNOWN)
 
     @property
     def can_act(self) -> bool:
-        """The game would act on a button press this frame.
+        """The game would act on a button press this frame, as Link.
 
-        True in normal play and false in menus, text boxes, transitions between
-        rooms, and cutscenes. It does not yet tell apart the moments within
-        normal play when Link is briefly out of control, such as being knocked
-        back; those come with mode and transition detection.
+        False on every screen but play, and false within play while Link is out
+        of the player's hands: thrown back, reeling, or hopping off a ledge.
         """
-        return self.in_play and not self.cutscene
+        link = self.link
+        return (
+            self.screen is Screen.PLAY
+            and link.action in _FREE_ACTIONS
+            and link.recoil == 0
+            and link.hurt_timer == 0
+        )
 
     def on_screen(self, position: Position) -> bool:
         x, y = position.x - self.camera[0], position.y - self.camera[1]
@@ -373,7 +489,7 @@ class GameState:
         return "\n".join(
             [
                 f"mode     {self.mode:02X}/{self.submode:02X}"
-                f"{'  cutscene' if self.cutscene else ''}"
+                f"  {self.screen.value}"
                 f"  ({'can act' if self.can_act else 'cannot act'})",
                 f"place    {where}  ({place.plane.value})",
                 f"Link     ({link.x},{link.y}) facing {link.facing.name.lower()}, "

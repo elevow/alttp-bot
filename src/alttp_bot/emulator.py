@@ -145,6 +145,14 @@ class BizHawkEmulator:
     def read(self, address: int, length: int) -> bytes:
         return self.bridge.read("WRAM", wram_offset(address, length), length)
 
+    def poke(self, address: int, data: bytes) -> None:
+        """Change the game's memory, to set up a situation for a test.
+
+        This is not part of the `Emulator` interface, so code written against
+        that interface, which is all of the bot's playing code, cannot cheat.
+        """
+        self.bridge.write("WRAM", wram_offset(address, len(data)), data)
+
     def read_many(self, ranges: Sequence[MemoryRange]) -> list[bytes]:
         return self.bridge.read_many(
             ("WRAM", wram_offset(address, length), length) for address, length in ranges

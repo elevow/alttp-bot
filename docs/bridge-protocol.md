@@ -5,7 +5,7 @@ The bridge is how the Python bot controls BizHawk. It has two halves:
 - [`src/alttp_bot/lua/bridge.lua`](../src/alttp_bot/lua/bridge.lua) runs inside BizHawk.
 - [`src/alttp_bot/bridge.py`](../src/alttp_bot/bridge.py) is the bot's side. Most code should use its `Bridge` class and never touch the wire format.
 
-This is protocol version **1**. The version is sent in the greeting, and the bot refuses to talk to a bridge script with a different one.
+This is protocol version **3**. The version is sent in the greeting, and the bot refuses to talk to a bridge script with a different one.
 
 ## Connection
 
@@ -62,6 +62,7 @@ Numbers are decimal. Memory contents are lowercase hex, two digits per byte.
 | `framecount` | | emulator frame count | |
 | `domains` | | `name=size` pairs | Memory domains of the core, e.g. `WRAM=131072` |
 | `read` | domain, address, length | hex bytes | Fails if the range is outside the domain |
+| `write` | domain, address, hex bytes | | Changes memory. For setting up test situations; the bot never writes while playing |
 | `advance` | frames, buttons | frame count afterwards | Runs that many frames with the buttons held. Buttons are comma-separated, may be empty |
 | `save_slot` | slot (1 to 10) | | BizHawk quick-save slot |
 | `load_slot` | slot (1 to 10) | frame count | |

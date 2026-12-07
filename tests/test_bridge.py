@@ -17,7 +17,7 @@ from alttp_bot.bridge import (
     parse_hello,
 )
 
-HELLO = "hello alttp-bot-bridge 2\tsystem=SNES\tcore=BSNESv115+"
+HELLO = "hello alttp-bot-bridge 3\tsystem=SNES\tcore=BSNESv115+"
 
 
 def frame(text: str) -> bytes:
@@ -139,6 +139,12 @@ def test_domains(fake: FakeBizHawk) -> None:
     assert Bridge(fake.peer).domains() == {"WRAM": 131072, "System Bus": 16777216}
 
 
+@responding(lambda _: frame("ok\t"))
+def test_write_sends_hex(fake: FakeBizHawk) -> None:
+    Bridge(fake.peer).write("WRAM", 0x373, bytes([8, 0xFF]))
+    assert fake.requests == ["write\tWRAM\t883\t08ff"]
+
+
 @responding(lambda _: frame("ok\t121"))
 def test_advance_sends_sorted_buttons(fake: FakeBizHawk) -> None:
     assert Bridge(fake.peer).advance(60, ["Right", "B"]) == 121
@@ -197,7 +203,7 @@ def test_listener_accepts_and_marks_itself(tmp_path: Path) -> None:
         client.sendall(frame(HELLO))
         bridge = listener.accept(timeout=2)
         assert bridge is not None
-        assert bridge.hello.protocol == 2
+        assert bridge.hello.protocol == 3
         client.close()
     assert not listening_marker(port).exists()
 

@@ -4,7 +4,7 @@
 -- sends requests and this script answers each one; the emulator only advances a
 -- frame when a request says so. The protocol is described in docs/bridge-protocol.md.
 
-local PROTOCOL_VERSION = 2
+local PROTOCOL_VERSION = 3
 
 -- How long one wait for a request may block BizHawk's window, in milliseconds.
 local RECEIVE_TIMEOUT_MS = 50
@@ -159,6 +159,23 @@ function commands.read(args)
     local address = integer(args[2], "address", 0, size - 1)
     local length = integer(args[3], "length", 1, size - address)
     return to_hex(memory.read_bytes_as_binary_string(address, length, args[1]))
+end
+
+-- write <domain> <address> <hex bytes>: change memory. For setting up tests only.
+function commands.write(args)
+    local size = domain_size(args[1])
+    local address = integer(args[2], "address", 0, size - 1)
+    local hex = required(args[3], "bytes")
+    if #hex % 2 ~= 0 or string.find(hex, "%X") then
+        error("bytes must be pairs of hex digits", 0)
+    end
+    if address + #hex / 2 > size then
+        error("write runs past the end of " .. args[1], 0)
+    end
+    for at = 1, #hex, 2 do
+        memory.writebyte(address + (at - 1) // 2, tonumber(string.sub(hex, at, at + 1), 16), args[1])
+    end
+    return ""
 end
 
 -- advance <frames> [<button>,<button>...]: run frames with those buttons held.

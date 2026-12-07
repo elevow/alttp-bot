@@ -14,7 +14,7 @@ from typing import Any
 from alttp_bot.emulator import Button
 from alttp_bot.gamestate import GameState
 from alttp_bot.overlay import Overlay
-from alttp_bot.watch import events_between
+from alttp_bot.watch import Watcher
 
 HEARTBEAT = 30
 
@@ -60,7 +60,7 @@ class RunLog:
 
     def __init__(self) -> None:
         self.entries: list[Entry] = []
-        self._last: GameState | None = None
+        self._watcher: Watcher | None = None
         self._last_key: tuple[Any, ...] | None = None
 
     def record(
@@ -74,9 +74,12 @@ class RunLog:
         force: bool = False,
     ) -> None:
         """Note the state after replay frame `index`, reached by holding `buttons`."""
-        events = events_between(self._last, state) if self._last else []
+        if self._watcher is None:
+            self._watcher = Watcher(state)
+            events: list[Entry] = []
+        else:
+            events = self._watcher.update(state)
         events += trace.take_events() + (extra_events or [])
-        self._last = state
         key = (buttons, trace.goals, trace.decision)
         if self.entries and self.entries[-1]["i"] == index:
             if events:  # no frame has run since the last entry, so add to it

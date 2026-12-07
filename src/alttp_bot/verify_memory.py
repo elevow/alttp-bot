@@ -70,6 +70,8 @@ def verify_memory(emulator: Emulator, library: StateLibrary) -> list[Check]:
     check.equal(mm.SUBMODE, 0)
     check.equal(mm.INDOORS, 1)
     check.equal(mm.CUTSCENE, 0)
+    check.equal(mm.LINK_STATE, mm.LINK_GROUND)
+    check.equal(mm.RECOIL, 0)
     check.equal(mm.ROOM, HOUSE_ROOM)
     check.equal(mm.DUNGEON, mm.NO_DUNGEON)
     check.equal(mm.KEYS, 0xFF)
@@ -165,6 +167,12 @@ def verify_memory(emulator: Emulator, library: StateLibrary) -> list[Check]:
     check.within(mm.LINK_Y, top, mm.ROOM_SIZE, "inside the screen")
     check.camera_shows_link()
     check.equal(mm.FACING, mm.FACING_DOWN)
+    check.equal(mm.LINK_STATE, mm.LINK_GROUND)
+
+    emulator.step(Button.DOWN, 20)
+    check.when = "while hopping off the ledge below the house"
+    check.equal(mm.LINK_STATE, mm.LINK_HOP_SOUTH)
+    check.equal(mm.RECOIL, 2)
     return check.checks
 
 

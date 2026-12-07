@@ -25,7 +25,7 @@ from alttp_bot.runlog import (
     write_log,
 )
 from alttp_bot.watch import events_between
-from dumps import HOUSE, OUTSIDE_VALUES, state
+from dumps import CHEST_TEXT_VALUES, HOUSE, OUTSIDE_VALUES, state
 
 
 class Drawn:
@@ -47,8 +47,11 @@ def test_events_between_states() -> None:
     assert events_between(HOUSE, state(link_x=2440)) == []
 
     assert events_between(HOUSE, state(OUTSIDE_VALUES)) == [
-        {"kind": "mode", "from": "07", "to": "09"},
         {"kind": "place", "from": "room 0104", "to": "overworld 2C"},
+    ]
+    assert events_between(HOUSE, state(CHEST_TEXT_VALUES)) == [
+        {"kind": "screen", "from": "play", "to": "dialog"},
+        {"kind": "item", "item": "lamp", "from": 0, "to": 1},
     ]
     assert events_between(HOUSE, state(health=16)) == [{"kind": "damage", "amount": 8}]
     assert events_between(state(health=16), HOUSE) == [{"kind": "heal", "amount": 8}]

@@ -29,6 +29,8 @@ with BizHawkEmulator.open(load_config()) as emulator:  # starts BizHawk if neede
 | `screenshot()` | The game picture as PNG bytes |
 | `reset()` | Power-cycle the console |
 
+`BizHawkEmulator` also has `poke(address, data)`, which changes the game's memory. It exists to set up situations for tests, such as a hit that Link's house has nothing to deliver. It is deliberately not part of the `Emulator` interface, so playing code written against that interface cannot cheat, and a test fails if anything under `src` calls it.
+
 `BizHawkEmulator` also has `set_speed(percent)`: 100 is real time and 6400 is the maximum. Its `screenshot(overlay=True)` returns BizHawk's window picture with the [debug overlay](debugging.md#the-overlay) drawn on it.
 
 **Buttons** are a flag enum: `Button.A`, `B`, `X`, `Y`, `L`, `R`, `START`, `SELECT`, `UP`, `DOWN`, `LEFT`, `RIGHT`, combined with `|`. `Button.NONE` presses nothing. Buttons are held only for the frames of their own `step`.

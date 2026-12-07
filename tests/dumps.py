@@ -57,6 +57,23 @@ CHEST_TEXT_VALUES: dict[mm.Entry, int] = {
 }
 
 
+# The first frame of dying in the house, after the last of his health was taken.
+DYING_VALUES: dict[mm.Entry, int] = {
+    **HOUSE_VALUES,
+    mm.MODE: 0x12,
+    mm.SUBMODE: 0x01,
+    mm.HEALTH: 0,
+}
+
+# Hopping off the ledge below the house.
+HOPPING_VALUES: dict[mm.Entry, int] = {
+    **OUTSIDE_VALUES,
+    mm.LINK_Y: 0x0B40,
+    mm.LINK_STATE: 0x0B,
+    mm.RECOIL: 2,
+}
+
+
 def memory(values: dict[mm.Entry, int]) -> mm.MemoryView:
     return mm.MemoryView.blank(STATE_RANGES).with_values(values)
 
@@ -71,6 +88,14 @@ def state(base: dict[mm.Entry, int] = HOUSE_VALUES, **changes: int) -> GameState
 
 
 HOUSE = state()
+
+type Run = tuple[int, dict[mm.Entry, int], dict[str, int]]
+"""A stretch of frames: how many, the dump they start from, and entries changed by name."""
+
+
+def frames(*runs: Run) -> list[GameState]:
+    """The states of a stretch of play, one per frame, from runs of identical frames."""
+    return [state(base, **changes) for count, base, changes in runs for _ in range(count)]
 
 
 def wram(values: dict[mm.Entry, int]) -> bytes:

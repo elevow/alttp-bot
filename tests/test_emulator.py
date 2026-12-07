@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import pytest
@@ -132,3 +133,16 @@ def test_loading_a_file_that_is_not_a_recording(tmp_path: Path) -> None:
 
 def test_wram_start_matches_the_bus_address() -> None:
     assert WRAM_START == 0x7E0000
+
+
+def test_playing_code_never_changes_memory() -> None:
+    """`poke` and the bridge's `write` are for setting up tests; nothing under src may call them."""
+    source = Path(__file__).parent.parent / "src" / "alttp_bot"
+    callers = [
+        path.name
+        for path in sorted(source.glob("*.py"))
+        if path.name not in ("emulator.py", "bridge.py")
+        and re.search(r"\.poke\(|bridge\.write\(", path.read_text(encoding="utf-8"))
+    ]
+    assert callers == []
+    assert not hasattr(FakeEmulator, "poke")

@@ -69,10 +69,12 @@ Events the runner detects from memory:
 
 | Kind | Fields | When |
 |---|---|---|
-| `mode` | `from`, `to` | The game's main mode changed, for example dungeon to text box |
-| `place` | `from`, `to` | Link entered another room or overworld screen |
+| `screen` | `from`, `to` | The kind of [screen](screens.md) changed, for example play to dialog |
+| `place` | `from`, `to` | Link arrived in another room or overworld screen |
 | `damage`, `heal` | `amount` | Health went down or up, in eighths of a heart |
+| `died` | | Health ran out |
 | `item` | `item`, `from`, `to` | An inventory slot changed. The value is what the game stores: 0 for none, higher for the item or its level |
+| `key`, `key_used` | `keys` | A small key was picked up or spent; `keys` is how many are held now |
 | `result` | `success`, `note` | Always the last event of an attempt |
 
 Item events report what was actually received, read from the inventory. They do not assume what a chest holds, which matters for the randomizer.
