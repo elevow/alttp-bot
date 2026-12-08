@@ -87,6 +87,7 @@ class Outcome(enum.Enum):
     BLOCKED = "blocked"  # something is in the way: Link stopped getting nearer
     TIMED_OUT = "timed out"
     INTERRUPTED = "interrupted"  # a text box came up, or Link left the place
+    UNREACHABLE = "unreachable"  # path-finding found no way there; see `pathfinding`
 
 
 @dataclass(frozen=True)

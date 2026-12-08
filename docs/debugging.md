@@ -115,7 +115,7 @@ uv run alttp-bot scenario run leave_house --overlay goals,hitboxes
 | `target` | A cross on the point being headed for | Behaviours, with `overlay.target(x, y)` |
 | `collision` | Shading over the [tiles](tiles.md) by what they are: walls, water, ledges, doors | The runner, and behaviours with `overlay.shade` |
 
-Nothing draws on `path` or `target` yet: those need the navigation work of later issues, and the layers are here for it to use. Positions passed to the overlay are the game's own coordinates, the same ones Link's position uses; the overlay subtracts the camera position to place them on screen.
+The [path-finding scenarios](pathfinding.md#scenarios) draw on `path` and `target`. Positions passed to the overlay are the game's own coordinates, the same ones Link's position uses; the overlay subtracts the camera position to place them on screen.
 
 The overlay costs one extra round trip to BizHawk per frame, so leave it off when measuring success rates over many repeats. Drawing calls made while it is off do nothing and cost nothing.
 

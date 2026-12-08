@@ -144,7 +144,7 @@ Three kinds of check were made.
 - **Ledge directions.** Outdoors, the south-facing ledge below Link's house is the only one Link has jumped off. The diagonal ones are untested.
 - **Closed doors.** The game's code makes a door that is not open out of its own tile types, which the grid calls `CLOSED_DOOR`. No savestate has a closed door yet, so this has not been seen.
 - **Pots, pegs and blocks** share their types on the grid. The [room's object list](rooms.md) tells them apart.
-- **Sprites that block.** A guard standing in a gateway is not in the grid. Path-finding has to add sprites itself.
+- **Sprites that block.** A guard standing in a gateway is not in the grid. [Path-finding](pathfinding.md#sprites-and-other-things-in-the-way) adds sprites itself.
 - **The Dark World and the Eastern Palace.** No savestate reaches them yet.
 - **Sixteen tiles in the castle's hall have the type for a pit.** They are sealed inside four pedestals, where Link cannot reach, so it makes no difference, but it is not known why they are there.
 - **Health in the later savestates.** Guards hit Link on the way into the castle, so `castle_door` onwards start with two hearts or fewer.

@@ -1,6 +1,6 @@
 # Walking: putting Link on a pixel
 
-[`movement.py`](../src/alttp_bot/movement.py) turns "be at (x, y)" into button presses. It walks straight at a point, or through a list of points, and it turns Link on the spot. It does not find a way round anything. That is path-finding, which will hand this module its waypoints.
+[`movement.py`](../src/alttp_bot/movement.py) turns "be at (x, y)" into button presses. It walks straight at a point, or through a list of points, and it turns Link on the spot. It does not find a way round anything. That is [path-finding](pathfinding.md), which hands this module its waypoints.
 
 ```python
 from alttp_bot.movement import face, follow, move_to

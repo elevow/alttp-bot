@@ -1,0 +1,939 @@
+"""Find a way for Link across one room or one overworld area.
+
+The search runs over the tile grid. A place Link can stand is a "node": his 16
+by 16 body sitting on two by two tiles that can all be walked on. Using the
+body's own size this way is the same as growing every obstacle by Link's size,
+and it is exact, because the game's tiles and Link's body share the 8-pixel grid.
+
+`NavGrid.plan` gives a `Route`: legs of waypoints for `movement` to walk, with
+the stairs and ledge hops between them. `NavGrid.reach` answers what can be
+reached at all. `Navigator` walks a route one frame at a time and plans again
+when the ground changes or something gets in the way.
+
+Costs are in frames of walking, so the cheapest route is the quickest.
+"""
+
+import enum
+import heapq
+import math
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from dataclasses import dataclass, field
+
+from alttp_bot.control import step
+from alttp_bot.emulator import Button, Emulator
+from alttp_bot.gamestate import Facing, GameState, Screen
+from alttp_bot.movement import OPPOSITE, VECTOR, Mover, MoveResult, Outcome, Point
+from alttp_bot.rooms import Chest, Door, RoomObject, RoomObjects, Side
+from alttp_bot.tiles import TILE, Terrain, TileGrid, TileReader, direction, terrain
+
+type Box = tuple[int, int, int, int]
+type Place = tuple[int, int, int]
+"""Link's x, y and layer."""
+
+BODY = 2  # Link's body is two tiles each way
+_UNIT = 3  # cost units to a frame: walking a tile straight is 16, diagonally 24
+_WALK = 16
+_MANUAL_STAIRS = 0x22  # stairs inside a room that Link walks over himself, slowly
+_SWAP_STAIRS = frozenset({0x1E, 0x1F, 0x3E, 0x3F})  # stairs that carry him to the other layer
+_PLAIN_STAIRS = frozenset({0x1D, 0x3D})  # stairs that carry him and leave him on his layer
+_AUTO_STAIRS = _SWAP_STAIRS | _PLAIN_STAIRS
+_STAIR_RIDE = 60 * _UNIT
+_HOP = 60 * _UNIT  # about 20 frames of leaning on the ledge, then 40 in the air
+_HOP_REACH = 24  # tiles: how far below a ledge to look for the landing
+_AVOID = 240  # a node under a box to avoid
+_DOORWAY = 32  # doorways are walked through, inside a room too, but are no short cut
+_CARDINALS = ((0, -1), (0, 1), (-1, 0), (1, 0))
+_STEPS = (*_CARDINALS, (-1, -1), (1, -1), (-1, 1), (1, 1))
+_BUTTONS = {(0, -1): Button.UP, (0, 1): Button.DOWN, (-1, 0): Button.LEFT, (1, 0): Button.RIGHT}
+
+
+def _overlaps(x: int, y: int, boxes: Iterable[Box]) -> bool:
+    """Whether Link's body at a position overlaps any of the boxes."""
+    return any(
+        x < bx + bw and bx < x + 16 and y + 8 < by + bh and by < y + 24 for bx, by, bw, bh in boxes
+    )
+
+
+def _crosses(start: Point, points: Iterable[Point], boxes: Sequence[Box]) -> bool:
+    """Whether Link's body overlaps any of the boxes on the way through some points."""
+    if not boxes:
+        return False
+    here = start
+    for point in points:
+        steps = max(1, math.ceil(max(abs(point[0] - here[0]), abs(point[1] - here[1])) / 4))
+        for index in range(steps + 1):
+            x = here[0] + (point[0] - here[0]) * index // steps
+            y = here[1] + (point[1] - here[1]) * index // steps
+            if _overlaps(x, y, boxes):
+                return True
+        here = point
+    return False
+
+
+@dataclass(frozen=True)
+class Costs:
+    """What the search may walk on, and how it weighs it.
+
+    Pits, deep water, warps and everything solid are never walked on. A cost
+    here is how many times slower than plain floor a tile counts as; None
+    forbids it.
+    """
+
+    spikes: float | None = None
+    ice: float | None = 2.0
+    switches: float | None = 4.0
+    """Floor switches and star tiles do something when stepped on, so they are avoided."""
+    with_conveyor: float = 0.6
+    against_conveyor: float | None = 4.0
+    across_conveyor: float = 1.5
+
+    def table(self) -> bytes:
+        """The cost of standing on each of the 256 tile types; 0 is not allowed."""
+
+        def scaled(factor: float | None) -> int:
+            return 0 if factor is None else min(255, max(1, round(_WALK * factor)))
+
+        costs = {
+            Terrain.FLOOR: _WALK,
+            Terrain.DIGGABLE: _WALK,
+            Terrain.CRACKED_FLOOR: _WALK,
+            Terrain.RUPEES: _WALK,
+            Terrain.PEG_DOWN: _WALK,
+            Terrain.RAIL: _WALK,
+            Terrain.SHALLOW_WATER: 19,  # 1.25 pixels a frame against 1.5
+            Terrain.GRASS: 19,
+            Terrain.CONVEYOR: _WALK,
+            Terrain.DOOR: _DOORWAY,
+            Terrain.SPIKES: scaled(self.spikes),
+            Terrain.ICE: scaled(self.ice),
+            Terrain.SWITCH: scaled(self.switches),
+        }
+        table = bytearray(costs.get(terrain(tile), 0) for tile in range(256))
+        table[_MANUAL_STAIRS] = 35  # 0.69 pixels a frame
+        return bytes(table)
+
+
+class LegKind(enum.Enum):
+    WALK = "walk"
+    STAIRS = "stairs"  # stairs that carry Link to the room's other layer
+    HOP = "hop"  # off a ledge
+
+
+@dataclass(frozen=True)
+class Leg:
+    kind: LegKind
+    points: tuple[Point, ...]
+    """For a walk, the waypoints. For stairs or a hop, where Link should come out."""
+    layer: int
+    """The layer Link is on when the leg ends."""
+    button: Button = Button.NONE
+    """For stairs or a hop, the direction to hold to set it off."""
+
+
+@dataclass(frozen=True)
+class Route:
+    start: Place
+    goal: Point
+    legs: tuple[Leg, ...]
+    frames: float
+    """About how long it takes to walk."""
+
+    @property
+    def waypoints(self) -> tuple[Point, ...]:
+        return tuple(point for leg in self.legs for point in leg.points)
+
+    @property
+    def layer(self) -> int:
+        """The layer Link ends on."""
+        return self.legs[-1].layer if self.legs else self.start[2]
+
+    def __str__(self) -> str:
+        legs = ", ".join(
+            f"{leg.kind.value} to ({leg.points[-1][0]},{leg.points[-1][1]})" for leg in self.legs
+        )
+        return f"{self.frames:.0f} frames: {legs or 'already there'}"
+
+
+@dataclass(frozen=True)
+class _Jump:
+    """A way between nodes that is not plain walking."""
+
+    to: int
+    cost: int
+    kind: LegKind
+    button: Button
+
+
+class NavGrid:
+    """A tile grid worked out for path-finding: where Link's body fits, and what it costs.
+
+    `obstacles` and `avoid` are boxes in world pixels. Link's body must not
+    overlap an obstacle. It may overlap a box to avoid, but only when every
+    other way is much longer: each tile of it counts as fifteen of floor.
+    Sprites belong in `avoid`, since most can be walked through or will move.
+
+    Building one takes a few milliseconds, so build it when the grid or the
+    boxes change and not on every frame.
+    """
+
+    def __init__(
+        self,
+        grid: TileGrid,
+        costs: Costs | None = None,
+        obstacles: Iterable[Box] = (),
+        avoid: Iterable[Box] = (),
+    ) -> None:
+        self.grid = grid
+        self.costs = costs or Costs()
+        self.obstacles = tuple(obstacles)
+        self.avoid = tuple(avoid)
+        self.width, self.height = grid.width, grid.height
+        self._size = self.width * self.height
+        table = self.costs.table()
+        self._tiles = [layer.translate(table) for layer in grid.layers]
+        for tiles, raw in zip(self._tiles, grid.layers, strict=True):
+            assert len(tiles) == len(raw) == self._size
+        self._nodes = [self._node_costs(tiles) for tiles in self._tiles]
+        self._mark(self.avoid, _AVOID)
+        self._mark(self.obstacles, 0)
+        self._conveyors = self._conveyor_nodes()
+        self._jumps: dict[int, list[_Jump]] = {}
+        self._add_stairs()
+        self._add_hops()
+
+    # --- building ---
+
+    def _node_costs(self, tiles: bytes) -> bytearray:
+        """For each tile, the cost of Link's body with its top left there; 0 if it does not fit."""
+        width, size = self.width, self._size
+        nodes = bytearray(size)
+        for index in range(size - width - 1):
+            if index % width == width - 1:
+                continue
+            a, b = tiles[index], tiles[index + 1]
+            c, d = tiles[index + width], tiles[index + width + 1]
+            if a and b and c and d:
+                nodes[index] = max(a, b, c, d)
+        return nodes
+
+    def _mark(self, boxes: Sequence[Box], cost: int) -> None:
+        """Give every node whose body overlaps one of the boxes a cost, if it had one at all."""
+        for x, y, w, h in boxes:
+            left = (x - self.grid.x - 16) // TILE + 1
+            right = (x + w - 1 - self.grid.x) // TILE
+            top = (y - self.grid.y - 16) // TILE + 1
+            bottom = (y + h - 1 - self.grid.y) // TILE
+            for row in range(max(top, 0), min(bottom, self.height - 1) + 1):
+                for column in range(max(left, 0), min(right, self.width - 1) + 1):
+                    for nodes in self._nodes:
+                        if nodes[row * self.width + column]:
+                            nodes[row * self.width + column] = cost
+
+    def _conveyor_nodes(self) -> dict[int, tuple[int, int]]:
+        found: dict[int, tuple[int, int]] = {}
+        for layer, raw in enumerate(self.grid.layers):
+            for index, tile in enumerate(raw):
+                if terrain(tile) is not Terrain.CONVEYOR:
+                    continue
+                way = direction(tile)
+                assert way is not None
+                column, row = index % self.width, index // self.width
+                for dr in (0, -1):
+                    for dc in (0, -1):
+                        if column + dc >= 0 and row + dr >= 0:
+                            found[layer * self._size + (row + dr) * self.width + column + dc] = way
+        return found
+
+    def _add_jump(self, start: int, jump: _Jump) -> None:
+        self._jumps.setdefault(start, []).append(jump)
+
+    def _add_stairs(self) -> None:
+        """Stairs the game walks Link over join a node at one end to a node at the other.
+
+        Some leave him on the other layer of the room, and some on the same one.
+
+        The game takes Link as soon as his body is a pixel onto them, walks him
+        through, and lets go of him one tile clear of the far end. So the node
+        to start from is one tile clear too, and so is the one he comes out on.
+        """
+        if len(self.grid.layers) < 2:
+            return
+        raw, width = self.grid.layers[0], self.width
+        layers = (0, 1)
+        seen: set[int] = set()
+        for index, tile in enumerate(raw):
+            if tile not in _AUTO_STAIRS or index in seen:
+                continue
+            column, top = index % width, index // width
+            right = column
+            while right + 1 < width and raw[top * width + right + 1] in _AUTO_STAIRS:
+                right += 1
+            bottom = top
+            while bottom + 1 < self.height and raw[(bottom + 1) * width + column] in _AUTO_STAIRS:
+                bottom += 1
+            seen.update(
+                r * width + c for r in range(top, bottom + 1) for c in range(column, right + 1)
+            )
+            for c in range(column, right):
+                south, north = (bottom + 2) * width + c, (top - 3) * width + c
+                for layer in layers:
+                    other = 1 - layer if tile in _SWAP_STAIRS else layer
+                    self._join(layer, south, other, north, Button.UP)
+                    self._join(other, north, layer, south, Button.DOWN)
+
+    def _join(self, layer: int, start: int, other: int, end: int, button: Button) -> None:
+        if not (0 <= start < self._size and 0 <= end < self._size):
+            return
+        if self._nodes[layer][start] and self._nodes[other][end]:
+            jump = _Jump(other * self._size + end, _STAIR_RIDE, LegKind.STAIRS, button)
+            self._add_jump(layer * self._size + start, jump)
+
+    def _add_hops(self) -> None:
+        """Outdoors, a ledge is a one-way step from the node above it to the first node below."""
+        if len(self.grid.layers) != 1:
+            return  # indoors the tile type does not say which side of a ledge is the high one
+        raw, nodes, width, height = self.grid.layers[0], self._nodes[0], self.width, self.height
+        for index in range(self._size):
+            if not nodes[index]:
+                continue
+            column, row = index % width, index // width
+            for dc, dr in _CARDINALS:
+                # The two tiles just past the body's leading edge.
+                if dc:
+                    c = column + (BODY if dc > 0 else -1)
+                    edge = [(c, row), (c, row + 1)]
+                else:
+                    r = row + (BODY if dr > 0 else -1)
+                    edge = [(column, r), (column + 1, r)]
+                if not all(
+                    0 <= c < width
+                    and 0 <= r < height
+                    and terrain(raw[r * width + c]) is Terrain.LEDGE
+                    and direction(raw[r * width + c]) == (dc, dr)
+                    for c, r in edge
+                ):
+                    continue
+                for distance in range(BODY + 1, _HOP_REACH):
+                    c, r = column + dc * distance, row + dr * distance
+                    if not (0 <= c < width - 1 and 0 <= r < height - 1):
+                        break
+                    if nodes[r * width + c]:
+                        jump = _Jump(r * width + c, _HOP, LegKind.HOP, _BUTTONS[dc, dr])
+                        self._add_jump(index, jump)
+                        break
+
+    # --- nodes and points ---
+
+    def _point(self, node: int) -> Point:
+        """Link's position when his body's top left is on a node's tile."""
+        index = node % self._size
+        return (
+            self.grid.x + (index % self.width) * TILE,
+            self.grid.y + (index // self.width) * TILE - TILE,
+        )
+
+    def _layer(self, layer: int) -> int:
+        return min(layer, len(self.grid.layers) - 1)
+
+    def _tile_cost(self, layer: int, column: int, row: int) -> int:
+        if not (0 <= column < self.width and 0 <= row < self.height):
+            return 0
+        return self._tiles[layer][row * self.width + column]
+
+    def _body_cost(self, layer: int, x: int, y: int, margin: int = 0) -> int:
+        """The highest tile cost under Link's body at a position; 0 if he does not fit."""
+        left = (x - margin - self.grid.x) // TILE
+        right = (x + 15 + margin - self.grid.x) // TILE
+        top = (y + 8 - margin - self.grid.y) // TILE
+        bottom = (y + 23 + margin - self.grid.y) // TILE
+        worst = 0
+        for row in range(top, bottom + 1):
+            for column in range(left, right + 1):
+                cost = self._tile_cost(layer, column, row)
+                if not cost:
+                    return 0
+                worst = max(worst, cost)
+        if _overlaps(x, y, self.obstacles):
+            return 0
+        if _overlaps(x, y, self.avoid):
+            return _AVOID
+        return worst
+
+    def _in_doorway(self, layer: int, x: int, y: int) -> bool:
+        """Whether any tile under Link's body at a position is part of a doorway."""
+        raw = self.grid.layers[layer]
+        column, row = (x - self.grid.x) // TILE, (y + 8 - self.grid.y) // TILE
+        return any(
+            terrain(raw[r * self.width + c]) is Terrain.DOOR
+            for r in range(row, (y + 23 - self.grid.y) // TILE + 1)
+            for c in range(column, (x + 15 - self.grid.x) // TILE + 1)
+            if 0 <= c < self.width and 0 <= r < self.height
+        )
+
+    def standable(self, x: int, y: int, layer: int = 0) -> bool:
+        """Whether Link's body fits at a position, on ground the search would walk on."""
+        return self._body_cost(self._layer(layer), x, y) > 0
+
+    def _near(self, x: int, y: int, layer: int) -> list[tuple[int, int]]:
+        """Nodes Link can step straight to from a position, each with the cost of the step."""
+        column, row = (x - self.grid.x) // TILE, (y + 8 - self.grid.y) // TILE
+        aligned_x, aligned_y = (x - self.grid.x) % TILE == 0, (y + 8 - self.grid.y) % TILE == 0
+        nodes = self._nodes[layer]
+        found = []
+        if self._body_cost(layer, x, y):
+            for r in (row,) if aligned_y else (row, row + 1):
+                for c in (column,) if aligned_x else (column, column + 1):
+                    if 0 <= c < self.width and 0 <= r < self.height and nodes[r * self.width + c]:
+                        found.append(r * self.width + c)
+        if not found:
+            # Standing somewhere the search would not go, such as a doorway's far
+            # edge or the top of a staircase: take the nearest nodes around.
+            for reach in range(1, 5):
+                for r in range(row - reach, row + reach + 2):
+                    for c in range(column - reach, column + reach + 2):
+                        if (
+                            0 <= c < self.width
+                            and 0 <= r < self.height
+                            and nodes[r * self.width + c]
+                        ):
+                            found.append(r * self.width + c)
+                if found:
+                    break
+        base = layer * self._size
+        out = []
+        for index in found:
+            px, py = self._point(index)
+            distance = max(abs(px - x), abs(py - y)) + 0.5 * min(abs(px - x), abs(py - y))
+            out.append((base + index, round(2 * distance)))
+        return out
+
+    # --- searching ---
+
+    def _edges(self, node: int) -> Iterator[tuple[int, int, _Jump | None]]:
+        size, width = self._size, self.width
+        layer, index = divmod(node, size)
+        nodes = self._nodes[layer]
+        base = layer * size
+        column = index % width
+        conveyors = self._conveyors
+        for dc, dr in _STEPS:
+            if not 0 <= column + dc < width:
+                continue
+            there = index + dr * width + dc
+            if not 0 <= there < size:
+                continue
+            cost = nodes[there]
+            if not cost:
+                continue
+            if dc and dr:
+                # No cutting a corner: both tiles beside the diagonal must be free too.
+                if not nodes[index + dc] or not nodes[index + dr * width]:
+                    continue
+                cost = cost * 3 // 2
+            if conveyors:
+                way = conveyors.get(base + there) or conveyors.get(node)
+                if way:
+                    along = dc * way[0] + dr * way[1]
+                    factor = (
+                        self.costs.with_conveyor
+                        if along > 0
+                        else self.costs.against_conveyor
+                        if along < 0
+                        else self.costs.across_conveyor
+                    )
+                    if factor is None:
+                        continue
+                    cost = max(1, round(cost * factor))
+            yield base + there, cost, None
+        for jump in self._jumps.get(node, ()):
+            yield jump.to, jump.cost, jump
+
+    def _search(
+        self, starts: list[tuple[int, int]], goals: dict[int, int] | None
+    ) -> tuple[dict[int, int], dict[int, tuple[int, _Jump | None]], int | None]:
+        """Cheapest costs from the starts. With goals, stops at the best one and names it."""
+        best: dict[int, int] = {}
+        came: dict[int, tuple[int, _Jump | None]] = {}
+        heap: list[tuple[int, int, int]] = []
+        size, width = self._size, self.width
+        if goals:
+            # Every goal node is beside the goal point, so one of them stands for all.
+            anchor = next(iter(goals)) % size
+            gc, gr = anchor % width, anchor // width
+            slack = max(goals.values()) + 2 * 24
+        for node, cost in starts:
+            if cost < best.get(node, math.inf):
+                best[node] = cost
+                heapq.heappush(heap, (cost, cost, node))
+        found: int | None = None
+        found_cost = math.inf
+        while heap:
+            estimate, cost, node = heapq.heappop(heap)
+            if cost > best.get(node, math.inf):
+                continue
+            if goals:
+                if estimate >= found_cost:
+                    break
+                if node in goals and cost + goals[node] < found_cost:
+                    found, found_cost = node, cost + goals[node]
+            for there, extra, jump in self._edges(node):
+                total = cost + extra
+                if total < best.get(there, math.inf):
+                    best[there] = total
+                    came[there] = (node, jump)
+                    ahead = 0
+                    if goals:
+                        index = there % size
+                        dx, dy = abs(index % width - gc), abs(index // width - gr)
+                        ahead = max(0, 16 * max(dx, dy) + 8 * min(dx, dy) - slack)
+                    heapq.heappush(heap, (total + ahead, total, there))
+        return best, came, found
+
+    def plan(self, start: Place, goal: Point, goal_layer: int | None = None) -> Route | None:
+        """The quickest way from where Link is to a position, or None if there is none.
+
+        `start` is Link's x, y and layer. `goal_layer` picks the layer the goal
+        is on; left out, the goal is the position on whichever layer is nearer.
+        """
+        layer = self._layer(start[2])
+        starts = self._near(start[0], start[1], layer)
+        goals: dict[int, int] = {}
+        layers = range(len(self.grid.layers)) if goal_layer is None else (self._layer(goal_layer),)
+        for target in layers:
+            if self._body_cost(target, goal[0], goal[1]):
+                goals.update(self._near(goal[0], goal[1], target))
+        if not starts or not goals:
+            return None
+        if (start[0], start[1]) == goal and layer in layers:
+            return Route(start, goal, (), 0.0)
+        best, came, found = self._search(starts, goals)
+        if found is None:
+            return None
+        chain: list[tuple[int, _Jump | None]] = []
+        node: int | None = found
+        while node is not None:
+            previous = came.get(node)
+            chain.append((node, previous[1] if previous else None))
+            node = previous[0] if previous else None
+        chain.reverse()
+        legs: list[Leg] = []
+        here: Point = (start[0], start[1])
+        walk: list[int] = []
+
+        def close(last: Point | None) -> None:
+            nonlocal here
+            if not walk and last is None:
+                return
+            where = walk[0] // self._size if walk else legs[-1].layer if legs else layer
+            points = [self._point(item) for item in walk]
+            if last is not None:
+                points.append(last)
+            smooth = self._smooth(where, here, points)
+            if smooth:
+                legs.append(Leg(LegKind.WALK, tuple(smooth), where))
+                here = smooth[-1]
+            walk.clear()
+
+        for node, jump in chain:
+            if jump is None:
+                walk.append(node)
+                continue
+            close(None)
+            end = self._point(node)
+            legs.append(Leg(jump.kind, (end,), node // self._size, jump.button))
+            here = end
+        close(goal)
+        return Route(start, goal, tuple(legs), (best[found] + goals[found]) / _UNIT)
+
+    def _clear(self, layer: int, a: Point, b: Point, margin: int, limit: int) -> bool:
+        """Whether Link's body can go straight from a to b over ground no worse than `limit`."""
+        steps = max(1, math.ceil(max(abs(b[0] - a[0]), abs(b[1] - a[1])) / 4))
+        for index in range(steps + 1):
+            x = a[0] + (b[0] - a[0]) * index // steps
+            y = a[1] + (b[1] - a[1]) * index // steps
+            cost = self._body_cost(layer, x, y, margin)
+            if not cost or cost > limit:
+                return False
+        return True
+
+    def _smooth(self, layer: int, start: Point, points: list[Point]) -> list[Point]:
+        """Drop the waypoints Link can walk straight past.
+
+        A straight line is taken only if Link's body clears it with 2 pixels to
+        spare, since he wobbles a pixel or two about a line. Along one of his
+        eight directions he does not wobble, so there it only has to fit.
+        """
+        if not points:
+            return []
+        limit = max((self._body_cost(layer, x, y) for x, y in points), default=_WALK)
+        limit = max(limit, self._body_cost(layer, *start), _WALK)
+        out: list[Point] = []
+        anchor, index = start, 0
+        while index < len(points):
+            reach = index
+            while reach + 1 < len(points):
+                ahead = points[reach + 1]
+                dx, dy = abs(ahead[0] - anchor[0]), abs(ahead[1] - anchor[1])
+                margin = 0 if not dx or not dy or dx == dy else 2
+                if not self._clear(layer, anchor, ahead, margin, limit):
+                    break
+                reach += 1
+            anchor = points[reach]
+            if anchor != (out[-1] if out else start):
+                out.append(anchor)
+            index = reach + 1
+        return out
+
+    def reach(self, start: Place) -> "Reach":
+        """Everywhere Link can get to from a position."""
+        layer = self._layer(start[2])
+        best, _, _ = self._search(self._near(start[0], start[1], layer), None)
+        return Reach(self, best)
+
+
+@dataclass(frozen=True)
+class Spot:
+    """A place to stand to use something, and the way to face there."""
+
+    point: Point
+    layer: int
+    facing: Facing
+    frames: float
+    """About how long it takes to get there."""
+
+
+@dataclass(frozen=True)
+class Reachable:
+    """What in a room can be got to, each with the spot to use it from."""
+
+    doors: tuple[tuple[Door, Spot], ...]
+    chests: tuple[tuple[Chest, Spot], ...]
+    objects: tuple[tuple[RoomObject, Spot], ...]
+
+
+_INWARD = {
+    Side.NORTH: Facing.DOWN,
+    Side.SOUTH: Facing.UP,
+    Side.WEST: Facing.RIGHT,
+    Side.EAST: Facing.LEFT,
+}
+
+
+@dataclass(frozen=True)
+class Reach:
+    """The answer to "where can Link get to from here?" for one starting point."""
+
+    nav: NavGrid
+    _best: dict[int, int] = field(repr=False)
+
+    def frames_to(self, x: int, y: int, layer: int = 0) -> float | None:
+        """About how long it takes to walk to a position, or None if Link cannot."""
+        layer = self.nav._layer(layer)
+        if not self.nav._body_cost(layer, x, y):
+            return None
+        costs = [
+            self._best[node] + step
+            for node, step in self.nav._near(x, y, layer)
+            if node in self._best
+        ]
+        return min(costs) / _UNIT if costs else None
+
+    def can_reach(self, x: int, y: int, layer: int = 0) -> bool:
+        return self.frames_to(x, y, layer) is not None
+
+    def __len__(self) -> int:
+        """How many places to stand can be reached."""
+        return len(self._best)
+
+    def points(self, layer: int = 0) -> Iterator[Point]:
+        """Every reachable position on the 8-pixel grid, on one layer."""
+        size = self.nav._size
+        for node in self._best:
+            if node // size == layer:
+                yield self.nav._point(node)
+
+    def _spot(self, x: int, y: int, layer: int, facing: Facing) -> Spot | None:
+        frames = self.frames_to(x, y, layer)
+        return None if frames is None else Spot((x, y), self.nav._layer(layer), facing, frames)
+
+    def door_spot(self, door: Door) -> Spot | None:
+        """The nearest place inside the room in front of a door, facing it."""
+        inward = _INWARD[door.side]
+        dx, dy = VECTOR[inward]
+        x, y = door.position.x - 8, door.position.y - 16
+        for _ in range(12):
+            layer = self.nav._layer(door.layer)
+            if self.nav._body_cost(layer, x, y) and not self.nav._in_doorway(layer, x, y):
+                return self._spot(x, y, layer, OPPOSITE[inward])
+            x, y = x + dx * TILE, y + dy * TILE
+        return None
+
+    def chest_spot(self, chest: Chest) -> Spot | None:
+        """Below the chest, facing up: the only side a chest opens from."""
+        x, y, width, height = chest.box
+        return self._spot(x + (width - 16) // 2, y + height - 8, chest.layer, Facing.UP)
+
+    def object_spot(self, thing: RoomObject) -> Spot | None:
+        """The quickest side of a pot or block to get to, facing it."""
+        x, y, width, height = thing.box
+        sides = (
+            (x, y + height - 8, Facing.UP),
+            (x, y - 24, Facing.DOWN),
+            (x - 16, y - 8, Facing.RIGHT),
+            (x + width, y - 8, Facing.LEFT),
+        )
+        spots = [self._spot(sx, sy, thing.layer, facing) for sx, sy, facing in sides]
+        found = [spot for spot in spots if spot is not None]
+        return min(found, key=lambda spot: spot.frames) if found else None
+
+    def things(self, room: RoomObjects) -> Reachable:
+        """The room's doors, chests and standing pots and blocks that can be reached."""
+
+        def kept[T](pairs: Iterable[tuple[T, Spot | None]]) -> tuple[tuple[T, Spot], ...]:
+            return tuple((thing, spot) for thing, spot in pairs if spot is not None)
+
+        return Reachable(
+            kept((door, self.door_spot(door)) for door in room.doors if door.passable),
+            kept((chest, self.chest_spot(chest)) for chest in room.chests),
+            kept((thing, self.object_spot(thing)) for thing in room.objects if thing.present),
+        )
+
+
+def sprite_boxes(state: GameState, margin: int = 2) -> tuple[Box, ...]:
+    """The hitboxes of the sprites to keep away from, grown by `margin` pixels.
+
+    Pickups are left out: walking into those is the point.
+    """
+    boxes = []
+    for sprite in state.sprites:
+        if sprite.alive and not sprite.pickup:
+            x, y, width, height = sprite.box
+            boxes.append((x - margin, y - margin, width + 2 * margin, height + 2 * margin))
+    return tuple(boxes)
+
+
+_LOOK = 15  # frames between plans while the way goes through a box to avoid
+_REMEMBER = 180  # frames to treat a box that stopped Link as solid
+
+
+class Navigator:
+    """Takes Link to a position by the quickest way, one frame at a time.
+
+    Call `update` once a frame with the state, the current tile grid and any
+    boxes to avoid, and hold the buttons it gives. Pass None for the grid on
+    frames when there is none, as `TileReader.update` gives while the screen
+    scrolls or stairs are climbed. When `outcome` is set it is
+    over: ARRIVED, UNREACHABLE (there is no way), BLOCKED (there should be a
+    way, but walking it kept failing), TIMED_OUT or INTERRUPTED.
+
+    It plans again when the grid's tiles change, when a box to avoid moves onto
+    the way ahead, when a walk is blocked, and after every staircase or hop,
+    from wherever Link really ended up. A box to avoid that Link was up against
+    when he was blocked is taken to be solid for the next few seconds.
+    """
+
+    def __init__(
+        self,
+        goal: Point,
+        goal_layer: int | None = None,
+        tolerance: int = 1,
+        *,
+        costs: Costs | None = None,
+        max_failures: int = 8,
+        timeout: int | None = None,
+    ) -> None:
+        self.goal = goal
+        self.goal_layer = goal_layer
+        self.tolerance = tolerance
+        self.costs = costs
+        self.max_failures = max_failures
+        self.timeout = timeout
+        self.outcome: Outcome | None = None
+        self.reason = "starting"
+        self.frames = 0
+        self.plans = 0
+        self.failures = 0
+        self.route: Route | None = None
+        self._nav: NavGrid | None = None
+        self._legs: list[Leg] = []
+        self._mover: Mover | None = None
+        self._riding = 0
+        self._place: str | None = None
+        self._solid: list[tuple[Box, int]] = []
+        self._through = False
+        self._looked = 0
+
+    @property
+    def done(self) -> bool:
+        return self.outcome is not None
+
+    @property
+    def path(self) -> tuple[Point, ...]:
+        """The waypoints still ahead, for drawing."""
+        return tuple(point for leg in self._legs for point in leg.points)
+
+    def _end(self, outcome: Outcome, reason: str) -> Button:
+        self.outcome, self.reason = outcome, reason
+        return Button.NONE
+
+    def _ahead(self) -> Iterator[Point]:
+        """The waypoints of the walking still to do before any stairs or hop."""
+        for leg in self._legs:
+            if leg.kind is not LegKind.WALK:
+                return
+            yield from leg.points
+
+    def _plan(self, state: GameState, grid: TileGrid, avoid: Sequence[Box]) -> bool:
+        self.plans += 1
+        self._solid = [(box, until) for box, until in self._solid if until > self.frames]
+        self._nav = NavGrid(grid, self.costs, [box for box, _ in self._solid], avoid)
+        link = state.link
+        self.route = self._nav.plan((link.x, link.y, link.layer), self.goal, self.goal_layer)
+        self._legs = list(self.route.legs) if self.route else []
+        self._mover = None
+        self._riding = 0
+        self._looked = self.frames
+        self._through = _crosses((link.x, link.y), self._ahead(), avoid)
+        if self.route and self.timeout is None:
+            self.timeout = int(self.route.frames * 3) + 600
+        return self.route is not None
+
+    def _stale(self, grid: TileGrid, avoid: Sequence[Box], state: GameState) -> bool:
+        nav = self._nav
+        if nav is None:
+            return True
+        if grid is not nav.grid and grid.layers != nav.grid.layers:
+            return True
+        if tuple(avoid) == nav.avoid:
+            return False
+        # The boxes moved. If the way already went through one, a better way may
+        # have opened, so look again every so often. If it did not, plan again
+        # as soon as one is on it.
+        if self._through:
+            return self.frames - self._looked >= _LOOK
+        return _crosses((state.link.x, state.link.y), self._ahead(), avoid)
+
+    def update(self, state: GameState, grid: TileGrid | None, avoid: Sequence[Box] = ()) -> Button:
+        if self.outcome is not None:
+            return Button.NONE
+        if self._place is None:
+            self._place = state.location.name
+        elif state.location.name != self._place:
+            return self._end(Outcome.INTERRUPTED, f"left {self._place} for {state.location.name}")
+        if state.screen is Screen.DIALOG:
+            return self._end(Outcome.INTERRUPTED, "a text box opened")
+        self.frames += 1
+        if self.timeout is not None and self.frames > self.timeout:
+            return self._end(Outcome.TIMED_OUT, f"not there after {self.frames} frames")
+        if grid is None or not state.can_act:
+            # The game has taken Link: onto stairs, off a ledge, or back from a hit.
+            # Wait for it to let go, then plan from wherever that leaves him.
+            self._riding = -1
+            self.reason = "waiting until Link can move"
+            return Button.NONE
+        if self._riding >= 0 and not self._stale(grid, avoid, state):
+            return self._advance(state, grid, avoid)
+        # Plan: for the first time, because something changed, or because Link has
+        # just come off stairs or a ledge and may not be quite where the plan put him.
+        link = state.link
+        if self._at_goal(state, grid):
+            return self._end(Outcome.ARRIVED, f"at ({self.goal[0]},{self.goal[1]})")
+        if self.failures > self.max_failures:
+            return self._end(Outcome.BLOCKED, f"gave up after {self.failures} tries")
+        if not self._plan(state, grid, avoid):
+            return self._end(
+                Outcome.UNREACHABLE,
+                f"no way from ({link.x},{link.y}) to ({self.goal[0]},{self.goal[1]})",
+            )
+        return self._advance(state, grid, avoid)
+
+    def _at_goal(self, state: GameState, grid: TileGrid) -> bool:
+        link = state.link
+        top = len(grid.layers) - 1
+        return (
+            (self.goal_layer is None or min(link.layer, top) == min(self.goal_layer, top))
+            and abs(link.x - self.goal[0]) <= self.tolerance
+            and abs(link.y - self.goal[1]) <= self.tolerance
+        )
+
+    def _again(self, state: GameState, grid: TileGrid, avoid: Sequence[Box]) -> Button:
+        """The plan did not work: throw it away and make another on this same frame."""
+        self._nav = None
+        self.failures += 1
+        self.frames -= 1
+        return self.update(state, grid, avoid)
+
+    def _advance(self, state: GameState, grid: TileGrid, avoid: Sequence[Box]) -> Button:
+        while True:
+            if not self._legs:
+                if self._at_goal(state, grid):
+                    return self._end(Outcome.ARRIVED, f"at ({self.goal[0]},{self.goal[1]})")
+                return self._again(state, grid, avoid)
+            leg = self._legs[0]
+            if leg.kind is not LegKind.WALK:
+                # Lean into the stairs or the ledge until the game takes over.
+                self._riding += 1
+                if self._riding > 90:
+                    return self._again(state, grid, avoid)
+                x, y = leg.points[0]
+                self.reason = f"taking the {leg.kind.value} to ({x},{y})"
+                return leg.button
+            if self._mover is None:
+                last = len(self._legs) == 1
+                # Before stairs or a ledge, near is enough: the last pixel is theirs.
+                self._mover = Mover(leg.points, self.tolerance if last else 1)
+            buttons = self._mover.update(state)
+            if not self._mover.done:
+                self.reason = self._mover.reason
+                return buttons
+            outcome, reason = self._mover.outcome, self._mover.reason
+            self._mover = None
+            if outcome is Outcome.ARRIVED:
+                self._legs.pop(0)
+                continue
+            if outcome is Outcome.INTERRUPTED:
+                return self._end(outcome, reason)
+            # Blocked, or too slow. Whatever Link is up against is solid after all.
+            x, y = state.link.x, state.link.y
+            for bx, by, bw, bh in avoid:
+                near = (bx - 6, by - 6, bw + 12, bh + 12)
+                if _overlaps(x, y, [near]):
+                    self._solid.append(((bx, by, bw, bh), self.frames + _REMEMBER))
+            return self._again(state, grid, avoid)
+
+
+def go_to(
+    emulator: Emulator,
+    x: int,
+    y: int,
+    tiles: TileReader,
+    layer: int | None = None,
+    tolerance: int = 1,
+    *,
+    avoid_sprites: bool = True,
+    costs: Costs | None = None,
+    timeout: int | None = None,
+    on_frame: Callable[[GameState, Button, Navigator], None] | None = None,
+) -> MoveResult:
+    """Take Link to a position by the quickest way, stepping the game until it is over.
+
+    It does not raise when Link fails to arrive: check `result.arrived`. With
+    `avoid_sprites`, the way keeps clear of every sprite but pickups where it
+    can, and is planned again as they move.
+    """
+    navigator = Navigator((x, y), layer, tolerance, costs=costs, timeout=timeout)
+    state = GameState.read(emulator)
+    waited = 0
+    while True:
+        grid = tiles.update(emulator, state)
+        # With no grid the game is scrolling, climbing stairs or loading. Give it a while.
+        waited = waited + 1 if grid is None else 0
+        if waited > 600:
+            return MoveResult(Outcome.INTERRUPTED, state, (x, y), navigator.frames)
+        boxes = sprite_boxes(state) if avoid_sprites else ()
+        buttons = navigator.update(state, grid, boxes)
+        if navigator.outcome is not None:
+            return MoveResult(navigator.outcome, state, (x, y), navigator.frames)
+        if on_frame:
+            on_frame(state, buttons, navigator)
+        state = step(emulator, buttons)
