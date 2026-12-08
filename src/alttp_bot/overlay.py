@@ -13,6 +13,7 @@ from typing import Protocol
 from alttp_bot.bridge import Command
 from alttp_bot.catalogue import Category
 from alttp_bot.gamestate import GameState
+from alttp_bot.tiles import LOWER, UPPER, Terrain, TileGrid
 
 SCREEN_WIDTH = 256
 SCREEN_HEIGHT = 224
@@ -26,6 +27,10 @@ RED = 0xFFFF4040
 CYAN = 0xFF40E0FF
 _SHADE = 0xB0000000
 _COLLISION_FILL = 0x50FF4040
+_DANGER_FILL = 0x603060FF
+_LEDGE_FILL = 0x60FFE040
+_OBJECT_FILL = 0x6040FF60
+_PASSAGE_FILL = 0x6040E0FF
 
 _LINE_HEIGHT = 8  # of BizHawk's small pixel font
 
@@ -144,6 +149,12 @@ class Overlay:
             left, top = x - cx, y - cy
             self._box(left, top, left + size - 1, top + size - 1, _COLLISION_FILL, _COLLISION_FILL)
 
+    def shade(self, x: int, y: int, width: int, height: int, fill: int = _COLLISION_FILL) -> None:
+        """Fill a rectangle in game coordinates, on the collision layer."""
+        if "collision" in self.layers:
+            left, top = x - self._camera[0], y - self._camera[1]
+            self._box(left, top, left + width - 1, top + height - 1, fill, fill)
+
     def flush(self) -> None:
         """Show this frame's shapes in place of the last frame's."""
         if self._drawer and (self._commands or self._drawn):
@@ -182,3 +193,44 @@ def draw_world(overlay: Overlay, state: GameState) -> None:
         overlay.label(x, y + height + 1, sprite.name, colour)
     for ancilla in state.ancillae:
         overlay.box(ancilla.position.x, ancilla.position.y, 8, 8, WHITE)
+
+
+_TILE_FILLS = {
+    Terrain.PIT: _DANGER_FILL,
+    Terrain.DEEP_WATER: _DANGER_FILL,
+    Terrain.SPIKES: _DANGER_FILL,
+    Terrain.LEDGE: _LEDGE_FILL,
+    Terrain.LIFTABLE: _OBJECT_FILL,
+    Terrain.MOVABLE: _OBJECT_FILL,
+    Terrain.CHEST: _OBJECT_FILL,
+    Terrain.BREAKABLE: _OBJECT_FILL,
+    Terrain.DOOR: _PASSAGE_FILL,
+    Terrain.STAIRS: _PASSAGE_FILL,
+    Terrain.WARP: _PASSAGE_FILL,
+}
+
+
+def _tile_fill(terrain: Terrain) -> int | None:
+    fill = _TILE_FILLS.get(terrain)
+    return fill if fill else (_COLLISION_FILL if terrain.solid else None)
+
+
+def draw_tiles(overlay: Overlay, state: GameState, grid: TileGrid | None) -> None:
+    """Shade the tiles in the picture by what they are, on the collision layer.
+
+    Walls are red; pits, deep water and spikes blue; ledges yellow; things to lift,
+    push or open green; doors and stairs cyan. Floor is left clear. Indoors it
+    shows the layer Link is on.
+    """
+    if grid is None or "collision" not in overlay.layers:
+        return
+    overlay.set_camera(*state.camera)
+    layer = LOWER if state.is_indoors and state.link.layer else UPPER
+    view = (state.camera[0], state.camera[1], SCREEN_WIDTH, SCREEN_HEIGHT)
+    for fill in dict.fromkeys([_COLLISION_FILL, *_TILE_FILLS.values()]):
+
+        def wanted(terrain: Terrain, fill: int = fill) -> bool:
+            return _tile_fill(terrain) == fill
+
+        for x, y, width, height in grid.runs(wanted, layer, view):
+            overlay.shade(x, y, width, height, fill)

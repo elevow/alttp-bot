@@ -13,10 +13,11 @@ from pathlib import Path
 from alttp_bot.bridge import BridgeError
 from alttp_bot.emulator import Button, Emulator, EmulatorError
 from alttp_bot.gamestate import STATE_RANGES, GameState
-from alttp_bot.overlay import Overlay, draw_world
+from alttp_bot.overlay import Overlay, draw_tiles, draw_world
 from alttp_bot.replay import InputRecorder, Replay
 from alttp_bot.runlog import Entry, RunLog, Trace, button_names, log_path_for, write_log
 from alttp_bot.states import StateLibrary, file_sha256
+from alttp_bot.tiles import TileReader
 
 type Controller = Callable[[Emulator], Button]
 """Called once per frame: look at the game, return the buttons to hold next."""
@@ -87,10 +88,19 @@ class ScenarioReport:
         return line
 
 
-def _draw(overlay: Overlay, trace: Trace, state: GameState, buttons: Button) -> None:
+def _draw(
+    overlay: Overlay,
+    trace: Trace,
+    state: GameState,
+    buttons: Button,
+    emulator: Emulator,
+    tiles: TileReader | None,
+) -> None:
     if not overlay.active:
         return
     overlay.hud(trace.goals, trace.decision, button_names(buttons))
+    if tiles and "collision" in overlay.layers:
+        draw_tiles(overlay, state, tiles.update(emulator, state))
     draw_world(overlay, state)
     overlay.flush()
 
@@ -102,6 +112,7 @@ def run_once(
     index: int = 0,
     warmup: int = 0,
     overlay: Overlay | None = None,
+    tiles: TileReader | None = None,
 ) -> RunResult:
     """One attempt at a scenario, after idling for `warmup` frames."""
     state_path = library.path(scenario.state)
@@ -129,7 +140,7 @@ def run_once(
             buttons = controller(recorder)
             state = GameState.from_blocks(recorder.step_and_read(buttons, STATE_RANGES))
             log.record(recorder.frames, recorder.frame, buttons, trace, state)
-            _draw(trace.overlay, trace, state, buttons)
+            _draw(trace.overlay, trace, state, buttons, recorder, tiles)
     except (BridgeError, EmulatorError):
         raise  # the emulator is in trouble, not the behaviour
     except Exception as exc:
@@ -168,10 +179,11 @@ def run_scenario(
     repeat: int = 1,
     on_result: Callable[[RunResult], None] | None = None,
     overlay: Overlay | None = None,
+    tiles: TileReader | None = None,
 ) -> ScenarioReport:
     report = ScenarioReport(scenario)
     for index in range(repeat):
-        result = run_once(emulator, library, scenario, index, index * WARMUP_STEP, overlay)
+        result = run_once(emulator, library, scenario, index, index * WARMUP_STEP, overlay, tiles)
         report.results.append(result)
         if on_result:
             on_result(result)

@@ -113,9 +113,9 @@ uv run alttp-bot scenario run leave_house --overlay goals,hitboxes
 | `hitboxes` | A box on the part of Link that touches things, and on every [sprite](sprites.md), with its name | The runner, and behaviours with `overlay.box` |
 | `path` | The planned route | Behaviours, with `overlay.path(points)` |
 | `target` | A cross on the point being headed for | Behaviours, with `overlay.target(x, y)` |
-| `collision` | Shading over blocked cells | Behaviours, with `overlay.collision(cells)` |
+| `collision` | Shading over the [tiles](tiles.md) by what they are: walls, water, ledges, doors | The runner, and behaviours with `overlay.shade` |
 
-Nothing draws on `path`, `target` or `collision` yet: those need the navigation and collision work of later issues, and the layers are here for them to use. Positions passed to the overlay are the game's own coordinates, the same ones Link's position uses; the overlay subtracts the camera position to place them on screen.
+Nothing draws on `path` or `target` yet: those need the navigation work of later issues, and the layers are here for it to use. Positions passed to the overlay are the game's own coordinates, the same ones Link's position uses; the overlay subtracts the camera position to place them on screen.
 
 The overlay costs one extra round trip to BizHawk per frame, so leave it off when measuring success rates over many repeats. Drawing calls made while it is off do nothing and cost nothing.
 

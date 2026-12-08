@@ -115,27 +115,34 @@ uv run alttp-bot scenario run leave_house --overlay hitboxes
 
 ## The castle fixtures
 
-Sprites need somewhere with sprites in it, and Link's house has none. So there is now a recorded route: the button presses, frame by frame, that take Link from the `links_house` savestate to the castle gate, down the hidden hole on the castle's east side, to his uncle, and into a fight with a knife guard. Playing it back and saving at named moments makes these savestates:
+Sprites need somewhere with sprites in it, and Link's house has none. So there is now a recorded route: the button presses, frame by frame, that take Link from the `links_house` savestate to the castle gate, down the hidden hole on the castle's east side, to his uncle, into a fight with a knife guard, and on into the castle. Playing it back and saving at named moments makes these savestates:
 
 | Savestate | Where |
 |---|---|
+| `house_door` | Outside Link's house |
 | `castle_gate` | Outside the castle's front gate, beside the guard who turns Link away |
 | `secret_bush` | East of the castle, a few steps from the bush that hides the secret passage |
 | `secret_passage` | Just fallen into the passage, before meeting the uncle |
 | `castle_uncle` | Beside the uncle, holding his sword and shield |
 | `castle_guard` | Facing a knife guard, after hitting it once |
 | `castle_heart` | That guard is dead and has dropped a heart; a second guard is on screen |
+| `castle_courtyard` | Out of the passage, in the walled garden beside the castle door |
+| `castle_door` | At the foot of the castle's front steps, with guards close by |
+| `castle_hall` | Just inside the castle's front door |
+| `castle_west` | The room west of the hall |
+| `castle_rampart` | On top of the castle wall, out of that room's south door |
+| `castle_throne` | Up the hall's north stairs, in the throne room, between two guards |
 
 ```sh
 uv run alttp-bot state build          # make whichever are missing
 uv run alttp-bot state build --force  # make them all again
 ```
 
-`pytest --emulator` builds them the first time they are needed. The route is [`routes/castle.json`](../src/alttp_bot/routes/castle.json). It holds button presses only, so it can live in the repository; the savestates it makes cannot.
+`pytest --emulator` builds them the first time they are needed. The route is [`routes/castle.json`](../src/alttp_bot/routes/castle.json). A second, short one, [`routes/throne.json`](../src/alttp_bot/routes/throne.json), starts from `castle_hall` and makes `castle_throne`. They hold button presses only, so they can live in the repository; the savestates they make cannot.
 
-The route was recorded from one particular `links_house` savestate. If yours plays out differently, the route ends up somewhere else, the build says so, and nothing is saved.
+The routes were recorded from one particular `links_house` savestate. Each says where it should leave Link, to the pixel. If yours plays out differently, the build says so and saves nothing.
 
-Link did not open the chest in his house on this route, so he has no lamp and the passage is dark.
+Link did not open the chest in his house on this route, so he has no lamp. Guards hit him on the way into the castle, so the savestates from `castle_door` on start with two hearts or fewer. The later ones were made for checking the [tiles](tiles.md).
 
 ## What has not been checked
 

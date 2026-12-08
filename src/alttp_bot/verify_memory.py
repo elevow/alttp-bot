@@ -193,6 +193,18 @@ def verify_memory(emulator: Emulator, library: StateLibrary) -> list[Check]:
     check.equal(mm.SPRITE_Y_LOW.at(guard), 0x90)
     check.equal(mm.SPRITE_Y_HIGH.at(guard), 0x08)
     check.equal(mm.SPRITE_STATE.at(0), mm.SPRITE_EMPTY)
+    check.when = "at the castle gate, in the 1024-pixel area whose top left is (1536,1536)"
+    check.equal(mm.AREA_TOP, 1536)
+    check.equal(mm.AREA_LEFT, 1536 // 8)
+    check.equal(mm.AREA_Y_MASK, 0x3F0)
+    check.equal(mm.AREA_X_MASK, 0x7E)
+
+    library.load(emulator, "house_door")
+    check.when = "outside Link's house, in the 512-pixel area whose top left is (2048,2560)"
+    check.equal(mm.AREA_TOP, 2560)
+    check.equal(mm.AREA_LEFT, 2048 // 8)
+    check.equal(mm.AREA_Y_MASK, 0x1F0)
+    check.equal(mm.AREA_X_MASK, 0x3E)
 
     library.load(emulator, "castle_guard")
     check.when = "in the secret passage, facing a knife guard that has been hit once"

@@ -19,7 +19,14 @@ from alttp_bot.harness import RunResult, run_scenario
 from alttp_bot.launcher import SNES_CORE, LaunchError, connect
 from alttp_bot.memory_map import ENTRIES, markdown_table
 from alttp_bot.newgame import LINKS_HOUSE, LINKS_HOUSE_DESCRIPTION, start_new_game
-from alttp_bot.overlay import Overlay, draw_world, parse_layers
+from alttp_bot.overlay import (
+    SCREEN_HEIGHT,
+    SCREEN_WIDTH,
+    Overlay,
+    draw_tiles,
+    draw_world,
+    parse_layers,
+)
 from alttp_bot.replay import Replay, ReplayError, start_replay, wram_sha256
 from alttp_bot.rom import TARGET_NAME, RomError, verify_rom
 from alttp_bot.runlog import (
@@ -32,6 +39,7 @@ from alttp_bot.runlog import (
 )
 from alttp_bot.scenarios import SCENARIOS
 from alttp_bot.states import StateError, StateLibrary
+from alttp_bot.tiles import LOWER, UPPER, OverworldTables, TileReader, read_grid
 from alttp_bot.verify_memory import format_checks, verify_memory
 
 
@@ -86,6 +94,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     show.add_argument(
         "name", nargs="?", help="a savestate to load first; default: the game as it is"
+    )
+    show.add_argument(
+        "--tiles", action="store_true", help="also print the tiles in the picture as text"
     )
     build = state_commands.add_parser(
         "build", help="make the fixture savestates by replaying the recorded routes"
@@ -204,6 +215,22 @@ def _overlay(emulator: BizHawkEmulator, layers: frozenset[str]) -> Overlay:
     return Overlay(emulator.bridge, layers) if layers else Overlay()
 
 
+def _tile_reader(config: Config, layers: frozenset[str]) -> TileReader | None:
+    """A reader of the ground, if the collision layer is going to be drawn."""
+    return TileReader(OverworldTables.load(config.rom_path)) if "collision" in layers else None
+
+
+def _tile_picture(emulator: BizHawkEmulator, config: Config, state: GameState) -> str:
+    if not state.in_play:
+        return "tiles    none: the game is not showing a room or the overworld"
+    grid = read_grid(emulator, state, OverworldTables.load(config.rom_path))
+    view = (*state.camera, SCREEN_WIDTH, SCREEN_HEIGHT)
+    layer = LOWER if state.is_indoors and state.link.layer else UPPER
+    name = "lower" if layer == LOWER else "upper"
+    title = f"tiles    the {name} layer" if state.is_indoors else "tiles"
+    return f"{title}, 8 pixels a character:\n{grid.render(layer, view)}"
+
+
 def _state(args: argparse.Namespace) -> int:
     config = load_config(args.config)
     library = StateLibrary(config.states_dir)
@@ -223,7 +250,10 @@ def _state(args: argparse.Namespace) -> int:
             if args.action == "show":
                 if args.name:
                     library.load(emulator, args.name)
-                print(GameState.read(emulator).describe())
+                shown = GameState.read(emulator)
+                print(shown.describe())
+                if args.tiles:
+                    print(_tile_picture(emulator, config, shown))
                 return 0
             if args.action == "build":
                 made = build_fixtures(emulator, library, args.force)
@@ -296,7 +326,15 @@ def _scenario(args: argparse.Namespace) -> int:
                 start_new_game(emulator)
                 library.save(emulator, LINKS_HOUSE, LINKS_HOUSE_DESCRIPTION)
             overlay = _overlay(emulator, layers)
-            report = run_scenario(emulator, library, scenario, args.repeat, _print_result, overlay)
+            report = run_scenario(
+                emulator,
+                library,
+                scenario,
+                args.repeat,
+                _print_result,
+                overlay,
+                _tile_reader(config, overlay.layers),
+            )
         finally:
             emulator.set_speed(100)
     print(report.summary())
@@ -346,6 +384,7 @@ def _replay(args: argparse.Namespace) -> int:
     pictures: list[bytes] = []
     with _fast_emulator(config, args.speed) as emulator:
         overlay = _overlay(emulator, layers)
+        tiles = _tile_reader(config, overlay.layers)
 
         def show(position: int) -> None:
             if not overlay.active:
@@ -354,6 +393,8 @@ def _replay(args: argparse.Namespace) -> int:
             if entry:
                 overlay.hud(entry["goals"], entry["decision"], entry["buttons"])
             now = GameState.read(emulator)
+            if tiles:
+                draw_tiles(overlay, now, tiles.update(emulator, now))
             draw_world(overlay, now)
             overlay.flush()
 

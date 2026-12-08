@@ -38,6 +38,8 @@ class Route:
     """The savestate the route begins from."""
     inputs: tuple[tuple[Button, int], ...]
     checkpoints: tuple[Checkpoint, ...]
+    end: tuple[str, int, int]
+    """Where the route must leave Link: the name of the place, and his X and Y."""
 
     @property
     def frames(self) -> int:
@@ -65,21 +67,26 @@ def load_route(name: str) -> Route:
         for point in sorted(data["checkpoints"], key=lambda point: int(point["frame"]))
     )
     inputs = tuple((Button(value), int(count)) for value, count in data["inputs"])
-    return Route(name, data["start"], inputs, checkpoints)
+    end = data["end"]
+    return Route(
+        name, data["start"], inputs, checkpoints, (end["place"], int(end["x"]), int(end["y"]))
+    )
 
 
 CASTLE = "castle"
-ROUTES = (CASTLE,)
+THRONE = "throne"
+# In the order they are built: a route may start from a savestate an earlier one makes.
+ROUTES = (CASTLE, THRONE)
 
-# Where the castle route must end up, to know it played back as recorded.
-_CASTLE_END_ROOM = 0x0055
 
-
-def _check_castle(state: GameState) -> None:
-    if state.location.room != _CASTLE_END_ROOM or not state.has("sword") or not state.pickups:
+def _check_end(route: Route, state: GameState) -> None:
+    """Raise unless the route left Link where it did when it was recorded."""
+    reached = (state.location.name, state.link.x, state.link.y)
+    if reached != route.end or not state.can_act:
+        place, x, y = route.end
         raise FixtureError(
-            "the castle route did not end in the secret passage with the sword and a dropped "
-            f"heart; it ended at {state.location.name}. The route was recorded from one "
+            f"the {route.name} route should end at {place} ({x},{y}) but ended at "
+            f"{reached[0]} ({reached[1]},{reached[2]}). The routes were recorded from one "
             f"particular '{LINKS_HOUSE}' savestate, and yours plays out differently."
         )
 
@@ -116,7 +123,7 @@ def build_fixtures(emulator: Emulator, library: StateLibrary, force: bool = Fals
                         point = pending.pop(0)
                         emulator.save_state(scratch / f"{point.name}.State")
                         reached.append(point)
-            _check_castle(GameState.read(emulator))
+            _check_end(route, GameState.read(emulator))
             for point in reached:
                 emulator.load_state(scratch / f"{point.name}.State")
                 library.save(emulator, point.name, point.description)

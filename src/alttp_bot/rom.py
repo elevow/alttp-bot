@@ -33,18 +33,26 @@ class RomInfo:
         return self.sha256 == TARGET_SHA256
 
 
-def inspect_rom(path: Path) -> RomInfo:
-    """Read a ROM file and describe it. Hashes exclude any copier header."""
+def _read(path: Path) -> tuple[bytes, bool]:
+    """The game itself, and whether the file had a copier header in front of it."""
     try:
         data = path.read_bytes()
     except FileNotFoundError:
         raise RomError(f"ROM file not found: {path}") from None
     except OSError as exc:
         raise RomError(f"Could not read ROM file {path}: {exc.strerror}") from None
-
     has_header = len(data) % 1024 == COPIER_HEADER_SIZE
-    if has_header:
-        data = data[COPIER_HEADER_SIZE:]
+    return (data[COPIER_HEADER_SIZE:] if has_header else data), has_header
+
+
+def read_rom(path: Path) -> bytes:
+    """The bytes of a ROM file, without any copier header."""
+    return _read(path)[0]
+
+
+def inspect_rom(path: Path) -> RomInfo:
+    """Read a ROM file and describe it. Hashes exclude any copier header."""
+    data, has_header = _read(path)
     title_bytes = data[_TITLE_OFFSET : _TITLE_OFFSET + _TITLE_LENGTH]
     return RomInfo(
         path=path,

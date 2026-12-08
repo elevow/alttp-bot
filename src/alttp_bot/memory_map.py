@@ -107,8 +107,17 @@ def read_values(emulator: Emulator, *entries: Entry) -> list[int]:
 # Regions, for code that reads memory in bulk.
 LOW_MEMORY: MemoryRange = (WRAM_START, 0x1000)  # the state of the game being played
 SAVE_DATA: MemoryRange = (0x7EF000, 0x500)  # the copy of the save file the game works on
-# What each 8-pixel tile of a dungeon room does, upper layer then lower. Not yet verified.
-COLLISION_MAPS: MemoryRange = (0x7F2000, 0x2000)
+# What each 8-pixel tile of an indoor room is, one byte a tile, 64 tiles a row.
+UPPER_TILES: MemoryRange = (0x7F2000, 0x1000)  # COLMAPA, the layer Link is usually on
+LOWER_TILES: MemoryRange = (0x7F3000, 0x1000)  # COLMAPB
+COLLISION_MAPS: MemoryRange = (UPPER_TILES[0], UPPER_TILES[1] + LOWER_TILES[1])
+# The overworld area Link is in, a 16-bit block number for each 16 pixels.
+OVERWORLD_MAP: MemoryRange = (0x7E2000, 0x2000)
+OVERWORLD_MAP_STRIDE = 0x80  # bytes from one row of blocks to the next
+
+# Tables in the game's ROM, as (offset into the file without a copier header, length).
+ROM_BLOCK_TILES = (0x078000, 0x7D94)  # Map16Definitions: four tiles for each block
+ROM_TILE_TYPES = (0x07FD94, 0x200)  # OverworldTileTypes: the type of each tile
 
 # --- What the game is doing ---
 
@@ -288,6 +297,38 @@ CAMERA_X = _add(
 )
 CAMERA_Y = _add(
     "camera_y", 0x7E00E8, 2, "BG2V", "World Y of the top edge of the picture", verified=True
+)
+AREA_TOP = _add(
+    "area_top",
+    0x7E0708,
+    2,
+    "OWBGSY",
+    "World Y of the top of the overworld area Link is in",
+    verified=True,
+)
+AREA_Y_MASK = _add(
+    "area_y_mask",
+    0x7E070A,
+    2,
+    "OWBGSYO",
+    "Mask for a Y within the area: 1F0 for a 512-pixel area, 3F0 for a 1024-pixel one",
+    verified=True,
+)
+AREA_LEFT = _add(
+    "area_left",
+    0x7E070C,
+    2,
+    "OWBGSX",
+    "World X of the left of the area, in 8-pixel tiles",
+    verified=True,
+)
+AREA_X_MASK = _add(
+    "area_x_mask",
+    0x7E070E,
+    2,
+    "OWBGSXO",
+    "Mask for an X within the area, in tiles: 3E for a 512-pixel area, 7E for a 1024-pixel one",
+    verified=True,
 )
 
 NO_DUNGEON = 0xFF

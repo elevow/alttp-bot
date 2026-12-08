@@ -27,6 +27,8 @@ The module also names the values that code compares against, such as `MODE_OVERW
 
 Each entry cites the [public disassembly](https://github.com/spannerisms/jpdasm) of the Japan 1.0 ROM, which is the revision this project targets. Its files `symbols_wram.asm` and `symbols_sram.asm` name and describe work RAM and the save data. The "Disassembly name" column below is the name to search for in those files.
 
+The module also names three blocks of memory that are read whole, for the [tile grid](tiles.md): `UPPER_TILES` and `LOWER_TILES`, the two layers of an indoor room, and `OVERWORLD_MAP`, the overworld area Link is in. It names two tables in the ROM file as well, `ROM_BLOCK_TILES` and `ROM_TILE_TYPES`, which are read from your own copy of the ROM and are the only things the bot reads from it.
+
 A citation is not proof, so each entry is also marked verified or not. Verified means the check described next saw the entry hold the documented value on the real game. Unverified entries are transcribed from the disassembly and have not been confirmed here yet, mostly because no savestate reaches a moment where they change. Treat them with suspicion, and add a check when a savestate that exercises one exists.
 
 ## Checking the map against the game
@@ -79,6 +81,10 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `room_doors_opened` | `$7E0401` | 1 | Doors opened in this room, door 0 in bit 7 | `UNLOCKED` | no |
 | `room_items_taken` | `$7E0403` | 1 | Things taken in this room: chests 0 to 4 in bits 0 to 4, keys and boss in bits 5 to 7 | `TAKEN` | yes |
 | `dungeon` | `$7E040C` | 1 | Dungeon number, always even, or FF when not in a dungeon. See the DUNGEON_ values | `DUNGEON` | yes |
+| `area_top` | `$7E0708` | 2 | World Y of the top of the overworld area Link is in | `OWBGSY` | yes |
+| `area_y_mask` | `$7E070A` | 2 | Mask for a Y within the area: 1F0 for a 512-pixel area, 3F0 for a 1024-pixel one | `OWBGSYO` | yes |
+| `area_left` | `$7E070C` | 2 | World X of the left of the area, in 8-pixel tiles | `OWBGSX` | yes |
+| `area_x_mask` | `$7E070E` | 2 | Mask for an X within the area, in tiles: 3E for a 512-pixel area, 7E for a 1024-pixel one | `OWBGSXO` | yes |
 | `ancilla_y_low` | `$7E0BFA` | 10 x 1 | Low byte of each ancilla's Y | `ANC0YL` | yes |
 | `ancilla_x_low` | `$7E0C04` | 10 x 1 | Low byte of each ancilla's X | `ANC0XL` | yes |
 | `ancilla_y_high` | `$7E0C0E` | 10 x 1 | High byte of each ancilla's Y | `ANC0YH` | yes |

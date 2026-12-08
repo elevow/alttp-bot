@@ -1,0 +1,23 @@
+{
+ "format": "alttp-bot route 1",
+ "start": "castle_hall",
+ "end": {
+  "place": "room 0051",
+  "x": 760,
+  "y": 2985
+ },
+ "checkpoints": [
+  {
+   "name": "castle_throne",
+   "frame": 574,
+   "description": "Up the hall's north stairs into the throne room, on its lower layer, between two guards"
+  }
+ ],
+ "inputs": [
+  [16, 255],
+  [144, 6],
+  [128, 1],
+  [16, 163],
+  [0, 149]
+ ]
+}

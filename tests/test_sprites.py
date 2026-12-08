@@ -8,7 +8,15 @@ from alttp_bot import catalogue
 from alttp_bot import memory_map as mm
 from alttp_bot.catalogue import Category
 from alttp_bot.emulator import Button
-from alttp_bot.fixtures import CASTLE, FixtureError, build_fixtures, load_route, missing_fixtures
+from alttp_bot.fixtures import (
+    CASTLE,
+    ROUTES,
+    THRONE,
+    FixtureError,
+    build_fixtures,
+    load_route,
+    missing_fixtures,
+)
 from alttp_bot.gamestate import GameState, Plane, Position
 from alttp_bot.overlay import GREEN, RED, WHITE, Overlay, draw_world
 from alttp_bot.states import StateLibrary
@@ -237,16 +245,29 @@ def test_route_file() -> None:
     assert route.start == "links_house"
     names = [point.name for point in route.checkpoints]
     assert names == [
+        "house_door",
         "castle_gate",
         "secret_bush",
         "secret_passage",
         "castle_uncle",
         "castle_guard",
         "castle_heart",
+        "castle_courtyard",
+        "castle_door",
+        "castle_hall",
+        "castle_west",
+        "castle_rampart",
     ]
     frames = [point.frame for point in route.checkpoints]
     assert frames == sorted(frames) and frames[-1] == route.frames
-    assert len(route.between("castle_guard", "castle_heart")) == frames[-1] - frames[-2]
+    assert route.end == ("overworld 1B", 1832, 1579)
+    assert len(route.between("castle_guard", "castle_heart")) == 4932 - 4796
+
+    # A route can start from a savestate that an earlier route makes.
+    throne = load_route(THRONE)
+    assert throne.start == "castle_hall" and ROUTES.index(THRONE) > ROUTES.index(CASTLE)
+    assert [point.name for point in throne.checkpoints] == ["castle_throne"]
+    assert throne.checkpoints[0].frame == throne.frames and throne.end[0] == "room 0051"
     assert route.between("castle_gate", "castle_gate") == []
     assert all(isinstance(buttons, Button) for buttons, _ in route.inputs)
     with pytest.raises(FixtureError, match="no checkpoint called 'moon'"):
@@ -258,8 +279,8 @@ def test_fixtures_are_not_kept_when_the_route_goes_wrong(tmp_path: Path) -> None
     toy = ToyEmulator()
     library = StateLibrary(tmp_path)
     library.save(toy, "links_house")
-    assert len(missing_fixtures(library, load_route(CASTLE))) == 6
-    with pytest.raises(FixtureError, match="did not end in the secret passage"):
+    assert len(missing_fixtures(library, load_route(CASTLE))) == 12
+    with pytest.raises(FixtureError, match="the castle route should end at overworld 1B"):
         build_fixtures(toy, library)
     assert [entry.name for entry in library.entries()] == ["links_house"]
     assert not (tmp_path / ".building").exists()
