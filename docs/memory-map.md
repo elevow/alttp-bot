@@ -62,8 +62,10 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `facing` | `$7E002F` | 1 | The way Link faces. See the FACING_ values | `LDIR` | yes |
 | `hurt_timer` | `$7E0046` | 1 | Counts down while Link reels from damage | `INPAIN` | no |
 | `recoil` | `$7E004D` | 1 | 0 none; 1 knocked back, hurt, or entering or leaving water; 2 hopping a ledge | `JUMPING` | yes |
+| `stair_drag` | `$7E0057` | 1 | Not 0 while stairs inside a room slow Link down | `STAIRDRAG` | no |
 | `pit_fall` | `$7E005B` | 1 | 0 none; 1 at the edge of a pit; 2 or 3 falling into it | `SLIP` | no |
 | `link_state` | `$7E005D` | 1 | Which of Link's state handlers is running; 0 is standing or walking. See LINK_ values | `LINKDO` | yes |
+| `link_speed` | `$7E005E` | 1 | Which of the game's walking speeds Link has. See the SPEED_ values | `SPEED` | no |
 | `overworld_screen` | `$7E008A` | 2 | Overworld screen number. Bit 6 means Dark World. Only current while outdoors | `OWSCR` | yes |
 | `room` | `$7E00A0` | 2 | Indoor room number. Only current while indoors | `ROOM` | yes |
 | `previous_room` | `$7E00A2` | 2 | The room Link was in before | `PREVROOM` | no |
@@ -76,6 +78,7 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `bunny` | `$7E02E0` | 1 | 1 while Link is a bunny | `BUNNY` | no |
 | `cutscene` | `$7E02E4` | 1 | Not 0 while a cutscene holds Link still | `CUTSCENE` | yes |
 | `invincible_timer` | `$7E031F` | 1 | Counts down while Link blinks and cannot be hurt | `IFRAMES` | no |
+| `wading` | `$7E0351` | 1 | Not 0 while Link's feet are in water or grass | `FEETS` | no |
 | `dashing` | `$7E0372` | 1 | Not 0 while Link is dashing | `DASHING` | no |
 | `damage_queued` | `$7E0373` | 1 | Damage the game will take from Link on its next frame | `HURTME` | no |
 | `room_doors_opened` | `$7E0401` | 1 | Doors opened in this room, door 0 in bit 7 | `UNLOCKED` | no |

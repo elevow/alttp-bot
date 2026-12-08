@@ -230,6 +230,23 @@ INVINCIBLE_TIMER = _add(
 )
 BUNNY = _add("bunny", 0x7E02E0, 1, "BUNNY", "1 while Link is a bunny")
 DASHING = _add("dashing", 0x7E0372, 1, "DASHING", "Not 0 while Link is dashing")
+LINK_SPEED = _add(
+    "link_speed",
+    0x7E005E,
+    1,
+    "SPEED",
+    "Which of the game's walking speeds Link has. See the SPEED_ values",
+)
+STAIR_DRAG = _add(
+    "stair_drag", 0x7E0057, 1, "STAIRDRAG", "Not 0 while stairs inside a room slow Link down"
+)
+WADING = _add("wading", 0x7E0351, 1, "FEETS", "Not 0 while Link's feet are in water or grass")
+
+# Values of LINK_SPEED.
+SPEED_WALK = 0x00
+SPEED_STAIRS = 0x02
+SPEED_CARRYING = 0x0C  # carrying something, or holding the sword out
+SPEED_DASH = 0x10
 
 # Values of LINK_STATE.
 LINK_GROUND = 0x00  # standing or walking

@@ -42,6 +42,9 @@ STATE_ENTRIES: tuple[mm.Entry, ...] = (
     mm.INVINCIBLE_TIMER,
     mm.BUNNY,
     mm.DASHING,
+    mm.LINK_SPEED,
+    mm.STAIR_DRAG,
+    mm.WADING,
     mm.OVERWORLD_SCREEN,
     mm.ROOM,
     mm.FLOOR,
@@ -258,6 +261,12 @@ class Link:
     dashing: bool
     falling: bool
     """Falling into a pit, past the point where walking away would save him."""
+    speed_mode: int = 0
+    """Which of the game's walking speeds he has; 0 is plain walking. See `movement.pace`."""
+    stair_drag: bool = False
+    """Stairs inside a room are slowing him down."""
+    wading: bool = False
+    """His feet are in shallow water or tall grass."""
 
     @property
     def x(self) -> int:
@@ -522,6 +531,9 @@ class GameState:
                 bunny=value(mm.BUNNY) != 0,
                 dashing=value(mm.DASHING) != 0,
                 falling=value(mm.PIT_FALL) >= 2,
+                speed_mode=value(mm.LINK_SPEED),
+                stair_drag=value(mm.STAIR_DRAG) != 0,
+                wading=value(mm.WADING) != 0,
             ),
             location=Location(
                 indoors=indoors,
