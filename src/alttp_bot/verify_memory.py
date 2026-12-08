@@ -272,6 +272,14 @@ def verify_memory(emulator: Emulator, library: StateLibrary) -> list[Check]:
     check.equal(mm.SPRITE_HEALTH.at(slot), 2)  # the first sword takes 2 of its 4
     check.equal(mm.SPRITE_RECOIL.at(slot), 0)
 
+    library.load(emulator, "castle_west")
+    emulator.step(frames=2)
+    check.when = "west of the hall, where a blue guard has a probe out"
+    check.equal(mm.SPRITE_KIND.at(0), 0x41)
+    check.equal(mm.SPRITE_PROBE.at(0), 0)  # the guard itself
+    check.equal(mm.SPRITE_KIND.at(10), 0x41)
+    check.test(mm.SPRITE_PROBE.at(10), "not 0: a probe", lambda v: v != 0)
+
     library.load(emulator, "castle_heart")
     check.when = "after the guard died and left a heart"
     check.equal(mm.SPRITE_KIND.at(2), 0xD8)

@@ -95,7 +95,9 @@ The start and the goal can be any pixel, not just places on the 8-pixel grid.
 - **`obstacles`** are solid. Link's body never overlaps one.
 - **`avoid`** are walked round when there is another way that is not much longer, and walked through when there is not. Each tile under one counts as fifteen of floor.
 
-Sprites go in `avoid`, not `obstacles`. Most of them can be walked past or will move, and treating them as walls made half the castle read as unreachable: Link's uncle sits in a passage one body wide. `sprite_boxes(state)` gives the boxes of every living sprite but pickups, each grown by 2 pixels.
+Sprites go in `avoid`, not `obstacles`. Most of them can be walked past or will move, and treating them as walls made half the castle read as unreachable: Link's uncle sits in a passage one body wide. `sprite_boxes(state)` gives the boxes of every living sprite but pickups and guards' probes, each grown by 2 pixels.
+
+A third list, **`danger`**, is boxes each with its own cost, for ground that is worse the nearer it is to an enemy. [Staying alive](survival.md#the-danger-field) makes it, and `Navigator.update` takes it after the boxes to avoid.
 
 ## Going there
 

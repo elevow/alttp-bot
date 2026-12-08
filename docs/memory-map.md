@@ -111,6 +111,7 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `sprite_x_high` | `$7E0D30` | 16 x 1 | High byte of each sprite's X | `SPR0XH` | yes |
 | `sprite_speed_y` | `$7E0D40` | 16 x 1 | Each sprite's speed down, signed, in 16ths of a pixel | `SPR0VY` | yes |
 | `sprite_speed_x` | `$7E0D50` | 16 x 1 | Each sprite's speed right, signed, in 16ths of a pixel | `SPR0VX` | yes |
+| `sprite_probe` | `$7E0DB0` | 16 x 1 | For a guard's sprite, not 0 if it is a probe the guard sent out to look for Link | `SPR0MISCC` | yes |
 | `sprite_state` | `$7E0DD0` | 16 x 1 | What each slot is doing. See the SPRITE_ values | `SPR0STATE` | yes |
 | `sprite_kind` | `$7E0E20` | 16 x 1 | What each sprite is | `SPR0ID` | yes |
 | `sprite_health` | `$7E0E50` | 16 x 1 | Each sprite's health | `SPR0HP` | yes |

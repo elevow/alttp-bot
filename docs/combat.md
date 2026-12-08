@@ -101,7 +101,7 @@ The tests under `pytest --emulator` run the first row again and need 19 wins and
 - **The throne room is lost about one time in twenty.** Link starts there with a heart and a half, and blue guards charge. Two touches kill him. Nothing here looks for hearts or runs away; that is later work.
 - **Only guards have been fought.** Four savestates, three kinds of guard. Enemies that shoot, jump, cannot be hurt from the front, or hurt the sword are not known to the fighter. It will walk up to anything hostile and swing.
 - **Nothing dodges what is thrown or shot.** The fighter looks at sprites' bodies only.
-- **The spin attack is rare, and little tested in the game.** It was used in 2 of 20 fights in the hall and in the throne room, and never in the other two. One spin killed a green guard. One was let go at a sprite that was only passing. Whether charging is worth its two seconds has not been measured.
+- **The spin attack is rare, and little tested in the game.** It was used in 2 of 20 fights in the hall and in the throne room, and never in the other two. One spin killed a green guard. One was let go at a guard's [probe](survival.md#threats), which read as a guard at the time and no longer does. Whether charging is worth its two seconds has not been measured.
 - **Only the first sword is modelled.** `SWING` and the damage are its own.
 - **An enemy is not led out of a corner.** If no stance can be reached the fighter waits a second and then leaves the enemy. It does not draw it to open ground.
 - **The made-up enemies are simple.** They walk at Link and do nothing else, so the tests without the game say little about real enemies.

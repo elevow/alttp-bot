@@ -19,11 +19,11 @@ from alttp_bot.gamestate import GameState, Screen
 from alttp_bot.movement import BUTTON, Outcome, Turner
 from alttp_bot.pathfinding import NavGrid, Navigator, Reach, sprite_boxes
 from alttp_bot.recovery import Recovery, Watchdog
-from alttp_bot.rooms import read_room
+from alttp_bot.rooms import RoomObjects, read_room
 from alttp_bot.runlog import Trace
 from alttp_bot.states import StateLibrary
 from alttp_bot.tiles import TileGrid, TileReader
-from alttp_bot.transitions import Crossing, Entrances, beside, find_exits
+from alttp_bot.transitions import Crosser, Crossing, Entrances, Exit, beside, find_exits
 from alttp_bot.world import Blocked, Clear, Edge, Need, Plan, WorldGraph, having, need_text
 
 _LIFT = ((Button.A, 2), (Button.NONE, 40), (Button.A, 2), (Button.NONE, 40))  # lift, then throw
@@ -116,8 +116,11 @@ class Traveller:
         entrances: Entrances | None = None,
         have: Iterable[str] = (),
         trace: Trace | None = None,
+        cross: Callable[[Exit, RoomObjects | None], Crosser] | None = None,
     ) -> None:
         self.graph = graph
+        self.cross = cross
+        """What makes the thing that takes each exit. Left out, it is a plain `Crossing`."""
         self.have = frozenset(have)
         """What Link has that cannot be read from the game: events. Regions add to it."""
         self.lacking: tuple[Need, ...] = ()
@@ -142,7 +145,7 @@ class Traveller:
         """The budget of the edge being taken."""
         self._clears: list[Clear] | None = None
         self._clearing: Clearing | None = None
-        self._crossing: Crossing | None = None
+        self._crossing: Crosser | None = None
         self._navigator: Navigator | None = None
         self._waited = 0
         self._talked = 0
@@ -341,7 +344,7 @@ class Traveller:
         exit_ = edge.choose(find_exits(reach, state, room, self.entrances))
         if exit_ is None:
             return self._give_up(f"no such {edge.by} can be reached from here", retry=False)
-        self._crossing = Crossing(exit_)
+        self._crossing = self.cross(exit_, room) if self.cross else Crossing(exit_)
         self.target = exit_.spot
         self.reason = self._crossing.reason
         return Button.NONE

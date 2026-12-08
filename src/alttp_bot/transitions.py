@@ -14,6 +14,7 @@ import enum
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol
 
 from alttp_bot import memory_map as mm
 from alttp_bot.control import step
@@ -24,6 +25,7 @@ from alttp_bot.pathfinding import Box, Costs, NavGrid, Navigator, Reach, sprite_
 from alttp_bot.recovery import Recovery
 from alttp_bot.rom import RomError, read_rom
 from alttp_bot.rooms import DoorKind, RoomObjects, read_room
+from alttp_bot.threat import Wary
 from alttp_bot.tiles import TILE, TileGrid, TileReader
 
 BLOCK = 16  # outdoors the game places things on 16-pixel blocks
@@ -344,7 +346,7 @@ class Crossing:
     """Takes Link through an exit, one frame at a time.
 
     Call `update` once a frame with the state, the tile grid if there is one,
-    and boxes to avoid, and hold the buttons it gives. When `done` is set,
+    boxes to avoid and any `threat.danger`, and hold the buttons it gives. When `done` is set,
     `problem` is None if Link is in a new place and in control.
 
     It walks to the exit's spot, pushes on in the exit's direction until the
@@ -377,7 +379,13 @@ class Crossing:
         self.done, self.problem, self.reason = True, problem, problem
         return Button.NONE
 
-    def update(self, state: GameState, grid: TileGrid | None, avoid: Sequence[Box] = ()) -> Button:
+    def update(
+        self,
+        state: GameState,
+        grid: TileGrid | None,
+        avoid: Sequence[Box] = (),
+        danger: Sequence[tuple[Box, int]] = (),
+    ) -> Button:
         self.reread = False
         if self.done:
             return Button.NONE
@@ -407,7 +415,7 @@ class Crossing:
                 self.reason = f"waiting for {state.location.name}"
             return Button.NONE
         if not self._navigator.done:
-            buttons = self._navigator.update(state, grid, avoid)
+            buttons = self._navigator.update(state, grid, avoid, danger)
             self.reread = self._navigator.reread
             if not self._navigator.done:
                 self.reason = self._navigator.reason
@@ -432,6 +440,22 @@ class Crossing:
         )
 
 
+class Crosser(Protocol):
+    """What takes Link through an exit a frame at a time: a `Crossing`, or something like one."""
+
+    done: bool
+    problem: str | None
+    reason: str
+    reread: bool
+
+    @property
+    def recoveries(self) -> list[Recovery]: ...
+
+    def update(
+        self, state: GameState, grid: TileGrid | None, avoid: Sequence[Box] = ()
+    ) -> Button: ...
+
+
 def take(
     emulator: Emulator,
     exit_: Exit,
@@ -440,19 +464,26 @@ def take(
     talk: bool = True,
     avoid_sprites: bool = True,
     costs: Costs | None = None,
+    wary: Wary | None = None,
     on_frame: Callable[[GameState, Button, Crossing], None] | None = None,
 ) -> Arrival:
     """Walk to an exit and go through it, stepping the game until Link is in the new place.
 
     It does not raise when that fails: check `arrival.arrived`. The tile
     reader notices the new place by itself, so it is ready to use again.
+    With a `Wary`, the way keeps clear of enemies and Link steps out of the
+    way of any that is about to touch him.
     """
     crossing = Crossing(exit_, talk=talk, costs=costs)
     state = GameState.read(emulator)
     while True:
         grid = tiles.update(emulator, state)
         boxes = sprite_boxes(state) if avoid_sprites and grid is not None else ()
-        buttons = crossing.update(state, grid, boxes)
+        if wary is None:
+            buttons = crossing.update(state, grid, boxes)
+        else:
+            wary.look(state)
+            buttons = wary.steer(state, grid, crossing.update(state, grid, boxes, wary.field))
         if crossing.reread:
             tiles.invalidate()
         if crossing.done:

@@ -34,7 +34,7 @@ sprite   2: heart (D8) at (2898,2895)  pickup
 | `speed` | The speed the game is moving it at, in pixels a frame, right and down |
 | `box`, `centre` | The part that touches things: x, y, width and height in world pixels |
 
-Helpers: `hostile`, `pickup`, `alive` (in the room and able to matter), and `dying`.
+Helpers: `hostile`, `pickup`, `alive` (in the room and able to matter), `dying`, and `probe`: an unseen sprite a guard sends out to look for Link. A probe has a guard's kind in memory, but it is named "guard's probe", counts as neutral and is not in `state.enemies`.
 
 On the state itself:
 

@@ -16,6 +16,7 @@ from alttp_bot.newgame import LINKS_HOUSE, game_mode
 from alttp_bot.pathfinding import NavGrid, Navigator, Reach, Spot, sprite_boxes
 from alttp_bot.rooms import RoomObjects, read_room
 from alttp_bot.runlog import Trace
+from alttp_bot.survival import HEART, Careful, Persistent
 from alttp_bot.tiles import OverworldTables, TileReader
 from alttp_bot.transitions import Crossing, Entrances, Exit, ExitKind, find_exits
 from alttp_bot.world import Blocked, Clear, WorldGraph, having, load_graph
@@ -319,6 +320,94 @@ def fighting(trace: Trace, *, spin: bool = True) -> Controller:
     return controller
 
 
+def carefully(trace: Trace, legs: Sequence[tuple[Point, str]], *, fight: bool = True) -> Controller:
+    """A controller that takes one exit after another, keeping Link alive on the way.
+
+    Each leg is where an exit is and the place it should lead to. It uses
+    `Careful`: the way keeps clear of enemies, one standing in the only way is
+    fought, and with health low hearts are looked for first. With `fight` off,
+    a swing of the sword raises, which fails the attempt. What is chosen is in
+    the log as `choice` events, health got back as `recovered`, and steps out
+    of an enemy's way as `dodge`.
+    """
+    rom = load_config().rom_path
+    reader, entrances = TileReader(OverworldTables.load(rom)), Entrances.load(rom)
+    careful: Careful | None = None
+    index = 0
+    told = [0]
+
+    def controller(emulator: Emulator) -> Button:
+        nonlocal careful, index
+        if index >= len(legs):
+            trace.decide("there")
+            return Button.NONE
+        at, arrives = legs[index]
+        state = GameState.read(emulator)
+        grid = reader.update(emulator, state)
+        if careful is None:
+            if grid is None or not state.can_act:
+                trace.decide("waiting to look for the way out")
+                return Button.NONE
+            link = state.link
+            reach = NavGrid(grid).reach((link.x, link.y, link.layer))
+            room = read_room(emulator, state, grid) if state.is_indoors else None
+            exits = [each for each in find_exits(reach, state, room, entrances) if each.at == at]
+            if not exits:
+                raise RuntimeError(f"leg {index + 1}: no exit at {at} can be reached from here")
+            careful = Careful(exits[0], fight=fight, room=room, trace=trace)
+            told[0] = 0
+            trace.set_goals(f"leg {index + 1} of {len(legs)}: to {arrives}, alive", str(exits[0]))
+        buttons = careful.update(state, grid)
+        if careful.reread:
+            reader.invalidate()
+        trace.decide(careful.reason)
+        dodging = careful.wary.dodging
+        if dodging is not None and (told[0] == 0 or careful.dodges - told[0] >= 30):
+            trace.event("dodge", of=dodging.name, frames=careful.dodges)
+            told[0] = careful.dodges
+        if not fight and Button.B in buttons:
+            raise RuntimeError("swung the sword in a crossing that was to be made without fighting")
+        trace.overlay.target(careful.exit.spot[0] + 8, careful.exit.spot[1] + 16)
+        if careful.done:
+            arrival = careful.arrival(state)
+            if not arrival.arrived or arrival.place != arrives:
+                raise RuntimeError(f"leg {index + 1}, meant for {arrives}: {arrival}")
+            careful, index = None, index + 1
+        return buttons
+
+    return controller
+
+
+def persisting(trace: Trace, goal: str, *, die_first: bool = False) -> Controller:
+    """A controller that travels to a region of the world graph, and carries on after dying.
+
+    With `die_first`, Link stands still until something has killed him once,
+    so that there is a death to carry on from. A `continued` event is logged
+    when he is back in the game.
+    """
+    rom = load_config().rom_path
+    reader, entrances = TileReader(OverworldTables.load(rom)), Entrances.load(rom)
+    journey = Persistent(load_graph(), goal, reader, entrances, vanilla=True, trace=trace)
+
+    def controller(emulator: Emulator) -> Button:
+        buttons = journey.update(emulator)
+        trace.set_goals(f"travel to {goal}", f"deaths so far: {journey.deaths}")
+        trace.decide(journey.reason)
+        if journey.problem:
+            raise RuntimeError(journey.problem)
+        if die_first and journey.deaths == 0:
+            trace.decide("standing still until something kills Link")
+            return Button.NONE
+        return buttons
+
+    return controller
+
+
+def _recovered(emulator: Emulator) -> bool:
+    state = GameState.read(emulator)
+    return state.location.name == _CASTLE and state.can_act and state.link.health >= 2 * HEART
+
+
 def no_enemy_left(emulator: Emulator) -> bool:
     """A success test: Link is alive and in control, and no enemy in the room is."""
     state = GameState.read(emulator)
@@ -525,6 +614,53 @@ for _name, _state, _what, _budget in (
             frame_budget=_budget,
         )
     )
+register(
+    Scenario(
+        name="sneak_through_hall",
+        description="Cross the castle's hall past its three guards to the stairs at the far "
+        "end, without swinging the sword",
+        state="castle_hall",
+        behaviour=lambda trace: carefully(trace, [((760, 3104), "room 0051")], fight=False),
+        success=_in_place("room 0051"),
+        frame_budget=1500,
+    )
+)
+register(
+    Scenario(
+        name="careful_through_west",
+        description="Through the room west of the hall to its south door, fighting the blue "
+        "guard that stands on the only way",
+        state="castle_west",
+        behaviour=lambda trace: carefully(trace, [((384, 3552), _CASTLE)]),
+        success=_in_place(_CASTLE),
+        frame_budget=2400,
+    )
+)
+register(
+    Scenario(
+        name="recover_on_the_way",
+        description="From the throne room with a heart and a half, go out through the room "
+        "west of the hall, getting health back from its pots on the way",
+        state="castle_throne",
+        behaviour=lambda trace: carefully(
+            trace,
+            [((760, 3016), _HALL), ((544, 3208), _WEST), ((384, 3552), _CASTLE)],
+        ),
+        success=_recovered,
+        frame_budget=5000,
+    )
+)
+register(
+    Scenario(
+        name="continue_after_death",
+        description="Die in the throne room, continue from the game over menu, and travel on "
+        "to the room west of the hall",
+        state="castle_throne",
+        behaviour=lambda trace: persisting(trace, "castle_west", die_first=True),
+        success=_in_place(_WEST),
+        frame_budget=4000,
+    )
+)
 register(
     Scenario(
         name="travel_to_castle",

@@ -79,6 +79,7 @@ STATE_ENTRIES: tuple[mm.Entry, ...] = (
     mm.SPRITE_HEALTH,
     mm.SPRITE_RECOIL,
     mm.SPRITE_DAMAGE_TIMER,
+    mm.SPRITE_PROBE,
     mm.SPRITE_LAYER,
     mm.SPRITE_COLLISION,
     mm.SPRITE_Z,
@@ -413,14 +414,16 @@ class Sprite:
     """Counts down while it is knocked back."""
     damage_timer: int = 0
     """Counts down after it is hit."""
+    probe: bool = False
+    """An unseen thing a guard sends out to look for Link. It does no harm."""
 
     @property
     def name(self) -> str:
-        return sprite_name(self.kind)
+        return "guard's probe" if self.probe else sprite_name(self.kind)
 
     @property
     def category(self) -> Category:
-        return sprite_category(self.kind)
+        return Category.NEUTRAL if self.probe else sprite_category(self.kind)
 
     @property
     def hostile(self) -> bool:
@@ -474,6 +477,7 @@ def _sprites(memory: mm.MemoryView, plane: Plane) -> tuple[Sprite, ...]:
     health, layers = table(mm.SPRITE_HEALTH), table(mm.SPRITE_LAYER)
     collision, z = table(mm.SPRITE_COLLISION), table(mm.SPRITE_Z)
     recoil, damage = table(mm.SPRITE_RECOIL), table(mm.SPRITE_DAMAGE_TIMER)
+    probes = table(mm.SPRITE_PROBE)
     return tuple(
         Sprite(
             slot=slot,
@@ -487,6 +491,7 @@ def _sprites(memory: mm.MemoryView, plane: Plane) -> tuple[Sprite, ...]:
             shape=collision[slot] & 0x1F,
             recoil=recoil[slot],
             damage_timer=damage[slot],
+            probe=kinds[slot] in mm.GUARDS_WITH_PROBES and probes[slot] != 0,
         )
         for slot in range(mm.SPRITE_SLOTS)
         if states[slot] != mm.SPRITE_EMPTY

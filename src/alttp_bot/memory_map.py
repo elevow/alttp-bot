@@ -435,6 +435,12 @@ SPRITE_SPEED_Y = _sprite(
 SPRITE_SPEED_X = _sprite(
     "sprite_speed_x", 0x7E0D50, "SPR0VX", "Each sprite's speed right, signed, in 16ths of a pixel"
 )
+SPRITE_PROBE = _sprite(
+    "sprite_probe",
+    0x7E0DB0,
+    "SPR0MISCC",
+    "For a guard's sprite, not 0 if it is a probe the guard sent out to look for Link",
+)
 SPRITE_STATE = _sprite(
     "sprite_state", 0x7E0DD0, "SPR0STATE", "What each slot is doing. See the SPRITE_ values"
 )
@@ -467,6 +473,7 @@ SPRITE_FALLING_2 = 0x05
 SPRITE_DYING = 0x06
 SPRITE_BURNING = 0x07
 SPRITE_SPAWNING = 0x08
+GUARDS_WITH_PROBES = frozenset({0x41, 0x42, 0x43})  # blue, green and red guards
 SPRITE_ACTIVE = 0x09
 SPRITE_CARRIED = 0x0A  # held over Link's head
 SPRITE_STUNNED = 0x0B

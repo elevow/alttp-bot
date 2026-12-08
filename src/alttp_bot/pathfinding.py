@@ -184,6 +184,9 @@ class NavGrid:
     `closed` is positions of Link's, as `link.x` and `link.y`, where his body
     turned out not to fit whatever the tiles say. He is kept from them and from
     anywhere less than a tile away, so the lane half a body to the side stays open.
+    `danger` is boxes each with a cost, for ground that is worse to be on the
+    nearer it is to something: a tile of one counts as its cost over 16 tiles
+    of floor, and never as less than the ground itself. See `threat.danger`.
 
     Building one takes a few milliseconds, so build it when the grid or the
     boxes change and not on every frame.
@@ -196,12 +199,14 @@ class NavGrid:
         obstacles: Iterable[Box] = (),
         avoid: Iterable[Box] = (),
         closed: Iterable[Point] = (),
+        danger: Iterable[tuple[Box, int]] = (),
     ) -> None:
         self.grid = grid
         self.costs = costs or Costs()
         self.obstacles = tuple(obstacles)
         self.avoid = tuple(avoid)
         self.closed = tuple(closed)
+        self.danger = tuple(danger)
         self.width, self.height = grid.width, grid.height
         self._size = self.width * self.height
         table = self.costs.table()
@@ -209,6 +214,8 @@ class NavGrid:
         for tiles, raw in zip(self._tiles, grid.layers, strict=True):
             assert len(tiles) == len(raw) == self._size
         self._nodes = [self._node_costs(tiles) for tiles in self._tiles]
+        for box, cost in self.danger:
+            self._mark([box], min(max(cost, 1), 255), at_least=True)
         self._mark(self.avoid, _AVOID)
         self._mark(self.obstacles, 0)
         for x, y in self.closed:
@@ -236,8 +243,11 @@ class NavGrid:
                 nodes[index] = max(a, b, c, d)
         return nodes
 
-    def _mark(self, boxes: Sequence[Box], cost: int) -> None:
-        """Give every node whose body overlaps one of the boxes a cost, if it had one at all."""
+    def _mark(self, boxes: Sequence[Box], cost: int, at_least: bool = False) -> None:
+        """Give every node whose body overlaps one of the boxes a cost, if it had one at all.
+
+        With `at_least`, a node that already costs more keeps what it costs.
+        """
         for x, y, w, h in boxes:
             left = (x - self.grid.x - 16) // TILE + 1
             right = (x + w - 1 - self.grid.x) // TILE
@@ -246,7 +256,8 @@ class NavGrid:
             for row in range(max(top, 0), min(bottom, self.height - 1) + 1):
                 for column in range(max(left, 0), min(right, self.width - 1) + 1):
                     for nodes in self._nodes:
-                        if nodes[row * self.width + column]:
+                        was = nodes[row * self.width + column]
+                        if was and not (at_least and was >= cost):
                             nodes[row * self.width + column] = cost
 
     def _conveyor_nodes(self) -> dict[int, tuple[int, int]]:
@@ -380,6 +391,9 @@ class NavGrid:
             return 0
         if _overlaps(x, y, self.avoid):
             return _AVOID
+        for box, cost in self.danger:
+            if cost > worst and _overlaps(x, y, (box,)):
+                worst = min(cost, 255)
         return worst
 
     def _in_doorway(self, layer: int, x: int, y: int) -> bool:
@@ -725,11 +739,12 @@ class Reach:
 def sprite_boxes(state: GameState, margin: int = 2) -> tuple[Box, ...]:
     """The hitboxes of the sprites to keep away from, grown by `margin` pixels.
 
-    Pickups are left out: walking into those is the point.
+    Pickups are left out: walking into those is the point. So are guards'
+    probes, which are not there to be touched.
     """
     boxes = []
     for sprite in state.sprites:
-        if sprite.alive and not sprite.pickup:
+        if sprite.alive and not sprite.pickup and not sprite.probe:
             x, y, width, height = sprite.box
             boxes.append((x - margin, y - margin, width + 2 * margin, height + 2 * margin))
     return tuple(boxes)
@@ -793,6 +808,9 @@ class Navigator:
     over: ARRIVED, UNREACHABLE (there is no way), BLOCKED (there should be a
     way, but walking it kept failing), TIMED_OUT or INTERRUPTED.
 
+    `danger` is ground to keep off as far as the way allows, as `threat.danger`
+    gives it. While it keeps changing the way is planned again every 15 frames.
+
     It plans again when the grid's tiles change, when a box to avoid moves onto
     the way ahead, when a walk is blocked, and after every staircase or hop,
     from wherever Link really ended up. A box to avoid that Link was up against
@@ -853,6 +871,7 @@ class Navigator:
         self._waited = 0
         self._flips = Oscillation(3, within=4 * _COMMIT)
         self._committed = 0
+        self._danger: tuple[tuple[Box, int], ...] = ()
 
     @property
     def done(self) -> bool:
@@ -892,7 +911,7 @@ class Navigator:
             if until > self.frames and any(_touch(box, other) for other in avoid)
         ]
         solid = [box for box, _ in self._solid]
-        self._nav = NavGrid(grid, self.costs, solid, avoid, self.walls)
+        self._nav = NavGrid(grid, self.costs, solid, avoid, self.walls, self._danger)
         link = state.link
         self.route = self._nav.plan((link.x, link.y, link.layer), self.goal, self.goal_layer)
         self._legs = list(self.route.legs) if self.route else []
@@ -916,6 +935,9 @@ class Navigator:
             return True
         if grid is not nav.grid and grid.layers != nav.grid.layers:
             return True
+        if self._danger != nav.danger and self.frames - self._looked >= _LOOK:
+            # What is dangerous has moved. Plan round where it is now.
+            return self.frames >= self._committed
         if tuple(avoid) == nav.avoid:
             return False
         # The boxes moved. If the way already went through one, a better way may
@@ -927,8 +949,15 @@ class Navigator:
             return self.frames - self._looked >= _LOOK
         return _crosses((state.link.x, state.link.y), self._walk_ahead(), avoid)
 
-    def update(self, state: GameState, grid: TileGrid | None, avoid: Sequence[Box] = ()) -> Button:
+    def update(
+        self,
+        state: GameState,
+        grid: TileGrid | None,
+        avoid: Sequence[Box] = (),
+        danger: Sequence[tuple[Box, int]] = (),
+    ) -> Button:
         self.reread = False
+        self._danger = tuple(danger)
         return self._update(state, grid, avoid)
 
     def _update(self, state: GameState, grid: TileGrid | None, avoid: Sequence[Box]) -> Button:
