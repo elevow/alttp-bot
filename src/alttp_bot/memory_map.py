@@ -121,6 +121,8 @@ OVERWORLD_MAP_STRIDE = 0x80  # bytes from one row of blocks to the next
 # Tables in the game's ROM, as (offset into the file without a copier header, length).
 ROM_BLOCK_TILES = (0x078000, 0x7D94)  # Map16Definitions: four tiles for each block
 ROM_TILE_TYPES = (0x07FD94, 0x200)  # OverworldTileTypes: the type of each tile
+ROM_ENTRANCE_AREAS = (0x0DB96F, 0x102)  # OverworldEntranceScreens: the area of each doorway
+ROM_ENTRANCE_BLOCKS = (0x0DBA71, 0x102)  # OverworldEntranceTileIndex: where it is in the area
 
 # --- What the game is doing ---
 

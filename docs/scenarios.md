@@ -44,7 +44,7 @@ register(
 - **`success`** is checked before every frame. The attempt ends as soon as it is true.
 - **`frame_budget`** is how many frames the behaviour gets. Running out is a failure. So is an exception raised by the behaviour; an emulator or bridge error stops the whole run instead.
 
-The first two scenarios, `leave_house` and `open_house_chest`, play a fixed list of inputs and cannot react to anything. They exist to prove the harness on the real game. `walk_house` and `walk_to_house_chest` are the first that read the game as they go: they [walk Link](movement.md) through waypoints. `find_house_chest`, `cross_castle_west` and `climb_to_hall_landing` go further and [find their own way](pathfinding.md) to something in the room. Later issues add one scenario per real behaviour.
+The first two scenarios, `leave_house` and `open_house_chest`, play a fixed list of inputs and cannot react to anything. They exist to prove the harness on the real game. `walk_house` and `walk_to_house_chest` are the first that read the game as they go: they [walk Link](movement.md) through waypoints. `find_house_chest`, `cross_castle_west` and `climb_to_hall_landing` go further and [find their own way](pathfinding.md) to something in the room. `tour` and `tour_castle` string [exits](transitions.md) together, a dozen in a row. Later issues add one scenario per real behaviour.
 
 ### Running one
 

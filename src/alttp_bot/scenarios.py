@@ -1,18 +1,21 @@
 """The scenarios the bot is tested against. Later issues add one per behaviour."""
 
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from typing import Protocol
 
+from alttp_bot.config import load_config
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import Facing, GameState
 from alttp_bot.harness import Controller, Scenario
 from alttp_bot.memory_map import MODE_OVERWORLD, ROOM_ITEMS_TAKEN
-from alttp_bot.movement import Mover, Outcome, Point, Turner
+from alttp_bot.movement import BUTTON, Mover, Outcome, Point, Turner
 from alttp_bot.newgame import LINKS_HOUSE, game_mode
 from alttp_bot.pathfinding import NavGrid, Navigator, Reach, Spot, sprite_boxes
 from alttp_bot.rooms import RoomObjects, read_room
 from alttp_bot.runlog import Trace
-from alttp_bot.tiles import TileReader
+from alttp_bot.tiles import OverworldTables, TileGrid, TileReader
+from alttp_bot.transitions import Crossing, Entrances, Exit, ExitKind, beside, find_exits
 
 SCENARIOS: dict[str, Scenario] = {}
 
@@ -135,6 +138,145 @@ def finding(
                 raise RuntimeError(f"did not get there: {navigator.reason}")
             after = in_turn(trace, then)
             return after(emulator)
+        return buttons
+
+    return controller
+
+
+@dataclass(frozen=True)
+class Through:
+    """One leg of a tour: which exit to take, and the place it should lead to."""
+
+    kind: ExitKind
+    arrives: str
+    slot: int | None = None
+    """For a door, its number in the room."""
+    button: Button | None = None
+    """For anything else, the direction Link walks to go through, if that matters."""
+    at: Point | None = None
+    """Where the exit is, when there are several of a kind and the nearest is not the one."""
+
+    def choose(self, exits: Sequence[Exit]) -> Exit | None:
+        """The first exit that fits, which is the quickest to get to."""
+        for exit_ in exits:
+            if exit_.kind is not self.kind:
+                continue
+            if self.slot not in (None, exit_.slot) or self.button not in (None, exit_.button):
+                continue
+            if self.at not in (None, exit_.at):
+                continue
+            return exit_
+        return None
+
+
+@dataclass(frozen=True)
+class Clear:
+    """A stop on a tour to lift or cut the bush on a 16-pixel block, given by its top left."""
+
+    block: Point
+    cut: bool = False
+    """Cut it with the sword. Otherwise it is lifted and thrown."""
+
+
+class _Clearing:
+    """Walks to the nearest side of a block, faces it, and lifts or cuts what is on it."""
+
+    def __init__(self, stop: Clear, reach: Reach) -> None:
+        x, y = stop.block
+        sides = [
+            (frames, spot, button)
+            for button in BUTTON.values()
+            for spot in beside((x, y, 16, 16), button)
+            if (frames := reach.frames_to(*spot, 0)) is not None
+        ]
+        if not sides:
+            raise RuntimeError(f"no way to the bush at {stop.block}")
+        _, spot, button = min(sides)
+        facing = next(facing for facing, pressed in BUTTON.items() if pressed is button)
+        self.navigator = Navigator(spot, 0)
+        act = Button.B if stop.cut else Button.A
+        self.steps: list[Step] = [
+            Turner(facing),
+            Press(act, 2, "cutting the bush" if stop.cut else "lifting the bush"),
+            Press(Button.NONE, 40, "waiting"),
+            Press(Button.NONE if stop.cut else Button.A, 2, "throwing it"),
+            Press(Button.NONE, 40, "waiting"),
+        ]
+        self.reason = ""
+
+    @property
+    def done(self) -> bool:
+        return not self.steps
+
+    def update(self, state: GameState, grid: TileGrid | None) -> Button:
+        if not self.navigator.done:
+            buttons = self.navigator.update(state, grid, sprite_boxes(state) if grid else ())
+            self.reason = self.navigator.reason
+            if not self.navigator.done:
+                return buttons
+            if self.navigator.outcome is not Outcome.ARRIVED:
+                raise RuntimeError(f"did not get to the bush: {self.navigator.reason}")
+        while self.steps and self.steps[0].done:
+            self.steps.pop(0)
+        if not self.steps:
+            return Button.NONE
+        self.reason = self.steps[0].reason
+        return self.steps[0].update(state)
+
+
+def touring(trace: Trace, legs: Sequence[Through | Clear]) -> Controller:
+    """A controller that goes through one exit after another.
+
+    Each leg's exit is found from what the room or area holds when Link gets
+    there. Arriving anywhere but where the leg says raises, which fails the
+    attempt. It reads the overworld's tiles and doorways from the ROM.
+    """
+    rom = load_config().rom_path
+    reader, entrances = TileReader(OverworldTables.load(rom)), Entrances.load(rom)
+    crossing: Crossing | None = None
+    clearing: _Clearing | None = None
+    index = 0
+
+    def controller(emulator: Emulator) -> Button:
+        nonlocal crossing, clearing, index
+        if index >= len(legs):
+            trace.decide("the tour is over")
+            return Button.NONE
+        leg = legs[index]
+        state = GameState.read(emulator)
+        grid = reader.update(emulator, state)
+        if crossing is None and clearing is None:
+            if grid is None or not state.can_act:
+                trace.decide("waiting to look for the way out")
+                return Button.NONE
+            link = state.link
+            reach = NavGrid(grid).reach((link.x, link.y, link.layer))
+            if isinstance(leg, Clear):
+                clearing = _Clearing(leg, reach)
+                trace.set_goals(f"leg {index + 1} of {len(legs)}", f"clear the bush at {leg.block}")
+        if clearing is not None:
+            buttons = clearing.update(state, grid)
+            trace.decide(clearing.reason)
+            if clearing.done:
+                clearing, index = None, index + 1
+            return buttons
+        assert isinstance(leg, Through)
+        if crossing is None:
+            assert grid is not None
+            room = read_room(emulator, state, grid) if state.is_indoors else None
+            exit_ = leg.choose(find_exits(reach, state, room, entrances))
+            if exit_ is None:
+                raise RuntimeError(f"leg {index + 1}: no {leg.kind.value} to take from here")
+            crossing = Crossing(exit_)
+            trace.set_goals(f"leg {index + 1} of {len(legs)}: to {leg.arrives}", str(exit_))
+        buttons = crossing.update(state, grid, sprite_boxes(state) if grid else ())
+        trace.decide(crossing.reason)
+        trace.overlay.target(crossing.exit.spot[0] + 8, crossing.exit.spot[1] + 16)
+        if crossing.done:
+            arrival = crossing.arrival(state)
+            if not arrival.arrived or arrival.place != leg.arrives:
+                raise RuntimeError(f"leg {index + 1}, meant for {leg.arrives}: {arrival}")
+            crossing, index = None, index + 1
         return buttons
 
     return controller
@@ -269,6 +411,79 @@ def _climb_to_hall_landing(trace: Trace) -> Controller:
     return finding(trace, _door(3))
 
 
+_HALL, _WEST, _EAST, _CASTLE = "room 0061", "room 0060", "room 0062", "overworld 1B"
+CASTLE_TOUR = (
+    Through(ExitKind.ENTRANCE, _HALL),  # in at the castle's front door
+    Through(ExitKind.STAIRS, "room 0051"),  # up to the throne room
+    Through(ExitKind.STAIRS, _HALL),
+    Through(ExitKind.DOOR, _WEST, slot=3),  # off the landing
+    Through(ExitKind.DOOR, _CASTLE, slot=3),  # out onto the castle wall
+    Through(ExitKind.ENTRANCE, _WEST),  # and back in
+    Through(ExitKind.DOOR, _HALL, slot=2),
+    Through(ExitKind.DOOR, _EAST, slot=1),  # down off the landing and across the hall
+    Through(ExitKind.DOOR, _HALL, slot=0),
+    Through(ExitKind.DOOR, _EAST, slot=1),
+    Through(ExitKind.DOOR, "room 0052", slot=1),
+)
+
+
+_HOUSE, _HOME, _PASSAGE = "room 0104", "overworld 2C", "room 0055"
+TOUR = (
+    Through(ExitKind.DOOR, _HOME),  # out of Link's house
+    Through(ExitKind.EDGE, "overworld 2B", button=Button.LEFT),
+    Through(ExitKind.EDGE, _HOME, button=Button.RIGHT),
+    Through(ExitKind.ENTRANCE, _HOUSE),  # back in at his own door
+    Through(ExitKind.DOOR, _HOME),
+    Through(ExitKind.EDGE, _CASTLE, button=Button.UP),  # into the castle's large area
+    Clear((2432, 1696)),  # the bush over the secret passage
+    Through(ExitKind.HOLE, _PASSAGE),
+    Through(ExitKind.DOOR, _CASTLE, slot=1),  # past the uncle and out into the garden
+    Clear((2256, 1808), cut=True),  # a bush in the garden's hedge
+    Through(ExitKind.ENTRANCE, _HALL, at=(2032, 1776)),  # the castle's front door
+    Through(ExitKind.STAIRS, "room 0051"),  # up to the throne room
+    Through(ExitKind.STAIRS, _HALL),
+    Through(ExitKind.DOOR, _WEST, slot=0),
+)
+
+
+def _tour_castle(trace: Trace) -> Controller:
+    return touring(trace, CASTLE_TOUR)
+
+
+def _tour(trace: Trace) -> Controller:
+    return touring(trace, TOUR)
+
+
+def _in_place(name: str) -> Callable[[Emulator], bool]:
+    def test(emulator: Emulator) -> bool:
+        state = GameState.read(emulator)
+        return state.location.name == name and state.can_act
+
+    return test
+
+
+register(
+    Scenario(
+        name="tour",
+        description="Twelve exits in a row from Link's house to the castle: doors, area edges, "
+        "his own doorway, the hole under the bush, the castle's front door and a staircase",
+        state=LINKS_HOUSE,
+        behaviour=_tour,
+        success=_in_place(_WEST),  # the tour's last room, and it is in no other leg
+        frame_budget=12000,
+    )
+)
+register(
+    Scenario(
+        name="tour_castle",
+        description="Eleven exits in a row round the castle: its front door, a staircase up "
+        "and down, doors between rooms, out onto the wall and back in",
+        state="castle_door",
+        behaviour=_tour_castle,
+        success=_in_place("room 0052"),  # the tour's last room, and it enters no other way
+        frame_budget=7000,
+    )
+)
 register(
     Scenario(
         name="find_house_chest",
