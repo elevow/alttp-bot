@@ -83,7 +83,9 @@ class Action:
 
     # --- for the classes below ---
 
-    def _fail(self, problem: str) -> Button:
+    def _fail(self, problem: str, state: GameState | None = None) -> Button:
+        if state is not None and self._before is not None:
+            self.got = changes(self._before, state)  # what it cost, though it did not work
         self.done, self.problem, self.reason = True, problem, problem
         return Button.NONE
 

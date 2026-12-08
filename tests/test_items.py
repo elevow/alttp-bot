@@ -1,0 +1,360 @@
+"""The item menu and the four items, on the made-up game."""
+
+import pytest
+
+from alttp_bot import memory_map as mm
+from alttp_bot.emulator import Button
+from alttp_bot.gamestate import Facing, GameState
+from alttp_bot.items import (
+    ITEMS,
+    Bomb,
+    Equip,
+    Item,
+    LightTorch,
+    Shoot,
+    Throw,
+    aim,
+    cannot_use,
+    clear_line,
+    register,
+)
+from alttp_bot.pathfinding import NavGrid
+from dumps import state
+from fightgame import Enemy
+from itemgame import ItemGame, corner
+from test_combat import ARENA
+from test_interact import HALVES, play
+from test_pathfinding import at
+
+START = at(19, 14)
+X, Y = START
+
+
+def presses(game: ItemGame, button: Button) -> int:
+    """How many separate times a button was pressed."""
+    held = [bool(button & buttons) for buttons in game.pressed]
+    return sum(now and not before for before, now in zip([False, *held], held, strict=False))
+
+
+# --- reading the game ---
+
+
+def test_the_state_says_what_is_on_y_and_where_the_cursor_is() -> None:
+    plain = state()
+    assert plain.equipped is None and plain.menu_cursor is None and not plain.menu_open
+    assert not plain.carrying and plain.torches_lit == 0
+
+    lamp = state(equipped=mm.EQUIP_NUMBERS["lamp"], menu_cursor=11, torches_lit=2, a_action=0x80)
+    assert lamp.equipped == "lamp" and lamp.menu_cursor == "lamp"
+    assert lamp.carrying and lamp.torches_lit == 2
+    assert state(equipped=3).equipped == "bow" and state(menu_cursor=4).menu_cursor == "bombs"
+
+    coming = state(mode=mm.MODE_TEXT, submode=mm.TEXT_ITEM_MENU, menu_step=2)
+    up = state(mode=mm.MODE_TEXT, submode=mm.TEXT_ITEM_MENU, menu_step=mm.MENU_OPEN)
+    assert not coming.menu_open and up.menu_open
+    assert not state(menu_step=mm.MENU_OPEN).menu_open  # another menu's step, not this one's
+
+
+def test_the_menu_holds_twenty_items_each_with_its_own_number() -> None:
+    assert len(mm.MENU_ITEMS) == 20 and mm.MENU_ITEMS[0] == "bow" and mm.MENU_ITEMS[-1] == "mirror"
+    assert sorted(mm.EQUIP_NUMBERS.values()) == list(range(1, 21))
+    assert mm.EQUIP_NUMBERS["bombs"] == 1 and mm.EQUIP_NUMBERS["lamp"] == 9
+
+
+# --- the registry ---
+
+
+def test_the_registry_has_the_four_items_and_takes_more() -> None:
+    assert set(ITEMS) >= {"lamp", "boomerang", "bow", "bombs"}
+    with pytest.raises(ValueError, match="already registered"):
+        register(Item("lamp"))
+    with pytest.raises(ValueError, match="not an item the menu holds"):
+        register(Item("sword"))
+    try:
+        added = register(Item("hookshot"))
+        assert ITEMS["hookshot"] is added
+        assert cannot_use(state(hookshot=1), "hookshot") is None
+    finally:
+        ITEMS.pop("hookshot", None)
+
+
+def test_cannot_use_says_what_is_missing() -> None:
+    assert cannot_use(state(), "bow") == "Link has no bow"
+    assert cannot_use(state(bow=2, arrows=0), "bow") == "Link has no arrows"
+    assert cannot_use(state(bow=2, arrows=1), "bow") is None
+    assert cannot_use(state(lamp=1, magic=3), "lamp") == "Link has 3 magic, and the lamp needs 4"
+    assert cannot_use(state(lamp=1, magic=4), "lamp") is None
+    assert cannot_use(state(bombs=0), "bombs") == "Link has no bombs"
+    assert cannot_use(state(bombs=1), "bombs") is None
+    assert cannot_use(state(boomerang=1), "boomerang") is None
+    assert cannot_use(state(hammer=1), "hammer") == "the bot does not know how to use the hammer"
+
+
+# --- the menu ---
+
+
+def test_an_item_is_equipped_through_the_menu_and_checked() -> None:
+    game = ItemGame(ARENA, START)
+    assert game.cursor == "lamp" and game.equipped == ""
+    action = Equip("bombs")
+    reasons = play(game, action)
+    assert action.problem is None and action.equipped and game.equipped == "bombs"
+    assert reasons == [
+        "opening the item menu",
+        "moving the cursor to the bombs",
+        "shutting the item menu",
+        "put the bombs on Y",
+    ]
+    assert presses(game, Button.START) == 2 and game.menu == 0
+    assert GameState.read(game).can_act and (game.px, game.py) == START
+
+
+def test_the_cursor_goes_the_shorter_way_round() -> None:
+    # Owned, in the menu's order: bow, boomerang, bombs, lamp.
+    for start, wanted, button, moves in (
+        ("lamp", "bow", Button.RIGHT, 1),
+        ("lamp", "bombs", Button.LEFT, 1),
+        ("bow", "bombs", Button.RIGHT, 2),
+        ("bow", "lamp", Button.LEFT, 1),
+    ):
+        game = ItemGame(ARENA, START)
+        game.cursor = start
+        game.step()
+        action = Equip(wanted)
+        play(game, action)
+        assert action.problem is None and game.equipped == wanted, (start, wanted)
+        assert action.moves == moves and presses(game, button) == moves
+
+
+def test_what_is_on_y_already_needs_no_menu_and_what_is_not_owned_is_a_problem() -> None:
+    game = ItemGame(ARENA, START)
+    play(game, Equip("bow"))
+    again = Equip("bow")
+    play(game, again)
+    assert again.problem is None and again.reason == "the bow is already on Y"
+    assert again.frames == 1 and presses(game, Button.START) == 2  # only the first time
+
+    game = ItemGame(ARENA, START, owned=("lamp",))
+    action = Equip("bow")
+    play(game, action)
+    assert action.problem == "Link has no bow" and not game.held
+    with pytest.raises(ValueError, match="not an item the menu holds"):
+        Equip("sword")
+
+
+def test_the_only_item_owned_is_equipped_without_moving_the_cursor() -> None:
+    game = ItemGame(ARENA, START, owned=("boomerang",))
+    action = Equip("boomerang")
+    play(game, action)
+    assert action.problem is None and action.moves == 0 and game.equipped == "boomerang"
+
+
+# --- the lamp ---
+
+
+def test_the_lamp_lights_a_torch_and_spends_magic() -> None:
+    game = ItemGame(ARENA, START)
+    torch = game.torch(10, 10)
+    action = LightTorch(torch)
+    reasons = play(game, action)
+    assert action.problem is None and action.lit
+    assert game.equipped == "lamp" and game.torches_lit == 1 and game.uses == ["lamp"]
+    assert action.got == {"magic": (32, 28)}
+    assert reasons[-2:] == ["lighting the torch", "lit the torch"]
+
+
+def test_the_lamp_without_magic_or_at_a_lit_torch_is_a_problem() -> None:
+    game = ItemGame(ARENA, START, magic=3)
+    torch = game.torch(10, 10)
+    action = LightTorch(torch)
+    play(game, action)
+    assert action.problem == "Link has 3 magic, and the lamp needs 4" and not game.held
+
+    game = ItemGame(ARENA, START)
+    action = LightTorch(game.torch(10, 10, lit=True))
+    play(game, action)
+    assert action.problem == "the torch is already lit" and game.uses == []
+
+    game = ItemGame(ARENA, START, owned=("bow",))
+    action = LightTorch(game.torch(10, 10))
+    play(game, action)
+    assert action.problem == "Link has no lamp"
+
+
+def test_a_torch_that_will_not_light_is_given_up() -> None:
+    game = ItemGame(ARENA, START)
+    torch = game.torch(10, 10)
+    game.lit.append(corner(10, 10))  # the game will not count it again
+    action = LightTorch(torch, tries=2)
+    play(game, action)
+    assert action.problem == "the torch did not light" and game.uses == ["lamp", "lamp"]
+
+
+# --- aiming ---
+
+
+def test_a_line_is_clear_unless_a_wall_is_on_it() -> None:
+    game = ItemGame(HALVES, at(10, 5))
+    grid = game.grid
+    assert clear_line(grid, 0, corner(5, 5), corner(30, 5))
+    assert clear_line(grid, 0, corner(19, 5), corner(19, 25))  # through the gap in the wall
+    assert not clear_line(grid, 0, corner(10, 5), corner(10, 25))  # through the wall
+    assert not clear_line(grid, 0, corner(5, 5), corner(70, 5))  # off the edge of the room
+
+
+def test_aim_finds_a_place_in_line_with_nothing_between() -> None:
+    game = ItemGame(HALVES, at(10, 5))
+    grid = game.grid
+    reach = NavGrid(grid).reach((*at(10, 5), 0))
+    box = (*corner(30, 6), 16, 16)
+    spot = aim(reach, box, 0)
+    assert spot is not None
+    middle = (box[0] + 8, box[1] + 8)
+    here = (spot.point[0] + 8, spot.point[1] + 16)
+    assert here[0] == middle[0] or here[1] == middle[1]  # dead in line with it
+    assert 24 <= max(abs(here[0] - middle[0]), abs(here[1] - middle[1])) - 16 <= 96
+    assert clear_line(grid, 0, here, middle)
+    # With the gap shut, there is nowhere to aim at something in the other half from.
+    game.put("door", 18, 13)
+    shut = NavGrid(game.grid).reach((*at(10, 5), 0))
+    assert aim(shut, (*corner(8, 24), 16, 16), 0) is None
+
+
+# --- the boomerang ---
+
+
+def test_the_boomerang_stuns_an_enemy() -> None:
+    game = ItemGame(ARENA, START, [Enemy(0, X + 100, Y - 40, speed=0)])
+    action = Throw(0)
+    reasons = play(game, action)
+    assert action.problem is None and action.stunned and not action.caught
+    assert action.fired == 1 and game.equipped == "boomerang"
+    assert game.enemies[0].health == 4  # stunned, not hurt
+    assert action.reason == "stunned the green knife guard"
+    assert "lining up with the green knife guard" in reasons
+
+
+def test_the_boomerang_fetches_a_pickup() -> None:
+    game = ItemGame(ARENA, START, health=8)
+    heart = game.drop("heart", 30, 8)
+    action = Throw(heart.slot)
+    play(game, action)
+    assert action.problem is None and action.caught and not action.stunned
+    assert action.got == {"health": (8, 16)} and game.loot == []
+    # He did not walk to it: the boomerang went the last of the way.
+    assert max(abs(game.px - heart.x), abs(game.py + 8 - heart.y)) >= 24
+
+
+def test_a_throw_at_nothing_is_a_problem() -> None:
+    game = ItemGame(ARENA, START)
+    action = Throw(5)
+    play(game, action)
+    assert action.problem == "there is nothing in slot 5 to aim at"
+
+    game = ItemGame(HALVES, at(10, 5), [Enemy(0, *at(8, 24), speed=0)])
+    game.put("door", 18, 13)  # shut off, so there is no line to it at all
+    action = Throw(0)
+    play(game, action)
+    assert action.problem == "nowhere to aim at the green knife guard from"
+    assert game.uses == []
+
+
+# --- the bow ---
+
+
+def test_an_arrow_kills_a_guard_and_is_counted() -> None:
+    game = ItemGame(ARENA, START, [Enemy(0, X + 100, Y - 40, speed=0)])
+    action = Shoot(0)
+    play(game, action)
+    assert action.problem is None and action.hit and action.killed and action.fired == 1
+    assert action.got == {"arrows": (10, 9)} and game.arrows == 9
+    assert game.enemies == [] and game.touched == 0
+    assert action.reason == "killed the green knife guard with an arrow"
+
+
+def test_an_arrow_that_does_not_kill_still_counts_as_a_hit() -> None:
+    game = ItemGame(ARENA, START, [Enemy(0, X + 100, Y - 40, speed=0, health=8)])
+    action = Shoot(0)
+    play(game, action)
+    assert action.problem is None and action.hit and not action.killed
+    assert game.enemies[0].health == 4 and game.arrows == 9
+
+
+def test_the_bow_shoots_from_where_there_is_a_clear_line() -> None:
+    # The guard is in the far half. The only line to it is down through the gap in the wall.
+    game = ItemGame(HALVES, at(4, 5), [Enemy(0, *at(18, 22), speed=0)])
+    action = Shoot(0)
+    play(game, action)
+    assert action.problem is None and action.killed
+    assert game.facing == mm.FACING_DOWN and abs(game.px + 8 - (at(18, 22)[0] + 8)) <= 8
+
+
+def test_the_bow_without_arrows_is_a_problem_before_anything_is_pressed() -> None:
+    game = ItemGame(ARENA, START, [Enemy(0, X + 100, Y - 40, speed=0)], arrows=0)
+    action = Shoot(0)
+    play(game, action)
+    assert action.problem == "Link has no arrows" and not game.held
+
+
+def test_shooting_stops_when_the_arrows_run_out() -> None:
+    game = ItemGame(ARENA, START, [Enemy(0, X + 100, Y - 40, speed=0, health=40)], arrows=1)
+    action = Shoot(0, tries=1)
+    play(game, action)
+    assert action.problem is None and action.hit  # one arrow, one hit, and it stops there
+    again = Shoot(0)
+    play(game, again)
+    assert again.problem == "Link has no arrows"
+
+
+# --- bombs ---
+
+
+def test_a_bomb_is_put_down_and_link_gets_clear() -> None:
+    game = ItemGame(ARENA, START)
+    action = Bomb()
+    reasons = play(game, action)
+    assert action.problem is None and action.hurt == 0 and game.health == 24
+    assert action.got == {"bombs": (5, 4)} and game.bomb is None
+    assert action.placed is not None and not action.thrown
+    assert max(abs(game.px - X), abs(game.py - Y)) >= 40  # he went somewhere
+    assert reasons[-4:] == [
+        "putting a bomb down",
+        "getting clear of the bomb",
+        "waiting for the blast to be over",
+        "the bomb went off",
+    ]
+
+
+def test_a_bomb_is_put_where_it_is_wanted() -> None:
+    game = ItemGame(ARENA, START)
+    spot = at(8, 8)
+    action = Bomb(spot)
+    play(game, action)
+    assert action.problem is None and action.placed is not None
+    assert max(abs(action.placed[0] - spot[0]), abs(action.placed[1] - spot[1] - 8)) <= 4
+
+
+def test_a_bomb_is_picked_up_and_thrown() -> None:
+    game = ItemGame(ARENA, START, [Enemy(0, X - 96, Y, speed=0)])
+    action = Bomb(throw=Facing.LEFT)
+    reasons = play(game, action)
+    assert action.problem is None and action.thrown and action.hurt == 0
+    assert "throwing the bomb left" in reasons
+    assert game.enemies == []  # it landed by the guard and took it with it
+    assert not GameState.read(game).carrying
+
+
+def test_a_bomb_that_cannot_be_picked_up_is_left_and_link_still_gets_clear() -> None:
+    game = ItemGame(ARENA, at(10, 12))
+    game.put("block", 10, 10)
+    game.step(Button.UP, 4)  # against the block, facing it: there A does not take the bomb
+    action = Bomb(throw=Facing.LEFT)
+    play(game, action)
+    assert action.problem is None and not action.thrown and action.hurt == 0
+
+
+def test_no_bombs_is_a_problem() -> None:
+    game = ItemGame(ARENA, START, bombs=0)
+    action = Bomb()
+    play(game, action)
+    assert action.problem == "Link has no bombs" and not game.held

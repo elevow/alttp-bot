@@ -43,6 +43,8 @@ progress 0, pendants 00, crystals 00
 | `room` | What has been taken and which doors are open in the room Link is in |
 | `sprites`, `ancillae` | Enemies, people, pickups and thrown things in the room. See [sprites](sprites.md) |
 | `camera` | World position of the top left of the picture |
+| `equipped`, `menu_cursor`, `menu_open` | The [item](items.md) on Y, where the item menu's cursor is, and whether the menu is taking input |
+| `carrying`, `torches_lit` | Whether Link holds something over his head, and how many torches burn in the room |
 | `frame_counter`, `progress` | The game's own frame count, and how far the story has got |
 
 Helpers on the state itself:

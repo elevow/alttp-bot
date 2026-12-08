@@ -1,0 +1,122 @@
+# Using items
+
+[`items.py`](../src/alttp_bot/items.py) puts an item on the Y button through the item menu, and uses it. There are four so far: the lamp, the boomerang, the bow and bombs.
+
+```python
+from alttp_bot.interact import do
+from alttp_bot.items import Equip, Shoot
+
+action = do(emulator, Shoot(guard.slot), tiles)
+if action.problem:
+    ...  # "Link has no arrows", "nowhere to aim at the blue guard from", "3 arrows missed the blue guard"
+print(action.got)  # {'arrows': (10, 9)}
+```
+
+Each is an [action](interact.md) like opening a chest: `do` steps the game until it is done, or `action.update(state, grid)` gives the buttons one frame at a time. `got` is what it cost, read from the game.
+
+## What the game state says
+
+| Field | Meaning |
+|---|---|
+| `state.equipped` | The item Y uses, by its inventory name; `None` for nothing |
+| `state.menu_cursor` | The item the menu's cursor is on. It stays there when the menu is shut |
+| `state.menu_open` | The item menu is up and taking input |
+| `state.carrying` | Link holds something over his head |
+| `state.torches_lit` | How many torches burn in the room |
+
+The game numbers the equipped item its own way, which is neither the menu's order nor the inventory's. `memory_map.EQUIP_NUMBERS` holds the number for each of the menu's 20 items, copied from the table in the ROM.
+
+## The menu
+
+`Equip(item)` does four things:
+
+1. **Opens the menu** with START. The menu's screen shows at once but takes no input for 33 frames; `menu_open` says when it does.
+2. **Moves the cursor** with RIGHT or LEFT. These step through the items Link owns, in inventory order, and go round at the ends. It takes whichever way is fewer presses. UP and DOWN move by rows and land somewhere harder to predict, so they are not used.
+3. **Shuts the menu** with START. The item under the cursor goes onto Y only now, as the menu goes away, about 30 frames later.
+4. **Checks** that `state.equipped` is the item asked for. If it is not, that is a problem.
+
+If the item is on Y already, nothing is pressed. An item Link does not have is a problem at once. One move takes 71 frames from start to finish.
+
+An item taken from a chest goes onto Y by itself: after the chest at home, the lamp is equipped.
+
+## The registry
+
+`ITEMS` lists the items the bot knows how to use. An `Item` has a name and a `lacks` function that says what Link is short of to use it now: arrows for the bow, 4 magic for the lamp. `cannot_use(state, name)` gives the reason, or `None`.
+
+A later item plugs in the same way:
+
+```python
+register(Item("hookshot"))
+
+
+class Grapple(Use):
+    item = "hookshot"
+
+    def _use(
+        self, state, grid
+    ): ...  # the buttons for this frame; self._finish(state, "…") when done
+```
+
+`Use` checks `cannot_use`, runs `Equip`, and then hands each frame to `_use`. `_Aimed` is a `Use` for anything thrown or shot at a sprite: it lines Link up, turns him, presses Y and watches what flies.
+
+## The four items
+
+| Action | Does | Results |
+|---|---|---|
+| `LightTorch(torch)` | Stands against a [torch](rooms.md) facing it and presses Y | `lit`: the room's count of burning torches went up |
+| `Throw(slot)` | Throws the boomerang at a sprite and waits for it to come back | `stunned` for an enemy; `caught` for a pickup, with `got` |
+| `Shoot(slot)` | Shoots an arrow at a sprite along a row or column | `hit`, `killed`, and the arrows spent in `got` |
+| `Bomb(at, throw)` | Puts a bomb down, gets clear, and waits for it to go off | `placed`, `thrown`, `hurt` |
+
+**Aiming.** `aim(reach, box, layer, near, far)` finds where to stand: in line with the target on a row or column, `near` to `far` pixels away, with no wall on the line (`clear_line`), on whichever side is quickest to walk to. A narrow passage may not let Link stand dead in line, so up to 8 pixels to one side is allowed. If he is already in line, he fires from where he stands. If the target has moved across the line in the last 8 frames he holds fire for up to a second and a half, because it will have gone by the time the shot arrives.
+
+**What the game showed:**
+
+- **Link starts with no magic.** The lamp costs 4 of 128 for each use, so it lights nothing until he has found some. The pots in the castle's passage hold magic.
+- **An arrow leaves the bow 16 frames after Y.** It takes 4 health: one kills a green knife guard, and a blue guard is left with 2.
+- **A hit shows a few frames late.** The arrow has gone before the guard's health drops. Judging at once counted hits as misses, so `Shoot` waits 12 frames first.
+- **Y can bring nothing out.** If Link is hit as he draws, no arrow leaves and none is spent. That is not counted as a miss; after six of them it gives up.
+- **A bomb goes off 160 frames after it is put down**, and takes a heart from Link if he is beside it. `Bomb` walks to the nearest place 56 pixels clear.
+- **A picks a bomb up, and A throws it** about 80 pixels the way Link faces. Straight after turning, A is not taken, so there is a short pause before the throw and a second try.
+- **Against a chest or a wall, A does not pick the bomb up.** `Bomb` checks `state.carrying`; if he is not carrying it, the bomb is left where it lies and he gets clear all the same.
+
+## Scenarios
+
+```sh
+uv run alttp-bot scenario run light_torch --repeat 20
+```
+
+| Scenario | Starts from | What it does | 20 runs |
+|---|---|---|---|
+| `light_torch` | `passage_lamp` | Lifts the two pots, picks up the magic, lights the torch | 20, in 394 frames |
+| `equip_items` | `kit_house` | Puts the bow, boomerang, bombs and lamp on Y in turn | 20, in 283 |
+| `boomerang_heart` | `kit_passage` | Fetches the heart on the floor with the boomerang | 20, in 120 to 133 |
+| `stun_guard` | `kit_passage` | Stuns the guard with the boomerang | 20, in 141 to 381 |
+| `shoot_guard` | `kit_passage` | Shoots the guard | 20, in 132 to 428 |
+| `bomb_and_retreat` | `kit_house` | Puts a bomb down in the middle of the room and gets clear | 20, in 333 |
+| `bomb_thrown` | `kit_house` | Puts it down, picks it up, throws it left, gets clear | 20, in 333 |
+
+**`passage_lamp` is a real savestate.** A fourth recorded route, [`routes/lamp.json`](../src/alttp_bot/routes/lamp.json), is the bot opening the chest at home, travelling to the castle's passage, talking to the uncle and killing the two guards. Link has the lamp because he took it.
+
+**The two kits are not.** `kit_house` and `kit_passage` are savestates with the bow, 10 arrows, the boomerang and bombs written straight into memory. `pytest --emulator` makes them; the scenarios that start from them will say the savestate is missing until it has been run once. Writing to memory is for tests only, and nothing in the bot itself does it.
+
+## How it was checked
+
+**In the game**, `pytest --emulator` runs each scenario 20 times and needs 19 successes, and checks the log: 4 magic spent on the torch, each item reported on Y in turn, an arrow spent, a bomb spent. It also equips each item and compares with what the game says is on Y, and checks that with nothing owned every action is refused before a button is pressed. The three new memory entries behind `equipped`, `menu_cursor` and `menu_open` are in the [memory check](memory-map.md), read after the lamp comes out of the chest.
+
+**Without the game**, on a [made-up game](../tests/itemgame.py) with a menu and simple versions of the four items: 26 tests of the menu, the registry, aiming, and each item working and failing.
+
+## What falls short
+
+- **Three of the four items were never Link's own.** The boomerang, bow and bombs were written into memory, because the bot cannot yet play to where they are. Everything they did was the real game's doing, but the first time one is really in hand may differ: a different boomerang or bow, other things on the menu.
+- **Dark rooms are not handled, which the issue asked for.** Nothing reads whether a room is dark, and no savestate is in one. The bot finds its way from the game's memory and not from the picture, so darkness should not stop a walk, but that is a guess.
+- **Lighting a torch has opened nothing.** The one torch reached is decoration. A room where torches open a door has not been tried, and nor has how long a torch burns.
+- **The bow is not reliable against a guard a long way off.** From the far corridor of the passage, where the guard has to walk round to Link, the scenario passed 18 of 20, twice. The failures were misses, running out of time, and no place to aim from within four seconds. The scenario that passes 20 of 20 has the guard close by.
+- **Shooting takes no care of Link.** He stands still to aim. Against the blue guard west of the hall it took three tries to land one arrow and cost a heart and a half. Shooting should be weighed against [fighting](combat.md) and [keeping clear](survival.md), and is not.
+- **One shot, one target.** `Shoot` stops at the first hit. Killing something tougher means calling it again.
+- **Only straight along a row or column.** The boomerang can be thrown diagonally and the bot never does.
+- **The boomerang's and the bow's reach are set by hand:** 88 and 96 pixels. They were not measured.
+- **Bombs have blown nothing up.** No cracked wall or floor has been tried, and nothing chooses where a bomb should go. The 56 pixels of clearance is a guess that has held.
+- **The menu's bottles are not handled.** Choosing a bottle opens a second menu.
+- **Only four of the twenty equip numbers have been seen in the game.** The rest are as the ROM's table has them.
+- **Four of the seven scenarios play out the same every time**, as with the [single actions](interact.md#what-falls-short). Only the three with the guard in them vary.

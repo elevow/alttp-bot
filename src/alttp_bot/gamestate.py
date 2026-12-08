@@ -68,6 +68,11 @@ STATE_ENTRIES: tuple[mm.Entry, ...] = (
     mm.PENDANTS,
     mm.CRYSTALS,
     mm.PROGRESS,
+    mm.MENU_STEP,
+    mm.MENU_CURSOR,
+    mm.EQUIPPED,
+    mm.A_ACTION,
+    mm.TORCHES_LIT,
     mm.SPRITE_Y_LOW,
     mm.SPRITE_X_LOW,
     mm.SPRITE_Y_HIGH,
@@ -90,7 +95,7 @@ STATE_ENTRIES: tuple[mm.Entry, ...] = (
     mm.ANCILLA_KIND,
 )
 STATE_RANGES: list[MemoryRange] = mm.plan_ranges(STATE_ENTRIES)
-"""What a `GameState` is built from: a few small blocks, about 600 bytes in all."""
+"""What a `GameState` is built from: a few small blocks, about 700 bytes in all."""
 
 HEART = 8  # health units per heart
 SCREEN_WIDTH, SCREEN_HEIGHT = 256, 224
@@ -510,6 +515,9 @@ def _ancillae(memory: mm.MemoryView, plane: Plane) -> tuple[Ancilla, ...]:
     )
 
 
+_EQUIPPED = {number: name for name, number in mm.EQUIP_NUMBERS.items()}
+
+
 @dataclass(frozen=True)
 class GameState:
     mode: int
@@ -527,6 +535,16 @@ class GameState:
     camera: tuple[int, int]
     """World position of the top left of the picture."""
     progress: int
+    equipped: str | None = None
+    """The item Y uses, by its inventory name; None for nothing."""
+    menu_cursor: str | None = None
+    """The item the menu's cursor is on. It stays there after the menu is shut."""
+    menu_open: bool = False
+    carrying: bool = False
+    """Link holds something over his head: a pot, a bush, a bomb."""
+    torches_lit: int = 0
+    """How many torches burn in the room, as the game counts them."""
+    """The item menu is up and taking input, which is later than its screen first showing."""
 
     @classmethod
     def parse(cls, memory: mm.MemoryView) -> Self:
@@ -597,6 +615,17 @@ class GameState:
             ancillae=_ancillae(memory, plane),
             camera=(value(mm.CAMERA_X), value(mm.CAMERA_Y)),
             progress=value(mm.PROGRESS),
+            equipped=_EQUIPPED.get(value(mm.EQUIPPED)),
+            carrying=value(mm.A_ACTION) & mm.A_CARRYING != 0,
+            torches_lit=value(mm.TORCHES_LIT),
+            menu_cursor=(
+                mm.MENU_ITEMS[cursor - 1]
+                if 1 <= (cursor := value(mm.MENU_CURSOR)) <= len(mm.MENU_ITEMS)
+                else None
+            ),
+            menu_open=value(mm.MODE) == mm.MODE_TEXT
+            and value(mm.SUBMODE) == mm.TEXT_ITEM_MENU
+            and value(mm.MENU_STEP) == mm.MENU_OPEN,
         )
 
     @classmethod

@@ -104,6 +104,6 @@ Two new savestates come from a third recorded route, [`routes/cells.json`](../sr
 - **`Unlock` does not know about the big key.** The caller says whether Link holds it. Reading that is later work.
 - **A chest's map, compass or big key does not show in `got`.** `changes` covers the inventory, not the dungeon items. The chest in the cell room opened, and `got` was empty.
 - **Nothing here looks out for enemies.** An action walks to its spot and does its work whatever is near. The cell room scenarios fight first for that reason.
-- **Thrown things are not aimed.** `Lift` throws the way Link faces, at nothing.
+- **Thrown things are not aimed.** `Lift` throws the way Link faces, at nothing. [Items](items.md) are aimed; pots are not.
 - **Heavy pots and rocks that need the glove are not told apart** from those that do not. One would end with "did not come up"; none has been tried.
 - **The [forager](survival.md#getting-health-back) still lifts pots its own way.** It was written before these actions and has not been moved onto them.

@@ -11,6 +11,7 @@ from alttp_bot.emulator import Button
 from alttp_bot.fixtures import (
     CASTLE,
     CELLS,
+    LAMP,
     ROUTES,
     THRONE,
     FixtureError,
@@ -273,6 +274,10 @@ def test_route_file() -> None:
     assert cells.start == "castle_hall" and ROUTES.index(CELLS) > ROUTES.index(CASTLE)
     assert [point.name for point in cells.checkpoints] == ["castle_cells", "castle_cells_key"]
     assert cells.checkpoints[-1].frame == cells.frames and cells.end[0] == "room 0072"
+    lamp = load_route(LAMP)
+    assert lamp.start == "links_house" and ROUTES.index(LAMP) > ROUTES.index(CASTLE)
+    assert [point.name for point in lamp.checkpoints] == ["passage_lamp"]
+    assert lamp.checkpoints[0].frame == lamp.frames and lamp.end[0] == "room 0055"
     assert route.between("castle_gate", "castle_gate") == []
     assert all(isinstance(buttons, Button) for buttons, _ in route.inputs)
     with pytest.raises(FixtureError, match="no checkpoint called 'moon'"):

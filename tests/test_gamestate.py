@@ -139,7 +139,7 @@ def test_built_from_one_batched_read() -> None:
 
     # The blocks are few and small, and hold every entry the state is built from.
     assert len(STATE_RANGES) < len(STATE_ENTRIES) / 3
-    assert sum(length for _, length in STATE_RANGES) < 700
+    assert sum(length for _, length in STATE_RANGES) < 720
     view = mm.MemoryView.blank(STATE_RANGES)
     for entry in STATE_ENTRIES:
         view.raw(entry)

@@ -1,0 +1,703 @@
+"""The items Link uses with Y: choosing one in the menu, and using it.
+
+`Equip` opens the item menu, moves the cursor to an item, shuts the menu, and
+checks the game now has that item on Y. The rest are things done with an
+item, each of which equips it first: `LightTorch` with the lamp, `Throw` with
+the boomerang, `Shoot` with the bow, `Bomb` with a bomb.
+
+They are actions like those in `interact`: call `update(state, grid)` once a
+frame and hold what it gives until `done`, then look at `problem`.
+
+`ITEMS` is the registry. An item is in it once the bot knows what it needs
+beyond being owned, and a later item is added with `register`.
+
+See docs/items.md.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from alttp_bot import memory_map as mm
+from alttp_bot.emulator import Button
+from alttp_bot.gamestate import Ancilla, Facing, GameState, Screen, Sprite
+from alttp_bot.interact import Action, Box, _sides
+from alttp_bot.movement import BUTTON, VECTOR, Outcome, Point, Turner
+from alttp_bot.pathfinding import NavGrid, Navigator, Reach, Spot
+from alttp_bot.rooms import Torch
+from alttp_bot.tiles import TILE, Terrain, TileGrid, terrain
+
+BOOMERANG, BOMB, ARROW = 0x05, 0x07, 0x09  # the ancillae the items make
+LAMP_MAGIC = 4  # what lighting costs, of 128
+
+# --- the registry ---
+
+
+@dataclass(frozen=True)
+class Item:
+    """What the bot knows about one item that Y uses."""
+
+    name: str
+    """Its inventory name, as in `memory_map.ITEM_NAMES`."""
+    lacks: Callable[[GameState], str | None] = lambda state: None
+    """What Link is short of to use it just now, or None: arrows for the bow, magic for the lamp."""
+
+
+ITEMS: dict[str, Item] = {}
+
+
+def register(item: Item) -> Item:
+    """Add an item to the registry. Its name has to be one the menu holds."""
+    if item.name not in mm.MENU_ITEMS:
+        raise ValueError(f"'{item.name}' is not an item the menu holds")
+    if item.name in ITEMS:
+        raise ValueError(f"item '{item.name}' is already registered")
+    ITEMS[item.name] = item
+    return item
+
+
+def cannot_use(state: GameState, name: str) -> str | None:
+    """Why Link cannot use an item now, or None if he can."""
+    item = ITEMS.get(name)
+    if item is None:
+        return f"the bot does not know how to use the {name}"
+    if not state.inventory.has(name):
+        return f"Link has no {name}"
+    return item.lacks(state)
+
+
+def _no_arrows(state: GameState) -> str | None:
+    return None if state.inventory.arrows > 0 else "Link has no arrows"
+
+
+def _no_magic(state: GameState) -> str | None:
+    if state.inventory.magic >= LAMP_MAGIC:
+        return None
+    return f"Link has {state.inventory.magic} magic, and the lamp needs {LAMP_MAGIC}"
+
+
+register(Item("lamp", _no_magic))
+register(Item("boomerang"))
+register(Item("bow", _no_arrows))
+register(Item("bombs"))  # the slot is the count, so owning one is having one
+
+
+# --- the menu ---
+
+_OPENING = 90  # frames the menu may take to come up or go away
+_PRESS = (2, 6)  # a cursor move: the button for 2 frames, then let go for 6
+_MOVES = 25  # more cursor moves than the menu has places
+
+
+class Equip(Action):
+    """Puts an item on Y: opens the menu, moves the cursor to it, shuts the menu, and checks.
+
+    If the item is on Y already nothing is pressed. An item Link does not
+    have ends with a problem at once. The cursor is moved with RIGHT or LEFT,
+    which step through the items Link owns in inventory order, whichever way
+    is shorter. `moves` counts the presses.
+    """
+
+    timeout = 600
+
+    def __init__(self, item: str) -> None:
+        super().__init__()
+        if item not in mm.MENU_ITEMS:
+            raise ValueError(f"'{item}' is not an item the menu holds")
+        self.item = item
+        self.what = f"the {item}"
+        self.equipped = False
+        self.moves = 0
+        self._phase = 0
+        self._count = 0
+        self._way = Button.RIGHT
+
+    def _steps(self, state: GameState, way: int) -> int:
+        """How many presses one way it is from the cursor to the item, over what Link owns."""
+        owned = [name for name in mm.MENU_ITEMS if state.inventory.has(name)]
+        if state.menu_cursor not in owned or self.item not in owned:
+            return 0 if way > 0 else len(owned)
+        gap = owned.index(self.item) - owned.index(state.menu_cursor)
+        return gap % len(owned) if way > 0 else -gap % len(owned)
+
+    def _act(self, state: GameState, grid: TileGrid | None) -> Button:
+        self._count += 1
+        if self._phase == 0:
+            if not state.inventory.has(self.item):
+                return self._fail(f"Link has no {self.item}")
+            if state.equipped == self.item and state.screen is Screen.PLAY:
+                self.equipped = True
+                return self._finish(state, f"{self.what} is already on Y")
+            if not state.can_act:
+                self.reason = "waiting to open the menu"
+                self._count = 0
+                return Button.NONE
+            self._phase, self._count = 1, 0
+        if self._phase == 1:
+            self.reason = "opening the item menu"
+            if state.menu_open:
+                self._phase, self._count = 2, 0
+                self._way = (
+                    Button.RIGHT if self._steps(state, 1) <= self._steps(state, -1) else Button.LEFT
+                )
+            elif self._count > _OPENING:
+                return self._fail("the item menu did not open")
+            else:
+                return Button.START if self._count <= 2 else Button.NONE
+        if self._phase == 2:
+            if state.menu_cursor == self.item:
+                self._phase, self._count = 3, 0
+            else:
+                self.reason = f"moving the cursor to {self.what}"
+                at = (self._count - 1) % sum(_PRESS)
+                if at == 0:
+                    self.moves += 1
+                    if self.moves > _MOVES:
+                        return self._fail(f"the cursor did not get to {self.what}")
+                return self._way if at < _PRESS[0] else Button.NONE
+        self.reason = "shutting the item menu"
+        if self._count <= 2:
+            return Button.START
+        if self._count > _OPENING:
+            return self._fail("the item menu did not shut")
+        if not self._let_go(state):
+            return Button.NONE
+        if state.equipped != self.item:
+            return self._fail(f"Y has the {state.equipped}, not {self.what}")
+        self.equipped = True
+        return self._finish(state, f"put {self.what} on Y")
+
+
+class Use(Action):
+    """Something done with an item. It makes sure Link can use it, and equips it, first."""
+
+    item = ""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._equip = Equip(self.item)
+        self._checked = False
+        self._y = 0
+
+    def _use(self, state: GameState, grid: TileGrid | None) -> Button:
+        raise NotImplementedError
+
+    def _act(self, state: GameState, grid: TileGrid | None) -> Button:
+        if not self._checked:
+            problem = cannot_use(state, self.item)
+            if problem:
+                return self._fail(problem)
+            self._checked = True
+        if not self._equip.done:
+            buttons = self._equip.update(state, grid)
+            self.reason = self._equip.reason
+            if self._equip.problem:
+                return self._fail(self._equip.problem)
+            return buttons
+        return self._use(state, grid)
+
+    def _press_y(self) -> Button:
+        """Y for two frames, then nothing: call it every frame from the press on."""
+        self._y += 1
+        return Button.Y if self._y <= 2 else Button.NONE
+
+
+# --- the lamp ---
+
+_LIGHT = 40  # frames after Y for a torch to count as lit
+
+
+class LightTorch(Use):
+    """Lights a torch with the lamp: stands against it facing it and presses Y.
+
+    `lit` says whether the room's count of burning torches went up. A torch
+    lit by Link burns for a while and goes out. Without magic it ends with a
+    problem before Link moves.
+    """
+
+    item = "lamp"
+
+    def __init__(self, torch: Torch, tries: int = 3) -> None:
+        super().__init__()
+        self.torch = torch
+        self.what = "the torch"
+        self.lit = False
+        self._tries = tries
+        self._tried = 0
+        self._burning: int | None = None
+
+    def _choose(self, reach: Reach, state: GameState) -> Spot | None:
+        return _sides(self.torch.box, reach, self.torch.layer)
+
+    def _use(self, state: GameState, grid: TileGrid | None) -> Button:
+        if self.torch.lit and self._burning is None:
+            return self._fail("the torch is already lit")
+        walking = self._arrive(state, grid)
+        if walking is not None or self.done:
+            return walking or Button.NONE
+        if self._burning is None:
+            self._burning = state.torches_lit
+        if state.torches_lit > self._burning:
+            self.lit = True
+            return self._finish(state, "lit the torch")
+        if self._y == 0 or self._y >= _LIGHT:
+            if self._tried >= self._tries:
+                return self._fail("the torch did not light")
+            self._tried += 1
+            self._y = 0
+        self.reason = "lighting the torch"
+        return self._press_y()
+
+
+# --- aiming ---
+
+_FLOWN_OVER = frozenset({Terrain.PIT, Terrain.DEEP_WATER, Terrain.SHALLOW_WATER, Terrain.SPIKES})
+
+
+def clear_line(grid: TileGrid, layer: int, start: Point, end: Point) -> bool:
+    """Whether a thing thrown or shot from one point reaches another: no wall on the line."""
+    tiles = grid.layers[min(layer, len(grid.layers) - 1)]
+    far = max(abs(end[0] - start[0]), abs(end[1] - start[1]))
+    for step in range(0, far + 1, 4):
+        x = start[0] + (end[0] - start[0]) * step // max(far, 1)
+        y = start[1] + (end[1] - start[1]) * step // max(far, 1)
+        column, row = (x - grid.x) // TILE, (y - grid.y) // TILE
+        if not (0 <= column < grid.width and 0 <= row < grid.height):
+            return False
+        kind = terrain(tiles[row * grid.width + column])
+        if kind.solid and kind not in _FLOWN_OVER:
+            return False
+    return True
+
+
+def aim(reach: Reach, target: Box, layer: int, near: int = 24, far: int = 96) -> Spot | None:
+    """Where to stand to throw or shoot straight at a box: in line with it, with nothing between.
+
+    The spot is `near` to `far` pixels from the box, on whichever of its four
+    sides is quickest to get to.
+    """
+    x, y, width, height = target
+    middle = (x + width // 2, y + height // 2)
+    grid = reach.nav.grid
+    found: list[Spot] = []
+    for facing in Facing:
+        dx, dy = VECTOR[facing]
+        edge = (width if dx else height) // 2
+        for gap in range(near, far + 1, 8):
+            away = edge + gap + 8
+            # Dead in line is best. A narrow passage may only allow a little to one side.
+            for aside in (0, -4, 4, -8, 8):
+                px = middle[0] - 8 - dx * away + (aside if dy else 0)
+                py = middle[1] - 16 - dy * away + (aside if dx else 0)
+                frames = reach.frames_to(px, py, layer)
+                if frames is None:
+                    continue
+                if clear_line(grid, layer, (px + 8, py + 16), middle):
+                    cost = frames + gap / 8 + 4 * abs(aside)
+                    found.append(Spot((px, py), reach.nav._layer(layer), facing, cost))
+                    break
+    return min(found, key=lambda spot: spot.frames) if found else None
+
+
+_PATIENCE = 240  # frames to wait for a target to come where it can be aimed at
+_SETTLE = 12  # frames after it has gone before judging what it did
+_DUDS = 6  # times Y may bring nothing out before it is given up
+_TRAIL = 8  # frames of the target's path kept, to see whether it is crossing the line
+_CROSSING = 2  # pixels across the line in that time that count as crossing
+_HOLD_FIRE = 90  # frames to wait for it to stop
+_IN_LINE = 5  # pixels off the line that still count as in it
+_DRIFT = 10  # pixels a target may move off the line before Link lines up again
+_FLIGHT = 240  # frames a thrown or shot thing may stay out
+_NO_SHOW = 30  # frames after Y without the thing appearing that mean it did not go
+
+
+class _Aimed(Use):
+    """Lines up with a sprite, faces it, presses Y, and watches the thing fly."""
+
+    timeout = 1800
+    flies = 0
+    """The ancilla the item makes."""
+    near, far = 24, 96
+
+    def __init__(self, slot: int, tries: int = 3) -> None:
+        super().__init__()
+        self.slot = slot
+        self.what = "the target"
+        self.fired = 0
+        self._tries = tries
+        self._kind: int | None = None
+        self._aimed: Point | None = None
+        self._blind = 0
+        self._held = Button.NONE
+        self._trail: list[Point] = []
+        self._duds = 0
+        self._waited = 0
+        self._settle = 0
+        self._out = False
+        self._flight = 0
+        self._health = 0
+
+    def _target(self, state: GameState) -> Sprite | None:
+        sprite = state.sprite(self.slot)
+        if sprite is None or (self._kind is not None and sprite.kind != self._kind):
+            return None
+        return sprite
+
+    def _flying(self, state: GameState) -> Ancilla | None:
+        return next((thing for thing in state.ancillae if thing.kind == self.flies), None)
+
+    def _watch(self, state: GameState, target: Sprite | None) -> None:
+        """Note what the thing in the air has done to the target."""
+
+    def _landed(self, state: GameState, target: Sprite | None) -> Button:
+        raise NotImplementedError
+
+    def _use(self, state: GameState, grid: TileGrid | None) -> Button:
+        target = self._target(state)
+        if self._kind is None:
+            if target is None:
+                return self._fail(f"there is nothing in slot {self.slot} to aim at")
+            self._kind, self.what = target.kind, f"the {target.name}"
+            self._health = target.health
+        if self._y:  # Y has been pressed: see it out
+            self._watch(state, target)
+            flying = self._flying(state)
+            self._flight += 1
+            if flying is not None:
+                self._out = True
+            elif self._out or self._flight > _NO_SHOW:
+                # A hit shows in the target a few frames after the thing has gone.
+                self._settle += 1
+                if self._out and self._settle < _SETTLE:
+                    self.reason = f"seeing what the {self.item} did"
+                    return Button.NONE
+                went, self._y, self._out, self._flight = self._out, 0, False, 0
+                self._settle = 0
+                if went:
+                    return self._landed(state, target)
+                # Nothing came out: Link was hit as he drew, or stood too close. That is
+                # not a miss, so it does not use up a try, but it cannot go on for ever.
+                self.fired -= 1
+                self._duds += 1
+                if self._duds >= _DUDS:
+                    return self._fail(f"the {self.item} did not go")
+                self._navigator = None
+                return Button.NONE
+            if self._flight > _FLIGHT:
+                return self._fail(f"the {self.item} did not come down")
+            self.reason = f"watching the {self.item}"
+            return self._press_y()
+        if target is None:
+            return self._fail(f"{self.what} has gone")
+        if grid is None or not state.can_act:
+            self.reason = "waiting until Link can move"
+            return Button.NONE
+        link = state.link
+        x, y, width, height = target.box
+        middle = (x + width // 2, y + height // 2)
+        self._trail = [*self._trail[-(_TRAIL - 1) :], middle]
+        facing = self._in_line(state, grid, target)
+        if facing is None:
+            facing = self._line_up(state, grid, target, middle)
+            if facing is None:
+                return self._held
+        # Something walking across the line will have left it by the time the shot gets there.
+        axis = 1 if VECTOR[facing][0] else 0
+        crossing = abs(self._trail[-1][axis] - self._trail[0][axis]) > _CROSSING
+        if crossing and self._waited < _HOLD_FIRE:
+            self._waited += 1
+            self.reason = f"waiting for {self.what} to stop crossing"
+            return Button.NONE
+        self._waited = 0
+        if link.facing is not facing:
+            if self._turner is None or self._turner.done or self._turner.facing is not facing:
+                self._turner = Turner(facing)
+            self.reason = f"turning to face {self.what}"
+            return self._turner.update(state)
+        self.fired += 1
+        self._navigator = None
+        self.reason = f"using the {self.item} on {self.what}"
+        return self._press_y()
+
+    def _in_line(self, state: GameState, grid: TileGrid, target: Sprite) -> Facing | None:
+        """The way to face to hit the target from where Link stands, if he is in line now."""
+        link = state.link
+        x, y, width, height = target.box
+        middle = (x + width // 2, y + height // 2)
+        across, down = middle[0] - link.x - 8, middle[1] - link.y - 16
+        for off, along, edge, ways in (
+            (down, across, width // 2, (Facing.LEFT, Facing.RIGHT)),
+            (across, down, height // 2, (Facing.UP, Facing.DOWN)),
+        ):
+            gap = abs(along) - edge - 8
+            near = abs(off) <= _IN_LINE and self.near - 8 <= gap <= self.far + 16
+            here = (link.x + 8, link.y + 16)
+            if near and clear_line(grid, min(link.layer, 1), here, middle):
+                return ways[along > 0]
+        return None
+
+    def _line_up(
+        self, state: GameState, grid: TileGrid, target: Sprite, middle: Point
+    ) -> Facing | None:
+        """Walk to a place in line with the target. Gives the way to face once Link is there."""
+        link = state.link
+        self._held = Button.NONE
+        if self._navigator is None or self._aimed is None or _off(self._aimed, middle) > _DRIFT:
+            reach = NavGrid(grid).reach((link.x, link.y, link.layer))
+            spot = aim(reach, target.box, min(link.layer, 1), self.near, self.far)
+            if spot is None:
+                # A target that walks about may come into line; give it a few seconds.
+                self._blind += 1
+                self._navigator = None
+                if self._blind > _PATIENCE:
+                    self._fail(f"nowhere to aim at {self.what} from")
+                else:
+                    self.reason = f"waiting for a line to {self.what}"
+                return None
+            self._blind = 0
+            self._spot, self._aimed = spot, middle
+            self._navigator = Navigator(spot.point, spot.layer, tolerance=2)
+        assert self._spot is not None
+        if not self._navigator.done:
+            self._held = self._navigator.update(state, grid)
+            self.reread = self._navigator.reread
+            self.reason = f"lining up with {self.what}"
+            if not self._navigator.done:
+                return None
+            self._held = Button.NONE
+            if self._navigator.outcome is not Outcome.ARRIVED:
+                why = self._navigator.reason
+                self._navigator = None
+                self._fail(f"did not get in line with {self.what}: {why}")
+                return None
+        return self._spot.facing
+
+
+def _off(a: Point, b: Point) -> int:
+    return max(abs(a[0] - b[0]), abs(a[1] - b[1]))
+
+
+# --- the boomerang ---
+
+
+class Throw(_Aimed):
+    """Throws the boomerang at a sprite, and waits for it to come back.
+
+    At an enemy, `stunned` says whether it was stunned. At a pickup, `caught`
+    says whether the boomerang brought it in, and `got` what it gave.
+    """
+
+    item = "boomerang"
+    flies = BOOMERANG
+    near, far = 24, 88
+
+    def __init__(self, slot: int, tries: int = 3) -> None:
+        super().__init__(slot, tries)
+        self.stunned = False
+        self.caught = False
+        self._pickup = False
+
+    def _watch(self, state: GameState, target: Sprite | None) -> None:
+        if target is not None:
+            self._pickup = self._pickup or target.pickup
+            if target.state == mm.SPRITE_STUNNED:
+                self.stunned = True
+
+    def _landed(self, state: GameState, target: Sprite | None) -> Button:
+        self._watch(state, target)
+        if self._pickup:
+            self.caught = target is None or not target.alive
+            if self.caught:
+                return self._finish(state, f"the boomerang brought {self.what} in")
+        elif self.stunned:
+            return self._finish(state, f"stunned {self.what}")
+        if self.fired >= self._tries:
+            return self._fail(f"the boomerang missed {self.what}", state)
+        self._navigator = None  # line up again and throw again
+        return Button.NONE
+
+
+# --- the bow ---
+
+
+class Shoot(_Aimed):
+    """Shoots an arrow at a sprite along a row or a column.
+
+    `hit` says whether the arrow hurt it, and `killed` whether that was the
+    end of it. `got` shows the arrow spent. One arrow is shot for each try,
+    up to `tries`, until one hits.
+    """
+
+    item = "bow"
+    flies = ARROW
+    near, far = 32, 96
+
+    def __init__(self, slot: int, tries: int = 3) -> None:
+        super().__init__(slot, tries)
+        self.hit = False
+        self.killed = False
+
+    def _watch(self, state: GameState, target: Sprite | None) -> None:
+        if target is None or target.dying:
+            self.hit = self.killed = True
+        elif target.health < self._health:
+            self.hit = True
+
+    def _landed(self, state: GameState, target: Sprite | None) -> Button:
+        self._watch(state, target)
+        if self.hit:
+            end = "killed" if self.killed else "hit"
+            return self._finish(state, f"{end} {self.what} with an arrow")
+        if self.fired >= self._tries:
+            return self._fail(f"{self.fired} arrows missed {self.what}", state)
+        problem = cannot_use(state, self.item)
+        if problem:
+            return self._fail(problem)
+        self._navigator = None
+        return Button.NONE
+
+
+# --- bombs ---
+
+_THROW = 20  # frames given to each try at throwing it
+_PICK_UP = 24  # frames from A until the bomb is over his head, or has left his hands
+_FUSE = 300  # frames a bomb may take to go off before it is given up
+_BLAST = 56  # pixels from a bomb that are safe
+
+
+class Bomb(Use):
+    """Puts a bomb down, gets clear, and waits for it to go off.
+
+    With `at`, Link walks there first. With `throw`, he picks the bomb up
+    again, faces that way and throws it before getting clear. `placed` is
+    where the bomb was put, `hurt` the health the blast cost him, and `got`
+    shows the bomb spent.
+    """
+
+    item = "bombs"
+
+    def __init__(self, at: Point | None = None, throw: Facing | None = None) -> None:
+        super().__init__()
+        self.at = at
+        self.throw = throw
+        self.what = "the bomb"
+        self.placed: Point | None = None
+        self.thrown = False
+        self.hurt = 0
+        self._phase = 0
+        self._count = 0
+        self._health = 0
+        self._walk: Navigator | None = None
+
+    def _bomb(self, state: GameState) -> Ancilla | None:
+        return next((thing for thing in state.ancillae if thing.kind == BOMB), None)
+
+    def _use(self, state: GameState, grid: TileGrid | None) -> Button:
+        link = state.link
+        bomb = self._bomb(state)
+        self._count += 1
+        if self._phase == 0:  # go to where it is wanted
+            if self.at is not None:
+                if self._walk is None:
+                    self._walk = Navigator(self.at, tolerance=2)
+                if not self._walk.done:
+                    self.reason = "going to where the bomb is wanted"
+                    buttons = self._walk.update(state, grid)
+                    if not self._walk.done:
+                        return buttons
+                    if self._walk.outcome is not Outcome.ARRIVED:
+                        return self._fail(f"did not get there: {self._walk.reason}")
+            if not state.can_act:
+                return Button.NONE
+            self._phase, self._count, self._health = 1, 1, link.health
+        if self._phase == 1:  # put it down
+            self.reason = "putting a bomb down"
+            if bomb is not None:
+                self.placed = (bomb.position.x, bomb.position.y)
+                self._phase, self._count, self._walk = (2 if self.throw else 4), 0, None
+                return Button.NONE
+            if self._count > _NO_SHOW:
+                return self._fail("no bomb came out")
+            return Button.Y if self._count <= 2 else Button.NONE
+        if bomb is None and self._phase < 5:
+            self._phase = 5
+        if self._phase == 2:  # pick it up again
+            self.reason = "picking the bomb up"
+            if self._count <= 2:
+                return Button.A
+            if self._count < _PICK_UP:
+                return Button.NONE
+            if not state.carrying:
+                # Against a wall or a chest A does something else. Leave the bomb where it is.
+                self._phase, self._count, self._walk = 4, 0, None
+            else:
+                self._phase, self._count = 3, 0
+        if self._phase == 3:  # face the way and throw
+            assert self.throw is not None
+            if link.facing is not self.throw and state.carrying:
+                self.reason = f"turning to throw {self.throw.name.lower()}"
+                self._count = 0
+                return BUTTON[self.throw]  # a step that way turns him, bomb and all
+            self.reason = f"throwing the bomb {self.throw.name.lower()}"
+            # Straight after the turn A is not taken, so there is a pause, and a second try.
+            if state.carrying and self._count < 3 * _THROW:
+                return Button.A if 6 <= self._count % _THROW < 8 else Button.NONE
+            self.thrown = not state.carrying
+            self._phase, self._count, self._walk = 4, 0, None
+        if self._phase == 4:  # get clear
+            assert bomb is not None
+            self.reason = "getting clear of the bomb"
+            at = (bomb.position.x, bomb.position.y)
+            if self._count > _FUSE:
+                return self._fail("the bomb did not go off")
+            if grid is None or not state.can_act:
+                return Button.NONE
+            if self._walk is None or self._count % 30 == 0:
+                goal = _clear_of(grid, state, at)
+                if goal is None:
+                    self._walk = None
+                    return Button.NONE
+                if self._walk is None or self._walk.goal != goal:
+                    self._walk = Navigator(goal, tolerance=3)
+            if self._walk.done:
+                return Button.NONE
+            return self._walk.update(state, grid)
+        # The bomb has gone: wait for Link to be his own again, and count the cost.
+        self.reason = "waiting for the blast to be over"
+        if not self._let_go(state):
+            return Button.NONE
+        self.hurt = max(self._health - link.health, 0)
+        return self._finish(state, "the bomb went off" + (" and hurt Link" if self.hurt else ""))
+
+
+def _clear_of(grid: TileGrid, state: GameState, bomb: Point) -> Point | None:
+    """The quickest place to walk to that is out of a bomb's blast."""
+    link = state.link
+    reach = NavGrid(grid).reach((link.x, link.y, link.layer))
+    layer = min(link.layer, 1)
+    best: tuple[float, Point] | None = None
+    for dx in range(-112, 113, 16):
+        for dy in range(-112, 113, 16):
+            x, y = (link.x + dx) // 8 * 8, (link.y + dy) // 8 * 8
+            apart = max(abs(x + 8 - bomb[0] - 8), abs(y + 16 - bomb[1] - 8))
+            if apart < _BLAST:
+                continue
+            frames = reach.frames_to(x, y, layer)
+            if frames is not None and (best is None or frames < best[0]):
+                best = (frames, (x, y))
+    return best[1] if best else None
+
+
+__all__ = [
+    "ITEMS",
+    "Bomb",
+    "Equip",
+    "Item",
+    "LightTorch",
+    "Shoot",
+    "Throw",
+    "Use",
+    "aim",
+    "cannot_use",
+    "clear_line",
+    "register",
+]

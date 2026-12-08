@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from alttp_bot import memory_map as mm
 from alttp_bot.combat import Fighter
-from alttp_bot.control import step
+from alttp_bot.control import advance_dialog, step, wait_for_control
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.fixtures import build_fixtures
 from alttp_bot.gamestate import GameState
@@ -188,6 +188,17 @@ def verify_memory(emulator: Emulator, library: StateLibrary) -> list[Check]:
     check.when = "while the chest's text box is showing"
     check.equal(mm.MODE, mm.MODE_TEXT)
     check.test(mm.SUBMODE, "not 0", lambda v: v != 0)
+    advance_dialog(emulator)
+    wait_for_control(emulator)
+    check.when = "with the lamp just taken from the chest"
+    check.equal(mm.EQUIPPED, mm.EQUIP_NUMBERS["lamp"])
+    check.equal(mm.MENU_STEP, 0)
+    emulator.step(Button.START, 2)
+    emulator.step(frames=45)
+    check.when = "with the item menu open, 47 frames after pressing START"
+    check.equal(mm.SUBMODE, mm.TEXT_ITEM_MENU)
+    check.equal(mm.MENU_STEP, mm.MENU_OPEN)
+    check.equal(mm.MENU_CURSOR, mm.MENU_ITEMS.index("lamp") + 1)
 
     library.load(emulator, LINKS_HOUSE)
     emulator.step(Button.DOWN, 300)

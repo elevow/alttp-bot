@@ -3,9 +3,10 @@ from pathlib import Path
 
 import pytest
 
+from alttp_bot import memory_map as mm
 from alttp_bot.bridge import Bridge
 from alttp_bot.config import load_config
-from alttp_bot.emulator import BizHawkEmulator
+from alttp_bot.emulator import BizHawkEmulator, Button
 from alttp_bot.fixtures import build_fixtures
 from alttp_bot.launcher import connect
 from alttp_bot.newgame import LINKS_HOUSE, LINKS_HOUSE_DESCRIPTION, start_new_game
@@ -64,6 +65,38 @@ def fixtures(bridge: Bridge, library: StateLibrary, house_state: Path) -> StateL
     """The library with every fixture savestate in it, built from the routes if missing."""
     build_fixtures(BizHawkEmulator(bridge), library)
     return library
+
+
+# Test kits: fixture savestates with items written into memory. Link cannot get the
+# boomerang, the bow or bombs by playing yet, so tests of using them start from these.
+# Each is a base savestate, then the inventory slots to set, then arrows.
+KITS: dict[str, tuple[str, dict[str, int], int]] = {
+    "kit_house": ("links_house", {"lamp": 1, "bow": 2, "boomerang": 1, "bombs": 5}, 10),
+    "kit_passage": ("castle_heart", {"bow": 2, "boomerang": 1}, 10),
+}
+
+
+def build_kits(emulator: BizHawkEmulator, library: StateLibrary, force: bool = False) -> None:
+    for name, (base, slots, arrows) in KITS.items():
+        if name in library and not force:
+            continue
+        library.load(emulator, base)
+        emulator.step(Button.NONE, 2)
+        for item, value in slots.items():
+            emulator.poke(mm.ENTRIES[item].address, bytes([value]))
+        emulator.poke(mm.ARROWS.address, bytes([arrows]))
+        emulator.step(Button.NONE, 2)
+        items = ", ".join(slots)
+        library.save(
+            emulator, name, f"A test kit: '{base}' with {items} and arrows written into memory"
+        )
+
+
+@pytest.fixture(scope="session")
+def kits(bridge: Bridge, fixtures: StateLibrary) -> StateLibrary:
+    """The library with the test kits in it as well."""
+    build_kits(BizHawkEmulator(bridge), fixtures)
+    return fixtures
 
 
 @pytest.fixture

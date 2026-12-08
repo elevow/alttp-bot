@@ -79,8 +79,12 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `link_layer` | `$7E00EE` | 1 | The layer Link is on: 0 upper, 1 lower, 2 jumping, 3 lower spiral stairs | `LAYER` | no |
 | `joypad_held` | `$7E00F0` | 1 | Buttons held: B 80, Y 40, Select 20, Start 10, Up 08, Down 04, Left 02, Right 01 | `JOY1AALL` | yes |
 | `joypad_held_2` | `$7E00F2` | 1 | Buttons held: A 80, X 40, L 20, R 10 | `JOY1BALL` | yes |
+| `menu_step` | `$7E0200` | 1 | How far a menu has got; 4 while the item menu is open and takes input | `INTSUB` | yes |
+| `menu_cursor` | `$7E0202` | 1 | The item the menu's cursor is on: 1 to 20 in inventory order, 0 for none | `YSEL` | yes |
 | `bunny` | `$7E02E0` | 1 | 1 while Link is a bunny | `BUNNY` | no |
 | `cutscene` | `$7E02E4` | 1 | Not 0 while a cutscene holds Link still | `CUTSCENE` | yes |
+| `equipped` | `$7E0303` | 1 | The item Y uses, by the game's own number | `CURY` | yes |
+| `a_action` | `$7E0308` | 1 | What A has Link doing; bit 80 while he carries something | `ACTA` | no |
 | `invincible_timer` | `$7E031F` | 1 | Counts down while Link blinks and cannot be hurt | `IFRAMES` | no |
 | `wading` | `$7E0351` | 1 | Not 0 while Link's feet are in water or grass | `FEETS` | no |
 | `dashing` | `$7E0372` | 1 | Not 0 while Link is dashing | `DASHING` | no |
@@ -89,6 +93,7 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `room_items_taken` | `$7E0403` | 1 | Things taken in this room: chests 0 to 4 in bits 0 to 4, keys and boss in bits 5 to 7 | `TAKEN` | yes |
 | `dungeon` | `$7E040C` | 1 | Dungeon number, always even, or FF when not in a dungeon. See the DUNGEON_ values | `DUNGEON` | yes |
 | `object_count` | `$7E042C` | 2 | Twice the number of pots, blocks and torches in this room | `MANIPINDEX` | yes |
+| `torches_lit` | `$7E045A` | 1 | How many torches are lit in the room | `LIGHT` | no |
 | `door_count` | `$7E0460` | 2 | Twice the number of doors in this room | `DOORX` | yes |
 | `chest_count` | `$7E0496` | 2 | Twice the number of chests in this room | `CHESTX` | yes |
 | `torch_timers` | `$7E04F0` | 16 x 1 | Not 0 while a torch Link lit is burning | `TORCHTM0` | no |

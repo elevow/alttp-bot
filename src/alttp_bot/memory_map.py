@@ -143,6 +143,30 @@ INDOORS = _add("indoors", 0x7E001B, 1, "INDOORS", "1 indoors, 0 on the overworld
 CUTSCENE = _add(
     "cutscene", 0x7E02E4, 1, "CUTSCENE", "Not 0 while a cutscene holds Link still", verified=True
 )
+MENU_STEP = _add(
+    "menu_step",
+    0x7E0200,
+    1,
+    "INTSUB",
+    "How far a menu has got; 4 while the item menu is open and takes input",
+    verified=True,
+)
+MENU_CURSOR = _add(
+    "menu_cursor",
+    0x7E0202,
+    1,
+    "YSEL",
+    "The item the menu's cursor is on: 1 to 20 in inventory order, 0 for none",
+    verified=True,
+)
+EQUIPPED = _add(
+    "equipped", 0x7E0303, 1, "CURY", "The item Y uses, by the game's own number", verified=True
+)
+A_ACTION = _add(
+    "a_action", 0x7E0308, 1, "ACTA", "What A has Link doing; bit 80 while he carries something"
+)
+A_CARRYING = 0x80
+MENU_OPEN = 4  # `MENU_STEP` while the item menu is up and listening
 
 MODE_TITLE = 0x00
 MODE_FILE_SELECT = 0x01
@@ -558,6 +582,16 @@ ITEMS: tuple[Entry, ...] = tuple(
 )
 ITEM_NAMES: tuple[str, ...] = tuple(entry.name for entry in ITEMS)
 LAMP = ENTRIES["lamp"]
+# The items the menu holds are the first 20 slots, and its cursor counts them from 1.
+MENU_ITEMS: tuple[str, ...] = ITEM_NAMES[:20]
+# The number `EQUIPPED` holds for each of them (MenuToEquipID in the ROM).
+EQUIP_NUMBERS: dict[str, int] = dict(
+    zip(
+        MENU_ITEMS,
+        (3, 2, 14, 1, 10, 5, 6, 15, 16, 17, 9, 4, 8, 7, 12, 11, 18, 13, 19, 20),
+        strict=True,
+    )
+)
 SWORD = ENTRIES["sword"]
 SHIELD = ENTRIES["shield"]
 
@@ -730,6 +764,7 @@ OBJECT_TILEMAPS = _add(
 TORCH_TIMERS = _add(
     "torch_timers", 0x7E04F0, 1, "TORCHTM0", "Not 0 while a torch Link lit is burning", count=16
 )
+TORCHES_LIT = _add("torches_lit", 0x7E045A, 1, "LIGHT", "How many torches are lit in the room")
 FOLLOWER = _add("follower", 0x7EF3CC, 1, "FOLLOWER", "Who follows Link; 0 for nobody")
 
 # --- Save data: what has been done where ---

@@ -21,6 +21,7 @@ from alttp_bot.interact import (
     liftables,
     pickups,
 )
+from alttp_bot.items import Bomb, Equip, LightTorch, Shoot, Throw
 from alttp_bot.journey import Clearing, Traveller
 from alttp_bot.memory_map import MODE_OVERWORLD, ROOM_ITEMS_TAKEN
 from alttp_bot.movement import Mover, Outcome, Point, Turner
@@ -979,7 +980,105 @@ ERRANDS: dict[str, tuple[str, str, Errand, int]] = {
         3600,
     ),
 }
-for _name, (_what, _state, _errand, _budget) in ERRANDS.items():
+
+
+def _torch(state: GameState, grid: TileGrid, room: RoomObjects | None) -> Doing | None:
+    assert room is not None
+    unlit = [torch for torch in room.torches if not torch.lit]
+    if not unlit:
+        raise RuntimeError("there is no unlit torch here")
+    return LightTorch(unlit[0])
+
+
+def _equip(item: str) -> Chooser:
+    return lambda state, grid, room: Equip(item)
+
+
+def _nearest_enemy(state: GameState) -> int:
+    link = state.link
+    if not state.enemies:
+        raise RuntimeError("there is no enemy here")
+    near = min(state.enemies, key=lambda enemy: enemy.position.distance_to(link.position))
+    return near.slot
+
+
+def _throw_at_pickup(state: GameState, grid: TileGrid, room: RoomObjects | None) -> Doing | None:
+    found = pickups(state)
+    if not found:
+        raise RuntimeError("there is nothing lying here to fetch")
+    return Throw(found[0].slot)
+
+
+def _throw_at_enemy(state: GameState, grid: TileGrid, room: RoomObjects | None) -> Doing | None:
+    return Throw(_nearest_enemy(state))
+
+
+def _shoot(state: GameState, grid: TileGrid, room: RoomObjects | None) -> Doing | None:
+    return Shoot(_nearest_enemy(state))
+
+
+def _bomb(throw: Facing | None = None) -> Chooser:
+    # The middle of the floor of Link's house, where there is room to get clear.
+    return lambda state, grid, room: Bomb((2431, 8598), throw)
+
+
+_FULL = 3 * HEART
+# Scenarios whose savestate is a test kit: a real savestate with items written into
+# memory, because Link cannot yet get them by playing. `pytest --emulator` makes the kits.
+ITEM_ERRANDS: dict[str, tuple[str, str, Errand, int]] = {
+    "light_torch": (
+        "In the castle's passage with the lamp: lift the pots for magic, pick it up, and light "
+        "the torch",
+        "passage_lamp",
+        Errand("light the torch", lambda: [_pot, _drops, _torch], again=[0]),
+        2400,
+    ),
+    "equip_items": (
+        "Put the bow, the boomerang, the bombs and the lamp on Y in turn, through the item menu",
+        "kit_house",
+        Errand(
+            "equip each item",
+            lambda: [_equip("bow"), _equip("boomerang"), _equip("bombs"), _equip("lamp")],
+            lambda state: state.equipped == "lamp",
+        ),
+        900,
+    ),
+    "boomerang_heart": (
+        "Fetch the heart lying in the passage with the boomerang",
+        "kit_passage",
+        Errand("fetch the heart", lambda: [_throw_at_pickup]),
+        900,
+    ),
+    "stun_guard": (
+        "Stun the guard in the passage with the boomerang",
+        "kit_passage",
+        Errand("stun the guard", lambda: [_throw_at_enemy]),
+        1500,
+    ),
+    "shoot_guard": (
+        "Shoot the guard in the passage with the bow",
+        "kit_passage",
+        Errand("shoot the guard", lambda: [_shoot]),
+        1800,
+    ),
+    "bomb_and_retreat": (
+        "Put a bomb down in Link's house, get clear, and wait for it to go off unhurt",
+        "kit_house",
+        Errand("set off a bomb", lambda: [_bomb()], lambda state: state.link.health == _FULL),
+        900,
+    ),
+    "bomb_thrown": (
+        "Put a bomb down, pick it up, throw it across the room and get clear",
+        "kit_house",
+        Errand(
+            "throw a bomb",
+            lambda: [_bomb(Facing.LEFT)],
+            lambda state: state.link.health == _FULL,
+        ),
+        900,
+    ),
+}
+for _name, (_what, _state, _errand, _budget) in {**ERRANDS, **ITEM_ERRANDS}.items():
     register(
         Scenario(
             name=_name,
