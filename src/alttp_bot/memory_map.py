@@ -123,6 +123,7 @@ ROM_BLOCK_TILES = (0x078000, 0x7D94)  # Map16Definitions: four tiles for each bl
 ROM_TILE_TYPES = (0x07FD94, 0x200)  # OverworldTileTypes: the type of each tile
 ROM_ENTRANCE_AREAS = (0x0DB96F, 0x102)  # OverworldEntranceScreens: the area of each doorway
 ROM_ENTRANCE_BLOCKS = (0x0DBA71, 0x102)  # OverworldEntranceTileIndex: where it is in the area
+ROM_SWORD_BOXES = (0x037473, 0x111)  # ActionHitbox: the sword's hitbox at each step of a swing
 
 # --- What the game is doing ---
 
@@ -230,6 +231,38 @@ HURT_TIMER = _add("hurt_timer", 0x7E0046, 1, "INPAIN", "Counts down while Link r
 INVINCIBLE_TIMER = _add(
     "invincible_timer", 0x7E031F, 1, "IFRAMES", "Counts down while Link blinks and cannot be hurt"
 )
+SWORD_STEP = _add(
+    "sword_step",
+    0x7E003C,
+    1,
+    "BFLAG",
+    "0 no swing; 1 to 8 the steps of a swing; 9 sword held out; 90 during a spin attack",
+    verified=True,
+)
+SWORD_OFFSET_Y = _add(
+    "sword_offset_y",
+    0x7E0044,
+    1,
+    "OAMOFFAY",
+    "Where the sword is, down from Link; 80 for none",
+    verified=True,
+)
+SWORD_OFFSET_X = _add(
+    "sword_offset_x",
+    0x7E0045,
+    1,
+    "OAMOFFAX",
+    "Where the sword is, right of Link; 80 for none",
+    verified=True,
+)
+SPIN_CHARGE = _add(
+    "spin_charge",
+    0x7E0079,
+    1,
+    "SPINTIME",
+    "Counts up while the sword is held out; a spin attack is ready at 30 hex",
+    verified=True,
+)
 BUNNY = _add("bunny", 0x7E02E0, 1, "BUNNY", "1 while Link is a bunny")
 DASHING = _add("dashing", 0x7E0372, 1, "DASHING", "Not 0 while Link is dashing")
 LINK_SPEED = _add(
@@ -277,6 +310,9 @@ LINK_READING_TABLET = 0x1B
 LINK_BRIEFLY_BUNNY = 0x1C
 LINK_TREE_PULL = 0x1D
 LINK_SPIN_ATTACK_2 = 0x1E
+
+SPIN_READY = 0x30  # SPIN_CHARGE at which letting go of B spins
+SWORD_HELD_OUT = 0x09  # SWORD_STEP while B is held after a swing
 
 FACING_UP = 0x00
 FACING_DOWN = 0x02
@@ -404,6 +440,12 @@ SPRITE_STATE = _sprite(
 )
 SPRITE_KIND = _sprite("sprite_kind", 0x7E0E20, "SPR0ID", "What each sprite is")
 SPRITE_HEALTH = _sprite("sprite_health", 0x7E0E50, "SPR0HP", "Each sprite's health")
+SPRITE_RECOIL = _sprite(
+    "sprite_recoil", 0x7E0EA0, "SPR0KNBTM", "Counts down while each sprite is knocked back"
+)
+SPRITE_DAMAGE_TIMER = _sprite(
+    "sprite_damage_timer", 0x7E0EF0, "SPR0DMGTM", "Counts down after each sprite is hit"
+)
 SPRITE_LAYER = _sprite("sprite_layer", 0x7E0F20, "SPR0LAYER", "The layer each sprite is on")
 SPRITE_COLLISION = _sprite(
     "sprite_collision",

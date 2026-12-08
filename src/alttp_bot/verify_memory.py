@@ -9,10 +9,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from alttp_bot import memory_map as mm
+from alttp_bot.combat import Fighter
+from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.fixtures import build_fixtures
+from alttp_bot.gamestate import GameState
 from alttp_bot.newgame import LINKS_HOUSE
 from alttp_bot.states import StateLibrary
+from alttp_bot.tiles import TileReader
 
 HOUSE_ROOM = 0x0104
 HOUSE_SCREEN = 0x2C  # the overworld screen outside Link's house
@@ -57,6 +61,18 @@ class _Checker:
 def _grid_origin(number: int, per_row: int) -> tuple[int, int]:
     """World X and Y of the top left of a room or overworld screen."""
     return (number % per_row) * mm.ROOM_SIZE, (number // per_row) * mm.ROOM_SIZE
+
+
+def _first_hit(emulator: Emulator) -> int | None:
+    """Fight until a swing lands, and give the slot of the sprite it landed on."""
+    fighter, tiles = Fighter(spin=False), TileReader()
+    state = GameState.read(emulator)
+    for _ in range(1500):
+        struck = next((enemy.slot for enemy in state.enemies if enemy.damage_timer), None)
+        if struck is not None or fighter.done:
+            return struck
+        state = step(emulator, fighter.update(state, tiles.update(emulator, state)))
+    return None
 
 
 def verify_memory(emulator: Emulator, library: StateLibrary) -> list[Check]:
@@ -223,6 +239,38 @@ def verify_memory(emulator: Emulator, library: StateLibrary) -> list[Check]:
     check.equal(mm.SPRITE_HEALTH.at(2), 2)
     check.equal(mm.SPRITE_HEALTH.at(1), 4)
     check.test(mm.SPRITE_COLLISION.at(2), "hitbox shape 12", lambda v: v & 0x1F == 0x12)
+
+    library.load(emulator, "castle_uncle")
+    check.when = "in the secret passage with the sword away"
+    check.equal(mm.SWORD_STEP, 0)
+    check.equal(mm.SWORD_OFFSET_X, 0x80)
+    check.equal(mm.SWORD_OFFSET_Y, 0x80)
+    emulator.step(Button.B)
+    emulator.step(frames=5)
+    check.when = "5 frames after pressing B, with the sword right out"
+    check.equal(mm.SWORD_STEP, 5)
+    check.test(mm.SWORD_OFFSET_X, "not 80: the sword is drawn", lambda v: v != 0x80)
+    check.test(mm.SWORD_OFFSET_Y, "not 80: the sword is drawn", lambda v: v != 0x80)
+    emulator.step(frames=8)
+    check.when = "13 frames after pressing B, with the swing over"
+    check.equal(mm.SWORD_STEP, 0)
+    check.equal(mm.SWORD_OFFSET_Y, 0x80)
+    check.equal(mm.SPIN_CHARGE, 0)
+    emulator.step(Button.B, 62)
+    check.when = "after holding B for 62 frames"
+    check.equal(mm.SWORD_STEP, mm.SWORD_HELD_OUT)
+    check.test(mm.SPIN_CHARGE, "30 or more: a spin is ready", lambda v: v >= mm.SPIN_READY)
+
+    library.load(emulator, "castle_uncle")
+    struck = _first_hit(emulator)
+    check.when = "just after a swing landed on a knife guard"
+    slot = struck if struck is not None else 0
+    check.test(mm.SPRITE_RECOIL.at(slot), "counting down: thrown back", lambda v: v > 0)
+    check.test(mm.SPRITE_DAMAGE_TIMER.at(slot), "counting down: just hit", lambda v: v > 0)
+    emulator.step(frames=40)
+    check.when = "40 frames after a swing landed on a knife guard"
+    check.equal(mm.SPRITE_HEALTH.at(slot), 2)  # the first sword takes 2 of its 4
+    check.equal(mm.SPRITE_RECOIL.at(slot), 0)
 
     library.load(emulator, "castle_heart")
     check.when = "after the guard died and left a heart"

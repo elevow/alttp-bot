@@ -32,6 +32,8 @@ HOUSE_VALUES: dict[mm.Entry, int] = {
     mm.MAX_HEALTH: 0x18,
     mm.HEALTH: 0x18,
     mm.KEYS: 0xFF,
+    mm.SWORD_OFFSET_Y: 0x80,
+    mm.SWORD_OFFSET_X: 0x80,
 }
 
 # Just after walking out of the front door.

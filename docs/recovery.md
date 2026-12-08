@@ -126,7 +126,7 @@ Failures were put in on purpose, in two places.
 ## What has not been checked, and what is missing
 
 - **An enemy that moves into the way and off again was not tested in the game.** The mantle is the only body-block tested there, and it never moves. The moving case is tested on the made-up game only. No savestate has an enemy standing in a corridor.
-- **Nothing here fights.** An enemy that stays in the only way ends the walk. Killing it or drawing it off is combat's job.
+- **Nothing here fights.** An enemy that stays in the only way ends the walk. Killing it is [combat's](combat.md) job, and nothing yet calls on combat from a walk.
 - **Wrong tiles cost time.** Each place taken for a wall costs about half a second, and the first costs about four. Round the table that came to about nine seconds.
 - **Walls are forgotten between walks.** A second walk past the same wrong tile learns it again. Nothing reports wrong tiles so that the tile tables can be fixed.
 - **Backing off is short and simple.** Twelve frames straight back. It does not look for a better place to stand.

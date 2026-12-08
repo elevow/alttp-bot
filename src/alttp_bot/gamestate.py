@@ -40,6 +40,10 @@ STATE_ENTRIES: tuple[mm.Entry, ...] = (
     mm.PIT_FALL,
     mm.HURT_TIMER,
     mm.INVINCIBLE_TIMER,
+    mm.SWORD_STEP,
+    mm.SWORD_OFFSET_Y,
+    mm.SWORD_OFFSET_X,
+    mm.SPIN_CHARGE,
     mm.BUNNY,
     mm.DASHING,
     mm.LINK_SPEED,
@@ -73,6 +77,8 @@ STATE_ENTRIES: tuple[mm.Entry, ...] = (
     mm.SPRITE_STATE,
     mm.SPRITE_KIND,
     mm.SPRITE_HEALTH,
+    mm.SPRITE_RECOIL,
+    mm.SPRITE_DAMAGE_TIMER,
     mm.SPRITE_LAYER,
     mm.SPRITE_COLLISION,
     mm.SPRITE_Z,
@@ -267,6 +273,17 @@ class Link:
     """Stairs inside a room are slowing him down."""
     wading: bool = False
     """His feet are in shallow water or tall grass."""
+    sword_step: int = 0
+    """0 with the sword away; 1 to 8 through a swing; 9 held out; 0x90 in a spin attack."""
+    sword_offset: tuple[int, int] | None = None
+    """Where the game has the sword, right and down from Link; None with the sword away."""
+    spin_charge: int = 0
+    """Counts up while the sword is held out. A spin attack is ready at `mm.SPIN_READY`."""
+
+    @property
+    def swinging(self) -> bool:
+        """Part way through a sword swing or a spin, and not free to start another."""
+        return 0 < self.sword_step < mm.SWORD_HELD_OUT or self.sword_step >= 0x80
 
     @property
     def x(self) -> int:
@@ -392,6 +409,10 @@ class Sprite:
     """The speed the game is moving it at, in pixels a frame, right and down."""
     shape: int
     """Which of the game's hitbox shapes it has."""
+    recoil: int = 0
+    """Counts down while it is knocked back."""
+    damage_timer: int = 0
+    """Counts down after it is hit."""
 
     @property
     def name(self) -> str:
@@ -452,6 +473,7 @@ def _sprites(memory: mm.MemoryView, plane: Plane) -> tuple[Sprite, ...]:
     speed_x, speed_y = table(mm.SPRITE_SPEED_X), table(mm.SPRITE_SPEED_Y)
     health, layers = table(mm.SPRITE_HEALTH), table(mm.SPRITE_LAYER)
     collision, z = table(mm.SPRITE_COLLISION), table(mm.SPRITE_Z)
+    recoil, damage = table(mm.SPRITE_RECOIL), table(mm.SPRITE_DAMAGE_TIMER)
     return tuple(
         Sprite(
             slot=slot,
@@ -463,6 +485,8 @@ def _sprites(memory: mm.MemoryView, plane: Plane) -> tuple[Sprite, ...]:
             layer=layers[slot],
             speed=(_signed(speed_x[slot]) / 16, _signed(speed_y[slot]) / 16),
             shape=collision[slot] & 0x1F,
+            recoil=recoil[slot],
+            damage_timer=damage[slot],
         )
         for slot in range(mm.SPRITE_SLOTS)
         if states[slot] != mm.SPRITE_EMPTY
@@ -534,6 +558,13 @@ class GameState:
                 speed_mode=value(mm.LINK_SPEED),
                 stair_drag=value(mm.STAIR_DRAG) != 0,
                 wading=value(mm.WADING) != 0,
+                sword_step=value(mm.SWORD_STEP),
+                sword_offset=(
+                    None
+                    if value(mm.SWORD_OFFSET_Y) == 0x80
+                    else (_signed(value(mm.SWORD_OFFSET_X)), _signed(value(mm.SWORD_OFFSET_Y)))
+                ),
+                spin_charge=value(mm.SPIN_CHARGE),
             ),
             location=Location(
                 indoors=indoors,

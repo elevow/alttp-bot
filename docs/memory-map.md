@@ -60,12 +60,16 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `link_x` | `$7E0022` | 2 | Link's X in the world, in pixels | `POSX` | yes |
 | `link_z` | `$7E0024` | 2 | Link's height off the ground; FFFF when on it | `POSZ` | yes |
 | `facing` | `$7E002F` | 1 | The way Link faces. See the FACING_ values | `LDIR` | yes |
+| `sword_step` | `$7E003C` | 1 | 0 no swing; 1 to 8 the steps of a swing; 9 sword held out; 90 during a spin attack | `BFLAG` | yes |
+| `sword_offset_y` | `$7E0044` | 1 | Where the sword is, down from Link; 80 for none | `OAMOFFAY` | yes |
+| `sword_offset_x` | `$7E0045` | 1 | Where the sword is, right of Link; 80 for none | `OAMOFFAX` | yes |
 | `hurt_timer` | `$7E0046` | 1 | Counts down while Link reels from damage | `INPAIN` | no |
 | `recoil` | `$7E004D` | 1 | 0 none; 1 knocked back, hurt, or entering or leaving water; 2 hopping a ledge | `JUMPING` | yes |
 | `stair_drag` | `$7E0057` | 1 | Not 0 while stairs inside a room slow Link down | `STAIRDRAG` | no |
 | `pit_fall` | `$7E005B` | 1 | 0 none; 1 at the edge of a pit; 2 or 3 falling into it | `SLIP` | no |
 | `link_state` | `$7E005D` | 1 | Which of Link's state handlers is running; 0 is standing or walking. See LINK_ values | `LINKDO` | yes |
 | `link_speed` | `$7E005E` | 1 | Which of the game's walking speeds Link has. See the SPEED_ values | `SPEED` | no |
+| `spin_charge` | `$7E0079` | 1 | Counts up while the sword is held out; a spin attack is ready at 30 hex | `SPINTIME` | yes |
 | `overworld_screen` | `$7E008A` | 2 | Overworld screen number. Bit 6 means Dark World. Only current while outdoors | `OWSCR` | yes |
 | `room` | `$7E00A0` | 2 | Indoor room number. Only current while indoors | `ROOM` | yes |
 | `previous_room` | `$7E00A2` | 2 | The room Link was in before | `PREVROOM` | no |
@@ -110,6 +114,8 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `sprite_state` | `$7E0DD0` | 16 x 1 | What each slot is doing. See the SPRITE_ values | `SPR0STATE` | yes |
 | `sprite_kind` | `$7E0E20` | 16 x 1 | What each sprite is | `SPR0ID` | yes |
 | `sprite_health` | `$7E0E50` | 16 x 1 | Each sprite's health | `SPR0HP` | yes |
+| `sprite_recoil` | `$7E0EA0` | 16 x 1 | Counts down while each sprite is knocked back | `SPR0KNBTM` | yes |
+| `sprite_damage_timer` | `$7E0EF0` | 16 x 1 | Counts down after each sprite is hit | `SPR0DMGTM` | yes |
 | `sprite_layer` | `$7E0F20` | 16 x 1 | The layer each sprite is on | `SPR0LAYER` | no |
 | `sprite_collision` | `$7E0F60` | 16 x 1 | Collision settings; the low five bits pick the sprite's hitbox shape | `SPR0COLPROP` | yes |
 | `sprite_z` | `$7E0F70` | 16 x 1 | Each sprite's height off the ground; 80 or more is out of reach | `SPR0Z` | no |

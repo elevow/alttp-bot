@@ -4,6 +4,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
+from alttp_bot.combat import Fighter
 from alttp_bot.config import load_config
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import Facing, GameState
@@ -287,6 +288,43 @@ def travelling(
     return controller
 
 
+def fighting(trace: Trace, *, spin: bool = True) -> Controller:
+    """A controller that fights every enemy in the room with the sword.
+
+    A fight that ends with an enemy left, or with Link dead, raises, which
+    fails the attempt. Swings and spins are in the log as `swing` and `spin`
+    events, and health lost as `hurt`.
+    """
+    reader = TileReader(OverworldTables.load(load_config().rom_path))
+    fighter = Fighter(spin=spin)
+    counted = [0, 0, 0]
+
+    def controller(emulator: Emulator) -> Button:
+        state = GameState.read(emulator)
+        buttons = fighter.update(state, reader.update(emulator, state))
+        target = fighter.target
+        trace.set_goals("kill every enemy in the room", f"the {target.name}" if target else "none")
+        trace.decide(fighter.reason)
+        now = [fighter.swings, fighter.spins, fighter.lost]
+        for kind, before, after in zip(("swing", "spin", "hurt"), counted, now, strict=True):
+            if after > before:
+                trace.event(kind, total=after)
+        counted[:] = now
+        if target is not None and not fighter.done:
+            trace.overlay.target(target.centre.x, target.centre.y)
+        if fighter.problem:
+            raise RuntimeError(fighter.problem)
+        return buttons
+
+    return controller
+
+
+def no_enemy_left(emulator: Emulator) -> bool:
+    """A success test: Link is alive and in control, and no enemy in the room is."""
+    state = GameState.read(emulator)
+    return state.can_act and state.link.health > 0 and not state.enemies
+
+
 def _feet(points: Sequence[Point]) -> list[Point]:
     """Link's positions moved to the middle of his body, where a drawn path reads best."""
     return [(x + 8, y + 16) for x, y in points]
@@ -471,6 +509,22 @@ def _travel_to_castle(trace: Trace) -> Controller:
     return travelling(trace, "castle_hall")
 
 
+for _name, _state, _what, _budget in (
+    ("fight_passage_guards", "castle_uncle", "the two knife guards in the castle's passage", 1500),
+    ("fight_hall_guards", "castle_hall", "the three guards in the castle's hall", 2400),
+    ("fight_courtyard_guards", "castle_door", "the three guards in the castle's courtyard", 2400),
+    ("fight_throne_guards", "castle_throne", "the two blue guards in the throne room", 2400),
+):
+    register(
+        Scenario(
+            name=_name,
+            description=f"Kill {_what} with the sword",
+            state=_state,
+            behaviour=fighting,
+            success=no_enemy_left,
+            frame_budget=_budget,
+        )
+    )
 register(
     Scenario(
         name="travel_to_castle",
