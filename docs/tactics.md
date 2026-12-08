@@ -1,0 +1,134 @@
+# Enemy tactics
+
+[`tactics.py`](../src/alttp_bot/tactics.py) says how to deal with each kind of enemy between Link's house and the end of the Eastern Palace: which weapon, from which side, or not at all. `Battle` fights a room by it, and `Pass` walks through a room past what it says to leave alone.
+
+```python
+from alttp_bot.interact import do
+from alttp_bot.tactics import Battle
+
+battle = do(emulator, Battle(), tiles)
+if battle.problem:
+    ...  # "Link died", "could not kill the blue archer"
+print(battle.report)  # {'swings': 3, 'arrows': 0, 'lost': 0, 'used': ['sword'], 'left': []}
+```
+
+## The table
+
+| Enemy | Weapon | Come at it | Avoid only | Notes |
+|---|---|---|---|---|
+| green soldier | sword | any side | no | Two hits with the first sword. |
+| blue soldier | sword | any side | no | Three hits. |
+| archer | sword | head on, behind the shield | no | Its arrows stop on the shield if Link faces it with his sword away. It shoots every 72 frames; he strikes in between. |
+| ball-and-chain trooper | sword | any side | no | Eight hits. Link strikes while it walks or makes ready, and stands 64 pixels off while it spins and throws the ball. |
+| rat | sword | any side | no | One hit. |
+| bat | sword | any side | no | One hit, when it comes down to him. |
+| snake | sword | any side | no | Two hits. |
+| stalfos | sword | any side | no | It jumps back from a swing. Two hits. |
+| popo | sword | any side | no | One hit. |
+| anti-fairy | none | keep away | yes | Eight swings of the sword did nothing to it. |
+| green eyegore | bow, then sword | in line along a row or column, from a distance | no | Two arrows. The sword works only while its eye is open, and takes about 25 swings. |
+| red eyegore | bow | in line along a row or column, from a distance | no | Three arrows. Seventeen swings of the sword did nothing. |
+| rolling cannonball | none | keep away | yes | It cannot be hurt. Keep out of its lane. |
+| octorok | sword | any side | no | One hit. |
+| buzzblob | bow | in line along a row or column, from a distance | no | One arrow. A sword hit shocks Link and does it no harm: never the sword. |
+
+- **Weapon** is what to fight it with, best first. `weapon(state, kind)` gives the first one Link can use now: the sword if he has one, the bow if he has it and an arrow. If he has none of them, it gives `None`, and the enemy is kept away from.
+- **Come at it** is the side to attack from with the first weapon.
+- **Avoid only** enemies have no weapon at all. `tactic(kind)` gives the row for a sprite's number. A kind the table does not have gets `None`, which also means keep away.
+
+## What the game showed
+
+Each of these was watched in the real game before the table said it.
+
+**The archer.** It aims for 60 frames, draws for 24 and looses the arrow half way through the draw, the way it faces. An arrow that reaches Link while he swings, or from the side or behind, takes half a heart. One that reaches him as he stands facing it with his sword away stops on his shield: 19 arrows of 19 did.
+
+So `behind_shield(state, enemy)` gives the way to face when Link is in an archer's line and it is drawing, or will be before a swing begun now could finish. It does the same for any arrow or stone already flying at him. The [fighter](combat.md#what-the-fighter-does-each-frame) then turns, stands and keeps the sword away until it has passed, and strikes in the 160 frames the archer rests for after a shot. He also goes in from the front and no other side, so that he is already facing it.
+
+Coming at the archer from the side was tried first and did not help: it turns to face him.
+
+**The ball-and-chain trooper.** It walks at Link until he is near, stands for 24 frames, spins its ball for 48 frames or more, and throws it at him over 31. Fought with plain swings it hit him 11 times in 20 fights, each for a whole heart. Eight of those were the thrown ball, 35 to 45 pixels in front of it. One of those fights killed him.
+
+So `stand_off(enemy)` gives 64 pixels while it spins or throws, and the fighter backs off that far and waits. He goes in while it walks and while it stands to make ready.
+
+**The buzzblob.** Fought with the sword, Link died in six fights of six: each swing that lands shocks him. One arrow kills it. The table gives it the bow and nothing else, so without the bow it is left alone.
+
+**The eyegores.** The red one takes three arrows and the green one two. The sword does kill the green one, but only lands while its eye is open: about 26 swings and 14 seconds, against 3 seconds with the bow. So the bow comes first and the sword is what is left without it.
+
+**The rest.** Rats, bats, snakes, stalfos, popos and octoroks all fell to the plain sword without touching Link, in 20 fights of 20 each. Nothing special is done for them.
+
+## Fighting a room
+
+`Battle()` sorts the enemies in the room by `weapon`:
+
+1. **For the sword:** a `swordsman` fights them. That is a [`Fighter`](combat.md) given `behind_shield`, `stand_off` and the table's angles. They are fought first if any of them is within 64 pixels, or if there is nothing for the bow.
+2. **For the bow:** the nearest is [shot](items.md) one arrow at a time until it is dead. An enemy three shots running could not be aimed at is given up.
+3. **For neither:** left alone, and named in `left`.
+
+`problem` is `None` when nothing that could have been fought is still alive. Enemies in `left` are not a problem: a room with an anti-fairy in it is done when the rest are dead. Arrows and stones in the air are never targets.
+
+`Battle(wanted)` fights only the enemies `wanted` accepts.
+
+## Walking past
+
+`Pass(spot)` walks to a spot and never swings. It uses the [danger field](survival.md#the-danger-field) to plan a way that keeps clear, and [steps aside](survival.md#stepping-out-of-the-way) when something is about to touch Link. `lost` is the health it cost.
+
+## Where it is used
+
+- [`Careful`](survival.md#fight-or-go-round), which takes Link through exits on a journey, now fights any enemy the table gives the sword for when one stands in the only way, and does it with a `swordsman`. Before, it knew three kinds of guard.
+- The bow is not used on a journey yet. A buzzblob or a red eyegore in the only way is waited out, as before.
+
+## Scenarios
+
+```sh
+uv run alttp-bot scenario run tactic_archer --repeat 20
+```
+
+| Scenario | Starts from | What it does | 20 runs | Health lost in all |
+|---|---|---|---|---|
+| `tactic_green_soldiers` | `castle_hall` | Kill the green soldier and the two with knives in the castle's hall | 20, in 368 to 1191 frames | 2 hearts |
+| `tactic_blue_soldiers` | `castle_throne` | Kill the two blue soldiers in the throne room | 20, in 242 to 665 frames | 10 hearts |
+| `tactic_outdoor_soldiers` | `castle_door` | Kill the three green soldiers on the ground before the castle's door | 20, in 311 to 483 frames | 6 hearts |
+| `tactic_archer` | `foe_archer` | Kill an archer, taking its arrows on the shield | 20, in 183 to 451 frames | none |
+| `tactic_trooper` | `foe_trooper` | Kill a ball-and-chain trooper, standing off while it swings | 20, in 556 to 1048 frames | 4 hearts |
+| `tactic_rat` | `foe_rat` | Kill a rat | 20, in 52 to 151 frames | none |
+| `tactic_bat` | `foe_bat` | Kill a bat | 20, in 83 to 84 frames | none |
+| `tactic_snake` | `foe_snake` | Kill a snake | 20, in 124 to 157 frames | none |
+| `tactic_stalfos` | `foe_stalfos` | Kill a stalfos | 20, in 149 to 490 frames | 0.5 hearts |
+| `tactic_popo` | `foe_popo` | Kill a popo | 20, in 74 to 98 frames | none |
+| `tactic_octorok` | `foe_octorok` | Kill an octorok | 20, in 80 to 128 frames | none |
+| `tactic_green_eyegore` | `foe_green_eyegore_bow` | Shoot a green eyegore dead | 20, in 200 frames | none |
+| `tactic_green_eyegore_sword` | `foe_green_eyegore` | Kill a green eyegore with the sword, having no bow | 20, in 837 to 874 frames | none |
+| `tactic_red_eyegore` | `foe_red_eyegore_bow` | Shoot a red eyegore dead | 20, in 246 to 247 frames | none |
+| `tactic_buzzblob` | `foe_buzzblob_bow` | Shoot a buzzblob dead, and never swing at it | 20, in 142 to 249 frames | none |
+| `avoid_antifairy` | `past_antifairy` | Walk the top of the hall past an anti-fairy | 20, in 107 to 133 frames | none |
+| `avoid_cannonball` | `past_cannonball` | Walk the top of the hall with a cannonball rolling down it | 20, in 223 to 239 frames | none |
+| `avoid_red_eyegore` | `past_red_eyegore` | Walk past a red eyegore, having no bow to fight it with | 20, in 201 to 280 frames | none |
+| `avoid_buzzblob` | `past_buzzblob` | Cross the ground before the castle's door past a buzzblob, having no bow | 20, in 154 to 179 frames | none |
+
+**Three of these are real.** The soldiers in the hall, in the throne room and before the castle's door are where the game put them, in savestates the bot played its own way to.
+
+**The other sixteen are not.** No savestate reaches an archer, the cells' trooper, the sewers or the Eastern Palace. So [`tests/foes.py`](../tests/foes.py) makes a test kit for each: the castle's hall or the ground before its door, emptied of soldiers, with Link's hearts filled and one enemy written into an empty sprite slot. The game then sets that enemy up with its own routine, which gives it its real health and hitbox, and runs it as it would anywhere. `pytest --emulator` makes the kits; a scenario that starts from one says the savestate is missing until that has been run once. Writing to memory is for tests only, and nothing in the bot does it.
+
+## How it was checked
+
+**In the game**, `pytest --emulator` runs each scenario 20 times and needs 18 successes, the 90% the issue asks for. For each success it checks the log: nothing left alive in a fight, the right weapon and only that one, no health lost on a walk past. It also checks that the archer and the trooper cost no more than two hearts over ten fights each, that each kit holds the one enemy it names, and that `Battle` leaves a red eyegore, a buzzblob and an anti-fairy alone when Link has no bow, without a button pressed.
+
+Three new [memory entries](memory-map.md) are behind this: the way a sprite faces, the step of its routine, and that step's timer. All three are checked on real guards: each one's facing matches the way it walks, and the timer falls by one a frame.
+
+**Without the game**, on a [made-up game](../tests/tacticgame.py) with an archer, a trooper, a buzzblob, a red eyegore and an anti-fairy: 32 tests of the table, of what `weapon` gives for what Link holds, of the shield, the stand-off and the angle, and of `Battle` and `Pass` working and failing. Two of them fight the archer and the trooper with a plain `Fighter` and check that Link is hurt, so the tests would notice if the tactics stopped mattering.
+
+## What falls short
+
+- **Sixteen of the nineteen scenarios are staged.** Only the soldiers were met where the game puts them. Every other enemy was written into an emptied castle room. The enemy itself is the game's own, but nothing else about the meeting is: not the room's shape, not the pits and spikes of the Eastern Palace, not the dark of the sewers, and not the company. A rat was fought alone on open floor, and in the sewers they come several at a time in a narrow passage.
+- **One enemy at a time.** No kit has two enemies in it, so an archer with a soldier beside it, or two anti-fairies, has never been tried. The offline tests mix kinds, but on made-up enemies.
+- **The trooper still costs health.** Four hits in 20 fights, a heart each, against eleven without the stand-off. A measurement run before it showed none in 20, so it varies. The 64 pixels and the two steps it applies to were set from where the ball was seen to hit, not from the ball's real reach, which was never measured. The real trooper also stands in a small room beside Zelda's cell, where there may not be 64 pixels to back into.
+- **The soldiers cost health too**, as they did before this: four hearts over 20 fights in the throne room. The table does nothing new for them.
+- **The cannonball's speed is a guess.** It was set rolling at a pixel and a half a frame. How fast the Eastern Palace's roll, and how often they come, has not been seen. One ball was dodged; a stream of them was not tried. Two of the four walks past play out nearly the same every run.
+- **The anti-fairy never came near.** In all 20 walks Link did not have to step aside for it once, so those say only that the way round was clear.
+- **The green eyegore's eye is not read.** With the sword Link swings at it whether its eye is open or shut. That works, slowly. With the bow, both arrows landed every time, but whether an arrow can be wasted on a shut eye was not looked into.
+- **Red eyegores and buzzblobs without the bow are only walked past.** If one stands in the only way, a journey waits for it to move and gives up if it does not.
+- **A journey never uses the bow.** `Careful` fights with the sword alone. `Battle` uses both, but only scenarios call it.
+- **The boomerang is not in the table.** Stunning an enemy first might make some fights cheaper. Not tried.
+- **The pictures are wrong in the kits.** The rooms have not loaded the enemies' drawings, so a recording of these scenarios shows scrambled sprites. The bot reads memory and is not affected.
+- **The three step numbers for the archer and the trooper were read off enemies in kits.** The memory entries behind them are checked on real guards, but what 4 and 5 mean for an archer, and 2 and 3 for a trooper, comes from watching the kits and from the game's code.
+- **Only sprite 46 is treated as an archer.** The green archers that hide in bushes are another kind, are not in the table, and so are kept away from.

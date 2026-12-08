@@ -20,6 +20,7 @@ from alttp_bot.survival import (
     low,
     safest,
 )
+from alttp_bot.tactics import SWORD_KINDS
 from alttp_bot.threat import Threat, Wary, body, gap
 from alttp_bot.tiles import TileGrid
 from alttp_bot.transitions import Exit, ExitKind
@@ -41,6 +42,7 @@ from test_threat import CORRIDOR
 type Box = tuple[int, int, int, int]
 X, Y = MIDDLE
 OCTOROK = 0x08
+BUZZBLOB = 0x0D  # the table says never the sword
 
 
 def arena() -> tuple[TileGrid, list[Box]]:
@@ -129,9 +131,11 @@ def test_the_policy(
     assert choose(Outlook(is_low, has_hearts, blocked, fightable)) is choice
 
 
-def test_only_enemies_the_fighter_has_met_are_fightable() -> None:
-    assert {0x41, 0x42, KNIFE_GUARD} == FIGHTABLE
-    assert OCTOROK not in FIGHTABLE
+def test_only_enemies_the_table_gives_the_sword_for_are_fightable() -> None:
+    assert {0x41, 0x42, KNIFE_GUARD, OCTOROK} <= FIGHTABLE
+    assert FIGHTABLE == SWORD_KINDS
+    for kind in (0x0D, 0x15, 0x50, 0x84):  # buzzblob, anti-fairy, cannonball, red eyegore
+        assert kind not in FIGHTABLE
 
 
 def threat_at(x: int, y: int, slot: int = 0, **more: object) -> Threat:
@@ -335,7 +339,7 @@ def test_an_enemy_the_fighter_does_not_know_is_waited_out_from_safe_ground() -> 
     grid = room(CORRIDOR)
     walls = walls_of(grid, NavGrid(grid))
     middle = at(12, 1)
-    enemy = Enemy(0, middle[0], middle[1] + 8, speed=0, kind=OCTOROK)
+    enemy = Enemy(0, middle[0], middle[1] + 8, speed=0, kind=BUZZBLOB)
     game = FightGame([enemy], walls, at(1, 1))
     careful = Careful(way_out(at(22, 1)))
     reasons = play(game, careful, grid, 900)

@@ -12,6 +12,7 @@ from alttp_bot.launcher import connect
 from alttp_bot.newgame import LINKS_HOUSE, LINKS_HOUSE_DESCRIPTION, start_new_game
 from alttp_bot.rom import verify_rom
 from alttp_bot.states import StateLibrary
+from foes import build_foes
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -96,6 +97,13 @@ def build_kits(emulator: BizHawkEmulator, library: StateLibrary, force: bool = F
 def kits(bridge: Bridge, fixtures: StateLibrary) -> StateLibrary:
     """The library with the test kits in it as well."""
     build_kits(BizHawkEmulator(bridge), fixtures)
+    return fixtures
+
+
+@pytest.fixture(scope="session")
+def foes(bridge: Bridge, fixtures: StateLibrary) -> StateLibrary:
+    """The library with a kit for each enemy the tactics are tried against."""
+    build_foes(BizHawkEmulator(bridge), fixtures)
     return fixtures
 
 

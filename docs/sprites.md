@@ -32,6 +32,8 @@ sprite   2: heart (D8) at (2898,2895)  pickup
 | `height` | Pixels off the ground |
 | `health`, `layer` | As the game stores them |
 | `speed` | The speed the game is moving it at, in pixels a frame, right and down |
+| `facing` | The way it faces, for a guard, an archer or a ball-and-chain trooper. `None` for anything else |
+| `step`, `timer` | Which step of its own routine it is on, and the frames left of that step. What a step's number means differs by kind: see the [tactics](tactics.md) |
 | `box`, `centre` | The part that touches things: x, y, width and height in world pixels |
 
 Helpers: `hostile`, `pickup`, `alive` (in the room and able to matter), `dying`, and `probe`: an unseen sprite a guard sends out to look for Link. A probe has a guard's kind in memory, but it is named "guard's probe", counts as neutral and is not in `state.enemies`.

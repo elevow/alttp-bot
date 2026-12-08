@@ -288,6 +288,7 @@ def verify_memory(emulator: Emulator, library: StateLibrary) -> list[Check]:
     check.when = "west of the hall, where a blue guard has a probe out"
     check.equal(mm.SPRITE_KIND.at(0), 0x41)
     check.equal(mm.SPRITE_PROBE.at(0), 0)  # the guard itself
+    check.equal(mm.SPRITE_FACING.at(0), 2)  # it walks down
     check.equal(mm.SPRITE_KIND.at(10), 0x41)
     check.test(mm.SPRITE_PROBE.at(10), "not 0: a probe", lambda v: v != 0)
 
@@ -298,6 +299,9 @@ def verify_memory(emulator: Emulator, library: StateLibrary) -> list[Check]:
     emulator.step(frames=60)
     check.when = "60 frames later, as the other guard walks left"
     check.equal(mm.SPRITE_SPEED_X.at(1), 0xF4)
+    check.equal(mm.SPRITE_FACING.at(1), 1)  # left
+    check.equal(mm.SPRITE_STEP.at(1), 1)  # walking
+    check.equal(mm.SPRITE_TIMER.at(1), 95)
     check.equal(mm.SPRITE_SPEED_Y.at(1), 0)
     low, high = mm.read_values(emulator, mm.SPRITE_X_LOW.at(1), mm.SPRITE_X_HIGH.at(1))
     emulator.step(frames=32)
@@ -314,6 +318,17 @@ def verify_memory(emulator: Emulator, library: StateLibrary) -> list[Check]:
     check.checks.append(
         Check(mm.SPRITE_SPEED_X.name, check.when, "moved 24 left", moved, moved == 24)
     )
+    check.equal(mm.SPRITE_TIMER.at(1), 63)  # it counts down by one a frame
+    emulator.step(frames=48)
+    check.when = "48 frames later, when the guard has stopped to look about"
+    check.equal(mm.SPRITE_STEP.at(1), 0)
+    check.equal(mm.SPRITE_FACING.at(1), 2)  # down
+
+    library.load(emulator, "castle_throne")
+    emulator.step(frames=2)
+    check.when = "in the throne room, as one blue guard walks right and the other left"
+    check.equal(mm.SPRITE_FACING.at(1), 0)  # right
+    check.equal(mm.SPRITE_FACING.at(2), 1)  # left
     return check.checks
 
 

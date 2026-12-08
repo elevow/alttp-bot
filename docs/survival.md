@@ -52,7 +52,7 @@ A plan is too slow for something about to touch Link. `dodge(state, grid, threat
 
 Health is **low** at a heart and a half or less, or at a third of all Link can have, whichever is more.
 
-The enemies the fighter **knows** are the three kinds it has been tried against: blue guards, green guards and green knife guards. Anything else is never attacked. This is the "enemy type" part of the policy, and it is a short list on purpose.
+The enemies the fighter **knows** are those the [tactics table](tactics.md) gives the sword for: soldiers, archers, the ball-and-chain trooper, rats, bats, snakes, stalfos, popos, octoroks and green eyegores. Anything else is never attacked: a buzzblob, an anti-fairy or a red eyegore in the only way is waited out. The fight itself is the table's too, so an archer's arrows are taken on the shield and a trooper's ball is stood off from.
 
 ## Getting health back
 

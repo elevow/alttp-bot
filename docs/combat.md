@@ -57,6 +57,12 @@ It takes the first of these that applies:
 
 While Link is thrown back or spinning, nothing is pressed.
 
+Three things can be handed to a `Fighter` to change this for one kind of enemy, and the [tactics table](tactics.md) does so:
+
+- **`shield(state, enemy)`** gives the way Link must face to take a shot on his shield. While it gives one, he turns that way, stands, and does not swing. This comes before everything in the list.
+- **`stand_off(enemy)`** gives how many pixels to keep from an enemy for now. While it gives any, he backs off to that distance and waits. This comes next.
+- **`angles(enemy)`** gives the ways he may face when he goes to a stance. If none of those can be reached, any will do.
+
 ## How a fight ends
 
 | `problem` | Meaning |
@@ -99,7 +105,7 @@ The tests under `pytest --emulator` run the first row again and need 19 wins and
 ## What falls short
 
 - **The throne room is lost about one time in twenty.** Link starts there with a heart and a half, and blue guards charge. Two touches kill him. Nothing here looks for hearts or runs away; that is later work.
-- **Only guards have been fought.** Four savestates, three kinds of guard. Enemies that shoot, jump, cannot be hurt from the front, or hurt the sword are not known to the fighter. It will walk up to anything hostile and swing.
+- **A bare `Fighter` knows only how to swing.** It will walk up to anything hostile and swing, a buzzblob included. What to fight, with what and how is in the [tactics table](tactics.md); `tactics.swordsman` and `tactics.Battle` are the ways to fight by it.
 - **Nothing dodges what is thrown or shot.** The fighter looks at sprites' bodies only.
 - **The spin attack is rare, and little tested in the game.** It was used in 2 of 20 fights in the hall and in the throne room, and never in the other two. One spin killed a green guard. One was let go at a guard's [probe](survival.md#threats), which read as a guard at the time and no longer does. Whether charging is worth its two seconds has not been measured.
 - **Only the first sword is modelled.** `SWING` and the damage are its own.

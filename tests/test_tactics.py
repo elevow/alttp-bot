@@ -1,0 +1,352 @@
+"""The tactics table, and fighting and passing by it, on the made-up game."""
+
+from pathlib import Path
+
+import pytest
+
+from alttp_bot import memory_map as mm
+from alttp_bot.combat import Fighter
+from alttp_bot.emulator import Button
+from alttp_bot.gamestate import Facing, GameState
+from alttp_bot.tactics import (
+    SWORD_KINDS,
+    TACTICS,
+    Angle,
+    Battle,
+    Pass,
+    Weapon,
+    angles,
+    behind_shield,
+    markdown_table,
+    stand_off,
+    swordsman,
+    tactic,
+    weapon,
+)
+from dumps import HOUSE_VALUES, sprite, state
+from fightgame import ARROW, Enemy
+from tacticgame import ANTIFAIRY, ARCHER, BUZZBLOB, RED_EYEGORE, TROOPER, TacticGame
+from test_combat import ARENA
+from test_interact import play
+from test_pathfinding import at
+
+START = at(19, 14)
+X, Y = START
+LISTED = {
+    "green soldier": (0x42, 0x4B),
+    "blue soldier": (0x41,),
+    "archer": (0x46,),
+    "ball-and-chain trooper": (0x6A,),
+    "rat": (0x6D,),
+    "bat": (0x6F,),
+    "snake": (0x6E,),
+    "stalfos": (0xA7,),
+    "popo": (0x4E, 0x4F),
+    "anti-fairy": (0x15,),
+    "green eyegore": (0x83,),
+    "red eyegore": (0x84,),
+    "rolling cannonball": (0x50,),
+    "octorok": (0x08, 0x0A),
+    "buzzblob": (0x0D,),
+}
+
+
+def seen(values: dict[mm.Entry, int], **changes: int) -> GameState:
+    """The house, with sprites put into it and entries changed by name."""
+    return state({**HOUSE_VALUES, **values}, **changes)
+
+
+def swung(game: TacticGame) -> bool:
+    return any(Button.B in buttons for buttons in game.pressed)
+
+
+# --- the table ---
+
+
+def test_the_table_has_every_enemy_the_issue_lists() -> None:
+    assert {each.name: each.kinds for each in TACTICS} == LISTED
+    kinds = [kind for each in TACTICS for kind in each.kinds]
+    assert len(kinds) == len(set(kinds))
+    for each in TACTICS:
+        assert each.note and (each.angle is None) == each.avoid_only
+
+
+def test_what_the_table_says_about_the_awkward_ones() -> None:
+    for kind in (0x15, 0x50):  # the anti-fairy and the cannonball
+        found = tactic(kind)
+        assert found is not None and found.avoid_only and found.weapons == ()
+    for kind in (0x84, 0x0D):  # the red eyegore and the buzzblob: the bow and nothing else
+        found = tactic(kind)
+        assert found is not None and found.weapons == (Weapon.BOW,)
+        assert found.angle is Angle.IN_LINE and kind not in SWORD_KINDS
+    archer, green = tactic(0x46), tactic(0x83)
+    assert archer is not None and archer.angle is Angle.HEAD_ON
+    assert green is not None and green.weapons == (Weapon.BOW, Weapon.SWORD)
+    assert tactic(0x09) is None  # a moldorm: not in the table, so kept away from
+
+
+def test_the_weapon_depends_on_what_link_has() -> None:
+    sword = state(sword=1)
+    bow = state(sword=1, bow=2, arrows=5)
+    no_arrows = state(sword=1, bow=2, arrows=0)
+    bare = state()
+    assert weapon(sword, 0x42) is Weapon.SWORD and weapon(bare, 0x42) is None
+    assert weapon(sword, 0x0D) is None and weapon(bow, 0x0D) is Weapon.BOW
+    assert weapon(bow, 0x83) is Weapon.BOW and weapon(no_arrows, 0x83) is Weapon.SWORD
+    assert weapon(bow, 0x84) is Weapon.BOW and weapon(no_arrows, 0x84) is None
+    assert weapon(bow, 0x42) is Weapon.SWORD  # the sword still, with the bow in hand
+    assert weapon(bow, 0x15) is None and weapon(bow, 0x09) is None
+
+
+def test_the_table_prints_a_row_for_each_enemy() -> None:
+    rows = markdown_table().split("\n")
+    assert len(rows) == len(TACTICS) + 2
+    assert rows[0].startswith("| Enemy | Weapon | Come at it | Avoid only |")
+    assert "| buzzblob | bow | in line along a row or column, from a distance | no |" in rows[-1]
+    assert any(row.startswith("| anti-fairy | none | keep away | yes |") for row in rows)
+
+
+# --- what the state says of an enemy ---
+
+
+def test_a_guard_has_a_facing_and_other_sprites_have_none() -> None:
+    values = {**sprite(0, ARCHER, X, Y - 60), **sprite(1, 0x6D, X + 60, Y)}
+    for number, facing in enumerate((Facing.RIGHT, Facing.LEFT, Facing.DOWN, Facing.UP)):
+        values[mm.SPRITE_FACING.at(0)] = values[mm.SPRITE_FACING.at(1)] = number
+        now = seen(values)
+        archer, rat = now.sprite(0), now.sprite(1)
+        assert archer is not None and archer.facing is facing
+        assert rat is not None and rat.facing is None
+
+
+def test_the_step_and_timer_of_a_sprite_are_read() -> None:
+    values = {**sprite(0, ARCHER, X, Y - 60)}
+    values[mm.SPRITE_STEP.at(0)], values[mm.SPRITE_TIMER.at(0)] = mm.ARCHER_DRAWING, 17
+    archer = seen(values).sprite(0)
+    assert archer is not None and (archer.step, archer.timer) == (mm.ARCHER_DRAWING, 17)
+
+
+# --- the shield, the stand-off and the angle ---
+
+
+def archer_state(step: int, timer: int, facing: int = 2, dx: int = 0) -> GameState:
+    """Link, with an archer 60 pixels above him and `dx` to the side."""
+    values = {**sprite(0, ARCHER, X + dx, Y - 60, shape=0x12)}
+    values[mm.SPRITE_STEP.at(0)], values[mm.SPRITE_TIMER.at(0)] = step, timer
+    values[mm.SPRITE_FACING.at(0)] = facing
+    return seen(values, link_x=X, link_y=Y, sword=1)
+
+
+def test_an_archer_drawing_down_the_line_link_is_in_is_faced() -> None:
+    drawing = archer_state(mm.ARCHER_DRAWING, 20)
+    enemy = drawing.sprite(0)
+    assert enemy is not None and behind_shield(drawing, enemy) is Facing.UP
+    soon = archer_state(mm.ARCHER_AIMING, 10)
+    assert behind_shield(soon, soon.enemies[0]) is Facing.UP  # too late to begin a swing
+    early = archer_state(mm.ARCHER_AIMING, 40)
+    assert behind_shield(early, early.enemies[0]) is None  # time for a swing yet
+    resting = archer_state(2, 100)
+    assert behind_shield(resting, resting.enemies[0]) is None
+
+
+def test_an_archer_drawing_some_other_way_is_not() -> None:
+    aside = archer_state(mm.ARCHER_DRAWING, 20, dx=60)
+    assert behind_shield(aside, aside.enemies[0]) is None  # its line misses him
+    away = archer_state(mm.ARCHER_DRAWING, 20, facing=3)
+    assert behind_shield(away, away.enemies[0]) is None  # it faces up, and he is below
+
+
+@pytest.mark.parametrize(
+    ("offset", "speed", "facing"),
+    [
+        ((0, -60), (0, 48), Facing.UP),
+        ((0, 60), (0, -48), Facing.DOWN),
+        ((-60, 8), (48, 0), Facing.LEFT),
+        ((60, 8), (-48, 0), Facing.RIGHT),
+        ((60, -60), (0, 48), None),  # flying down a line that misses him
+        ((0, -60), (0, -48), None),  # flying away from him
+    ],
+)
+def test_an_arrow_in_flight_at_link_is_faced(
+    offset: tuple[int, int], speed: tuple[int, int], facing: Facing | None
+) -> None:
+    values = {
+        **sprite(0, 0x42, X + 200, Y, shape=0x12),
+        **sprite(1, ARROW, X + offset[0], Y + offset[1], speed=speed),
+    }
+    now = seen(values, link_x=X, link_y=Y, sword=1)
+    guard = now.sprite(0)
+    assert guard is not None and behind_shield(now, guard) is facing
+
+
+def test_a_trooper_is_stood_off_from_while_it_spins_and_throws() -> None:
+    for step, room in ((0, 0), (1, 0), (mm.TROOPER_SPINNING, 64), (mm.TROOPER_THROWING, 64)):
+        values = {**sprite(0, TROOPER, X, Y - 60)}
+        values[mm.SPRITE_STEP.at(0)] = step
+        enemy = seen(values).sprite(0)
+        assert enemy is not None and stand_off(enemy) == room
+    values = {**sprite(0, 0x42, X, Y - 60)}
+    values[mm.SPRITE_STEP.at(0)] = mm.TROOPER_SPINNING
+    guard = seen(values).sprite(0)
+    assert guard is not None and stand_off(guard) == 0  # a number that means nothing for a guard
+
+
+def test_an_archer_is_come_at_head_on_and_a_guard_from_anywhere() -> None:
+    facing_down = archer_state(2, 100).enemies[0]
+    assert tuple(angles(facing_down)) == (Facing.UP,)
+    values = {**sprite(0, 0x42, X, Y - 60)}
+    guard = seen(values).sprite(0)
+    assert guard is not None and set(angles(guard)) == set(Facing)
+
+
+# --- fighting by the table ---
+
+
+def test_an_archer_is_killed_from_behind_the_shield() -> None:
+    game = TacticGame(ARENA, START, [Enemy(0, X, Y - 90, health=12, kind=ARCHER)])
+    battle = Battle()
+    reasons = play(game, battle, 3000)
+    assert battle.problem is None and game.enemies == []
+    assert game.health == 24 and game.arrowed == 0 and battle.lost == 0
+    assert game.blocked >= 1
+    assert any(reason.startswith("behind the shield") for reason in reasons)
+    assert battle.used == {Weapon.SWORD} and battle.report["used"] == ["sword"]
+
+
+def test_fought_plainly_the_archer_lands_its_arrows() -> None:
+    game = TacticGame(ARENA, START, [Enemy(0, X, Y - 90, health=12, kind=ARCHER)])
+    fighter = Fighter()
+    play(game, fighter, 3000)
+    assert game.arrowed >= 1 and game.health < 24
+
+
+def test_a_trooper_is_fought_between_its_swings() -> None:
+    game = TacticGame(ARENA, START, [Enemy(0, X, Y - 100, health=16, kind=TROOPER)])
+    battle = Battle()
+    reasons = play(game, battle, 3600)
+    assert battle.problem is None and game.enemies == []
+    assert game.balled == 0 and game.health == 24
+    assert any("back from the ball n chain" in reason for reason in reasons)
+
+
+def test_fought_plainly_the_trooper_lands_its_ball() -> None:
+    game = TacticGame(ARENA, START, [Enemy(0, X, Y - 100, health=16, kind=TROOPER)])
+    fighter = Fighter()
+    play(game, fighter, 3600)
+    assert game.balled >= 1
+
+
+def test_a_buzzblob_is_shot_and_never_swung_at() -> None:
+    game = TacticGame(ARENA, START, [Enemy(0, X + 100, Y - 40, kind=BUZZBLOB)], owned=["bow"])
+    battle = Battle()
+    play(game, battle)
+    assert battle.problem is None and game.enemies == []
+    assert battle.arrows == 1 and battle.swings == 0 and not swung(game)
+    assert game.shocks == 0 and battle.used == {Weapon.BOW}
+
+
+def test_a_buzzblob_is_left_alone_without_the_bow() -> None:
+    game = TacticGame(ARENA, START, [Enemy(0, X + 100, Y - 40, kind=BUZZBLOB)])
+    battle = Battle()
+    play(game, battle)
+    assert battle.problem is None and battle.left == ["buzzblob"]
+    assert battle.reason == "left the buzzblob alone"
+    assert not game.pressed or not any(game.pressed)  # nothing was pressed at all
+    assert game.shocks == 0 and len(game.enemies) == 1
+
+
+def test_a_red_eyegore_takes_the_bow_and_is_left_without_it() -> None:
+    game = TacticGame(
+        ARENA, START, [Enemy(0, X + 100, Y - 40, health=8, kind=RED_EYEGORE)], owned=["bow"]
+    )
+    battle = Battle()
+    play(game, battle)
+    assert battle.problem is None and game.enemies == [] and battle.arrows == 2
+
+    game = TacticGame(ARENA, START, [Enemy(0, X + 100, Y - 40, health=8, kind=RED_EYEGORE)])
+    battle = Battle()
+    play(game, battle)
+    assert battle.problem is None and len(battle.left) == 1 and not swung(game)
+
+
+def test_the_bow_running_dry_leaves_a_bow_enemy_alive_and_says_so() -> None:
+    game = TacticGame(
+        ARENA,
+        START,
+        [Enemy(0, X + 100, Y - 40, health=12, kind=RED_EYEGORE)],
+        owned=["bow"],
+        arrows=2,
+    )
+    battle = Battle()
+    play(game, battle)
+    assert battle.problem is None and battle.arrows == 2
+    assert len(battle.left) == 1 and game.enemies[0].health == 4
+
+
+def test_a_room_of_both_kinds_takes_both_weapons() -> None:
+    enemies = [Enemy(0, X - 60, Y, speed=0.5), Enemy(1, X + 110, Y - 60, kind=BUZZBLOB)]
+    game = TacticGame(ARENA, START, enemies, owned=["bow"])
+    battle = Battle()
+    play(game, battle, 3000)
+    assert battle.problem is None and game.enemies == []
+    assert battle.used == {Weapon.SWORD, Weapon.BOW}
+    assert game.shocks == 0 and battle.swings >= 2 and battle.arrows >= 1
+
+
+def test_an_anti_fairy_in_the_room_does_not_stop_the_rest_being_fought() -> None:
+    enemies = [Enemy(0, X - 60, Y, speed=0.5), Enemy(1, X + 110, Y - 60, kind=ANTIFAIRY)]
+    game = TacticGame(ARENA, START, enemies)
+    battle = Battle()
+    play(game, battle, 3000)
+    assert battle.problem is None and battle.left == ["antifairy"]
+    assert [enemy.kind for enemy in game.enemies] == [ANTIFAIRY]
+
+
+def test_only_the_wanted_are_fought() -> None:
+    enemies = [Enemy(0, X - 60, Y, speed=0), Enemy(1, X + 60, Y, speed=0)]
+    game = TacticGame(ARENA, START, enemies)
+    battle = Battle(lambda enemy: enemy.slot == 1)
+    play(game, battle, 3000)
+    assert battle.problem is None and [enemy.slot for enemy in game.enemies] == [0]
+
+
+def test_a_battle_link_dies_in_is_a_problem() -> None:
+    # A trooper too tough to kill before its ball finds him, and one heart to lose.
+    game = TacticGame(ARENA, START, [Enemy(0, X, Y - 20, health=200, speed=0, kind=TROOPER)])
+    game.health = 8
+    game.routine[0] = [mm.TROOPER_THROWING, 31]
+    game.step()
+    battle = Battle()
+    play(game, battle, 3000)
+    assert battle.problem == "Link died" and game.balled == 1
+
+
+def test_the_swordsman_is_a_fighter_with_the_table_behind_it() -> None:
+    fighter = swordsman(spin=False)
+    assert fighter.angles is angles and fighter.shield is behind_shield
+    assert fighter.stand_off is stand_off and not fighter.spin
+
+
+# --- walking past ---
+
+
+def test_link_walks_past_what_he_cannot_fight_without_a_swing() -> None:
+    game = TacticGame(ARENA, START, [Enemy(0, X - 60, Y, kind=ANTIFAIRY)])
+    goal = (X - 120, Y)
+    walk = Pass(goal)
+    play(game, walk)
+    assert walk.problem is None and walk.lost == 0 and game.touched == 0
+    assert abs(game.px - goal[0]) <= 3 and abs(game.py - goal[1]) <= 3
+    assert not swung(game) and walk.report == {"lost": 0, "dodges": walk.wary.dodges}
+
+
+def test_a_walk_to_where_there_is_no_way_is_a_problem() -> None:
+    game = TacticGame(ARENA, START)
+    walk = Pass((X, at(0, 40)[1]))  # beyond the bottom wall
+    play(game, walk)
+    assert walk.problem is not None and walk.problem.startswith("did not get there")
+
+
+def test_the_documented_table_is_the_table() -> None:
+    page = Path(__file__).parent.parent / "docs" / "tactics.md"
+    assert markdown_table() in page.read_text(encoding="utf-8").replace("\r\n", "\n")

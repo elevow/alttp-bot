@@ -26,6 +26,7 @@ from alttp_bot.pathfinding import NavGrid, Navigator, Reach, sprite_boxes
 from alttp_bot.recovery import Recovery
 from alttp_bot.rooms import RoomObject, RoomObjects, read_room
 from alttp_bot.runlog import Trace
+from alttp_bot.tactics import SWORD_KINDS, swordsman
 from alttp_bot.threat import Threat, Wary, body, gap
 from alttp_bot.tiles import TileGrid, TileReader
 from alttp_bot.transitions import Arrival, Crossing, Entrances, Exit
@@ -34,8 +35,8 @@ from alttp_bot.world import Blocked, Clear, WorldGraph, having
 type Box = tuple[int, int, int, int]
 
 HEART = 8  # health in one heart
-FIGHTABLE = frozenset({0x41, 0x42, 0x4B})  # blue guard, green guard, green knife guard
-"""The enemies the sword fighter has been tried against. Anything else is gone round."""
+FIGHTABLE = SWORD_KINDS
+"""The enemies the tactics table gives the sword for. Anything else is gone round."""
 HEALS = frozenset({0xD8, 0xE3})  # a heart, a fairy
 
 
@@ -577,7 +578,7 @@ class Careful:
                 return Button.NONE
             if choice is Choice.FIGHT and threat is not None:
                 slot = threat.slot
-                self._fighter = Fighter(lambda sprite: sprite.slot == slot, spin=False)
+                self._fighter = swordsman(lambda sprite: sprite.slot == slot, spin=False)
                 self.fights += 1
                 self._note(choice, f"the {threat.name} is standing in the only way")
                 self._retreat = None

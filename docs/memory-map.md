@@ -116,8 +116,11 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `sprite_x_high` | `$7E0D30` | 16 x 1 | High byte of each sprite's X | `SPR0XH` | yes |
 | `sprite_speed_y` | `$7E0D40` | 16 x 1 | Each sprite's speed down, signed, in 16ths of a pixel | `SPR0VY` | yes |
 | `sprite_speed_x` | `$7E0D50` | 16 x 1 | Each sprite's speed right, signed, in 16ths of a pixel | `SPR0VX` | yes |
+| `sprite_step` | `$7E0D80` | 16 x 1 | Which step of its own routine each sprite is on; what a number means differs by kind | `SPR0AI` | yes |
 | `sprite_probe` | `$7E0DB0` | 16 x 1 | For a guard's sprite, not 0 if it is a probe the guard sent out to look for Link | `SPR0MISCC` | yes |
 | `sprite_state` | `$7E0DD0` | 16 x 1 | What each slot is doing. See the SPRITE_ values | `SPR0STATE` | yes |
+| `sprite_facing` | `$7E0DE0` | 16 x 1 | For a guard, an archer or a trooper, the way it faces: 0 right, 1 left, 2 down, 3 up | `SPR0MISCD` | yes |
+| `sprite_timer` | `$7E0DF0` | 16 x 1 | Counts down to the end of the step each sprite is on | `SPR0TIMERA` | yes |
 | `sprite_kind` | `$7E0E20` | 16 x 1 | What each sprite is | `SPR0ID` | yes |
 | `sprite_health` | `$7E0E50` | 16 x 1 | Each sprite's health | `SPR0HP` | yes |
 | `sprite_recoil` | `$7E0EA0` | 16 x 1 | Counts down while each sprite is knocked back | `SPR0KNBTM` | yes |

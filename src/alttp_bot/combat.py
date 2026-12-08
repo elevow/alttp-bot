@@ -12,7 +12,7 @@ reach, and steps back from anything about to touch him.
 """
 
 import itertools
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Self
@@ -195,6 +195,12 @@ class Fighter:
 
     `wanted` picks which enemies to fight; left out, it is every hostile sprite
     that is alive. `path` makes the first target whatever stands on that way.
+    `angles` gives, for an enemy, the ways Link may face as he goes in to strike
+    it; left out, or if none of them can be got to, it is any way. `shield`
+    gives, for an enemy, the way Link must face and stand, with his sword away,
+    to take what it is about to shoot on his shield; None when nothing is coming.
+    `stand_off` gives, for an enemy, how many pixels Link must keep from it for
+    now, because of what it is doing; 0 when he may go in.
     """
 
     def __init__(
@@ -204,8 +210,18 @@ class Fighter:
         path: Sequence[Point] = (),
         spin: bool = True,
         timeout: int = 3600,
+        angles: Callable[[Sprite], Collection[Facing]] | None = None,
+        shield: Callable[[GameState, Sprite], Facing | None] | None = None,
+        stand_off: Callable[[Sprite], int] | None = None,
     ) -> None:
         self.wanted = wanted
+        self.angles = angles
+        self.shield = shield
+        self.stand_off = stand_off
+        self.stood_off = 0
+        """Frames spent keeping back from an enemy that could not be gone in on."""
+        self.shielded = 0
+        """Frames spent standing behind the shield."""
         self.path = tuple(path)
         self.spin = spin
         self.timeout = timeout
@@ -311,6 +327,28 @@ class Fighter:
         if self._busy or link.swinging:
             self.reason = "swinging"
             return Button.NONE
+        if self.shield is not None:
+            # 0. Something is about to be shot at him: face it, and keep the sword away.
+            for enemy in enemies:
+                facing = self.shield(state, enemy)
+                if facing is not None:
+                    self._navigator = None
+                    self.shielded += 1
+                    self.reason = f"behind the shield, facing the {enemy.name}"
+                    return Button.NONE if link.facing is facing else BUTTON[facing]
+        if self.stand_off is not None:
+            # 0. An enemy is doing something that reaches further than the sword: keep back.
+            for enemy in sorted(enemies, key=lambda enemy: gap(body, enemy.box)):
+                room = self.stand_off(enemy)
+                if not room:
+                    continue
+                self._navigator = None
+                self.stood_off += 1
+                if gap(body, enemy.box) >= room:
+                    self.reason = f"keeping back from the {enemy.name}"
+                    return Button.NONE
+                self.reason = f"getting back from the {enemy.name}"
+                return self._away(link, enemy, grid)
 
         # 1. Anything a swing would reach, the way Link faces now: swing.
         for enemy in sorted(enemies, key=lambda enemy: gap(body, enemy.box)):
@@ -454,13 +492,17 @@ class Fighter:
         layer = min(link.layer, 1)
         ahead = self._future(target, 0 if target.recoil else _LOOK_AHEAD)
         reach = self._reach(link, grid)
+        allowed = set(Facing) if self.angles is None else set(self.angles(target))
         spots = []
-        for facing in Facing:
-            for x, y in stances(facing, ahead):
-                frames = reach.frames_to(x, y, layer)
-                if frames is not None:
-                    spots.append((frames, facing.value, facing, (x, y)))
-                    break
+        for facings in (allowed, set(Facing) - allowed):
+            for facing in sorted(facings):
+                for x, y in stances(facing, ahead):
+                    frames = reach.frames_to(x, y, layer)
+                    if frames is not None:
+                        spots.append((frames, facing.value, facing, (x, y)))
+                        break
+            if spots:
+                break
         if not spots:
             # No way to anywhere a swing would reach it from. Only if that lasts is it left alone.
             count = self._no_way.get(target.slot, 0) + 1
@@ -527,10 +569,21 @@ def fight(
     path: Iterable[Point] = (),
     spin: bool = True,
     timeout: int = 3600,
+    angles: Callable[[Sprite], Collection[Facing]] | None = None,
+    shield: Callable[[GameState, Sprite], Facing | None] | None = None,
+    stand_off: Callable[[Sprite], int] | None = None,
     on_frame: Callable[[GameState, Button, Fighter], None] | None = None,
 ) -> Fighter:
     """Fight until no wanted enemy is left, stepping the game. Check `fighter.problem`."""
-    fighter = Fighter(wanted, path=tuple(path), spin=spin, timeout=timeout)
+    fighter = Fighter(
+        wanted,
+        path=tuple(path),
+        spin=spin,
+        timeout=timeout,
+        angles=angles,
+        shield=shield,
+        stand_off=stand_off,
+    )
     state = GameState.read(emulator)
     while True:
         buttons = fighter.update(state, tiles.update(emulator, state))

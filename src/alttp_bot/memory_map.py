@@ -459,14 +459,29 @@ SPRITE_SPEED_Y = _sprite(
 SPRITE_SPEED_X = _sprite(
     "sprite_speed_x", 0x7E0D50, "SPR0VX", "Each sprite's speed right, signed, in 16ths of a pixel"
 )
+SPRITE_STEP = _sprite(
+    "sprite_step",
+    0x7E0D80,
+    "SPR0AI",
+    "Which step of its own routine each sprite is on; what a number means differs by kind",
+)
 SPRITE_PROBE = _sprite(
     "sprite_probe",
     0x7E0DB0,
     "SPR0MISCC",
     "For a guard's sprite, not 0 if it is a probe the guard sent out to look for Link",
 )
+SPRITE_FACING = _sprite(
+    "sprite_facing",
+    0x7E0DE0,
+    "SPR0MISCD",
+    "For a guard, an archer or a trooper, the way it faces: 0 right, 1 left, 2 down, 3 up",
+)
 SPRITE_STATE = _sprite(
     "sprite_state", 0x7E0DD0, "SPR0STATE", "What each slot is doing. See the SPRITE_ values"
+)
+SPRITE_TIMER = _sprite(
+    "sprite_timer", 0x7E0DF0, "SPR0TIMERA", "Counts down to the end of the step each sprite is on"
 )
 SPRITE_KIND = _sprite("sprite_kind", 0x7E0E20, "SPR0ID", "What each sprite is")
 SPRITE_HEALTH = _sprite("sprite_health", 0x7E0E50, "SPR0HP", "Each sprite's health")
@@ -497,6 +512,18 @@ SPRITE_FALLING_2 = 0x05
 SPRITE_DYING = 0x06
 SPRITE_BURNING = 0x07
 SPRITE_SPAWNING = 0x08
+FACING_KINDS = frozenset(range(0x41, 0x4C)) | {0x6A}
+"""The guards, archers and troopers, whose SPRITE_FACING is the way they face."""
+SPRITE_FACES = (FACING_RIGHT, FACING_LEFT, FACING_DOWN, FACING_UP)
+"""Link's facing value for each value of SPRITE_FACING."""
+ARCHER_AIMING = 4
+"""SPRITE_STEP of an archer standing to aim, for 60 frames."""
+ARCHER_DRAWING = 5
+"""SPRITE_STEP of an archer drawing its bow, for 24 frames. The arrow leaves half way."""
+TROOPER_SPINNING = 2
+"""SPRITE_STEP of a ball-and-chain trooper spinning its ball, for 48 frames or more."""
+TROOPER_THROWING = 3
+"""SPRITE_STEP of a ball-and-chain trooper throwing its ball at Link, for 31 frames."""
 GUARDS_WITH_PROBES = frozenset({0x41, 0x42, 0x43})  # blue, green and red guards
 SPRITE_ACTIVE = 0x09
 SPRITE_CARRIED = 0x0A  # held over Link's head

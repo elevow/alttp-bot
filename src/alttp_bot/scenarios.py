@@ -30,6 +30,8 @@ from alttp_bot.pathfinding import NavGrid, Navigator, Reach, Spot, sprite_boxes
 from alttp_bot.rooms import DoorKind, RoomObjects, read_room
 from alttp_bot.runlog import Trace
 from alttp_bot.survival import HEART, Careful, Persistent
+from alttp_bot.tactics import Battle, Pass
+from alttp_bot.threat import PROJECTILES
 from alttp_bot.tiles import OverworldTables, TileGrid, TileReader
 from alttp_bot.transitions import Crossing, Entrances, Exit, ExitKind, find_exits
 from alttp_bot.world import Blocked, Clear, WorldGraph, having, load_graph
@@ -487,6 +489,7 @@ class Errand:
                         got=got,
                         frames=doing.frames,
                         **({"under": str(under)} if under is not None else {}),
+                        **getattr(doing, "report", {}),
                     )
                 reader.invalidate()
                 doing = None
@@ -1078,7 +1081,88 @@ ITEM_ERRANDS: dict[str, tuple[str, str, Errand, int]] = {
         900,
     ),
 }
-for _name, (_what, _state, _errand, _budget) in {**ERRANDS, **ITEM_ERRANDS}.items():
+
+
+def _battle(state: GameState, grid: TileGrid, room: RoomObjects | None) -> Doing | None:
+    return Battle()
+
+
+def _past(spot: Point) -> Chooser:
+    return lambda state, grid, room: Pass(spot)
+
+
+def _none_left(state: GameState) -> bool:
+    return not [enemy for enemy in state.enemies if enemy.kind not in PROJECTILES]
+
+
+def _unhurt(state: GameState) -> bool:
+    return state.link.health == state.link.max_health
+
+
+def _fought(what: str, state: str, budget: int = 2400) -> tuple[str, str, Errand, int]:
+    return (
+        what,
+        state,
+        Errand("kill every enemy by the table", lambda: [_battle], _none_left),
+        budget,
+    )
+
+
+def _passed(what: str, state: str, spot: Point) -> tuple[str, str, Errand, int]:
+    return (what, state, Errand("get past unhurt", lambda: [_past(spot)], _unhurt), 1800)
+
+
+_LANE_END = (600, 3360)  # the west end of the top of the castle's hall
+_PLAZA_END = (2006, 2024)  # the far corner of the ground before the castle's door
+# One scenario for each enemy in the tactics table. The three with soldiers start from
+# real savestates. The rest start from test kits with the enemy written into an emptied
+# room, because no savestate reaches where it lives. `pytest --emulator` makes the kits.
+TACTIC_ERRANDS: dict[str, tuple[str, str, Errand, int]] = {
+    "tactic_green_soldiers": _fought(
+        "Kill the green soldier and the two with knives in the castle's hall", "castle_hall"
+    ),
+    "tactic_blue_soldiers": _fought(
+        "Kill the two blue soldiers in the throne room", "castle_throne"
+    ),
+    "tactic_outdoor_soldiers": _fought(
+        "Kill the three green soldiers on the ground before the castle's door", "castle_door"
+    ),
+    "tactic_archer": _fought("Kill an archer, taking its arrows on the shield", "foe_archer"),
+    "tactic_trooper": _fought(
+        "Kill a ball-and-chain trooper, standing off while it swings", "foe_trooper", 3000
+    ),
+    "tactic_rat": _fought("Kill a rat", "foe_rat"),
+    "tactic_bat": _fought("Kill a bat", "foe_bat"),
+    "tactic_snake": _fought("Kill a snake", "foe_snake"),
+    "tactic_stalfos": _fought("Kill a stalfos", "foe_stalfos"),
+    "tactic_popo": _fought("Kill a popo", "foe_popo"),
+    "tactic_octorok": _fought("Kill an octorok", "foe_octorok"),
+    "tactic_green_eyegore": _fought("Shoot a green eyegore dead", "foe_green_eyegore_bow"),
+    "tactic_green_eyegore_sword": _fought(
+        "Kill a green eyegore with the sword, having no bow", "foe_green_eyegore"
+    ),
+    "tactic_red_eyegore": _fought("Shoot a red eyegore dead", "foe_red_eyegore_bow"),
+    "tactic_buzzblob": _fought("Shoot a buzzblob dead, and never swing at it", "foe_buzzblob_bow"),
+    "avoid_antifairy": _passed(
+        "Walk the top of the hall past an anti-fairy", "past_antifairy", _LANE_END
+    ),
+    "avoid_cannonball": _passed(
+        "Walk the top of the hall with a cannonball rolling down it", "past_cannonball", _LANE_END
+    ),
+    "avoid_red_eyegore": _passed(
+        "Walk past a red eyegore, having no bow to fight it with", "past_red_eyegore", _LANE_END
+    ),
+    "avoid_buzzblob": _passed(
+        "Cross the ground before the castle's door past a buzzblob, having no bow",
+        "past_buzzblob",
+        _PLAZA_END,
+    ),
+}
+for _name, (_what, _state, _errand, _budget) in {
+    **ERRANDS,
+    **ITEM_ERRANDS,
+    **TACTIC_ERRANDS,
+}.items():
     register(
         Scenario(
             name=_name,

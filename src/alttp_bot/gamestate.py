@@ -84,7 +84,10 @@ STATE_ENTRIES: tuple[mm.Entry, ...] = (
     mm.SPRITE_HEALTH,
     mm.SPRITE_RECOIL,
     mm.SPRITE_DAMAGE_TIMER,
+    mm.SPRITE_STEP,
     mm.SPRITE_PROBE,
+    mm.SPRITE_FACING,
+    mm.SPRITE_TIMER,
     mm.SPRITE_LAYER,
     mm.SPRITE_COLLISION,
     mm.SPRITE_Z,
@@ -421,6 +424,12 @@ class Sprite:
     """Counts down after it is hit."""
     probe: bool = False
     """An unseen thing a guard sends out to look for Link. It does no harm."""
+    facing: Facing | None = None
+    """The way it faces, for a guard or an archer. None for anything else."""
+    step: int = 0
+    """Which step of its own routine it is on. What a number means differs by kind."""
+    timer: int = 0
+    """Counts down to the end of that step."""
 
     @property
     def name(self) -> str:
@@ -482,7 +491,8 @@ def _sprites(memory: mm.MemoryView, plane: Plane) -> tuple[Sprite, ...]:
     health, layers = table(mm.SPRITE_HEALTH), table(mm.SPRITE_LAYER)
     collision, z = table(mm.SPRITE_COLLISION), table(mm.SPRITE_Z)
     recoil, damage = table(mm.SPRITE_RECOIL), table(mm.SPRITE_DAMAGE_TIMER)
-    probes = table(mm.SPRITE_PROBE)
+    probes, faces = table(mm.SPRITE_PROBE), table(mm.SPRITE_FACING)
+    steps, timers = table(mm.SPRITE_STEP), table(mm.SPRITE_TIMER)
     return tuple(
         Sprite(
             slot=slot,
@@ -497,6 +507,13 @@ def _sprites(memory: mm.MemoryView, plane: Plane) -> tuple[Sprite, ...]:
             recoil=recoil[slot],
             damage_timer=damage[slot],
             probe=kinds[slot] in mm.GUARDS_WITH_PROBES and probes[slot] != 0,
+            facing=(
+                Facing(mm.SPRITE_FACES[faces[slot]])
+                if kinds[slot] in mm.FACING_KINDS and faces[slot] < len(mm.SPRITE_FACES)
+                else None
+            ),
+            step=steps[slot],
+            timer=timers[slot],
         )
         for slot in range(mm.SPRITE_SLOTS)
         if states[slot] != mm.SPRITE_EMPTY
