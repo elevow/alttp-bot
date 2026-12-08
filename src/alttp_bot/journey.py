@@ -18,7 +18,9 @@ from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import GameState, Screen
 from alttp_bot.movement import BUTTON, Outcome, Turner
 from alttp_bot.pathfinding import NavGrid, Navigator, Reach, sprite_boxes
+from alttp_bot.recovery import Recovery, Watchdog
 from alttp_bot.rooms import read_room
+from alttp_bot.runlog import Trace
 from alttp_bot.states import StateLibrary
 from alttp_bot.tiles import TileGrid, TileReader
 from alttp_bot.transitions import Crossing, Entrances, beside, find_exits
@@ -29,6 +31,7 @@ _CUT = ((Button.B, 2), (Button.NONE, 40))
 _LOOK = 300  # frames to wait for a place to be readable before giving up
 _TALK = 900  # frames of text boxes on one edge before giving up
 _TAP = (2, 6)  # a text box wants A pressed for 2 frames, then let go for 6
+_BUDGET = (3, 1200)  # an edge gets this many times its estimate, and this many frames more
 
 
 class Clearing:
@@ -49,6 +52,8 @@ class Clearing:
         self.clear = clear
         self.problem: str | None = None
         self.reason = f"going to the bush at ({x},{y})"
+        self.reread = False
+        """True for the one update on which the tiles should be read afresh."""
         self._navigator: Navigator | None = None
         self._turner: Turner | None = None
         self._presses: list[tuple[Button, int]] = []
@@ -66,10 +71,12 @@ class Clearing:
         return self.problem is not None or not self._presses
 
     def update(self, state: GameState, grid: TileGrid | None) -> Button:
+        self.reread = False
         if self.done or self._navigator is None or self._turner is None:
             return Button.NONE
         if not self._navigator.done:
             buttons = self._navigator.update(state, grid, sprite_boxes(state) if grid else ())
+            self.reread = self._navigator.reread
             self.reason = self._navigator.reason
             if not self._navigator.done:
                 return buttons
@@ -93,6 +100,12 @@ class Traveller:
     Call `update` once a frame with the emulator and hold the buttons it gives.
     When `done` is set, `problem` is None if Link is in the plan's last region.
     `taken` counts the edges finished, and `reason` says what it is doing.
+
+    Each edge has a budget of frames. An edge that fails or runs out of budget
+    is tried once more if Link is still where it starts. After that it is given
+    up, and a new route to the plan's goal is asked of the graph, from wherever
+    Link is and without that edge. When there is none, the journey ends with
+    the problem. `recoveries` lists what was done, and so does the `trace`.
     """
 
     def __init__(
@@ -102,6 +115,7 @@ class Traveller:
         tiles: TileReader,
         entrances: Entrances | None = None,
         have: Iterable[str] = (),
+        trace: Trace | None = None,
     ) -> None:
         self.graph = graph
         self.have = frozenset(have)
@@ -109,8 +123,12 @@ class Traveller:
         self.lacking: tuple[Need, ...] = ()
         """What the edge it stopped at needs and Link does not have."""
         self.edges = tuple(plan.edges if isinstance(plan, Plan) else plan)
+        self.goal = plan.goal if isinstance(plan, Plan) else None
+        """The region to end in, if a plan was given. Without one no other way is looked for."""
+        self.vanilla = isinstance(plan, Plan) and plan.vanilla
         self.tiles = tiles
         self.entrances = entrances
+        self.trace = trace
         self.taken = 0
         self.done = not self.edges
         self.problem: str | None = None
@@ -118,22 +136,95 @@ class Traveller:
         self.frames = 0
         self.target: tuple[int, int] | None = None
         """Where on the map it is heading, for drawing."""
+        self.recoveries: list[str] = []
+        """What was done about being stuck, in order."""
+        self.watchdog: Watchdog | None = None
+        """The budget of the edge being taken."""
         self._clears: list[Clear] | None = None
         self._clearing: Clearing | None = None
         self._crossing: Crossing | None = None
         self._navigator: Navigator | None = None
         self._waited = 0
         self._talked = 0
+        self._told = 0
+        self._stuck: tuple[str, bool] | None = None
+        self._retried: set[Edge] = set()
+        self._shut: set[Edge] = set()
 
     @property
     def edge(self) -> Edge | None:
         """The edge being taken."""
         return self.edges[self.taken] if self.taken < len(self.edges) else None
 
+    def _note(self, kind: str, text: str, **details: object) -> None:
+        self.recoveries.append(text)
+        if self.trace is not None:
+            self.trace.event(kind, **details)
+
+    def _tell(self, recoveries: Sequence[Recovery]) -> None:
+        """Pass on what the walk in hand has newly done about being stuck."""
+        for recovery in recoveries[self._told :]:
+            self._note(
+                "stuck", str(recovery), what=recovery.what, at=list(recovery.at), why=recovery.why
+            )
+        self._told = len(recoveries)
+
     def _fail(self, problem: str) -> Button:
         edge = self.edge
         self.done, self.problem = True, f"{edge}: {problem}" if edge else problem
         self.reason = self.problem
+        return Button.NONE
+
+    def _drop(self) -> None:
+        """Forget everything about the try at the edge in hand."""
+        self._clears = self._clearing = self._crossing = self._navigator = None
+        self._talked = self._told = 0
+        self.watchdog = None
+
+    def _give_up(self, problem: str, retry: bool = True) -> Button:
+        """The edge in hand did not work. Decide what next once Link can look round."""
+        self._drop()
+        self._stuck = (problem, retry)
+        self.tiles.invalidate()
+        self.reason = problem
+        return Button.NONE
+
+    def _recover(self, state: GameState, grid: TileGrid) -> Button:
+        edge = self.edge
+        assert edge is not None and self._stuck is not None
+        problem, retry = self._stuck
+        self._stuck = None
+        region = self.graph.locate(state, grid)
+        if region is not None and region.key == edge.source and retry and edge not in self._retried:
+            self._retried.add(edge)
+            self._note(
+                "retry", f"{edge}: {problem}; trying it again", edge=str(edge), problem=problem
+            )
+            self.reason = f"trying again: {edge}"
+            return Button.NONE
+        self._shut.add(edge)
+        if self.goal is None or region is None:
+            return self._fail(problem)
+        plan = self.graph.route(
+            region.key,
+            self.goal,
+            having(state) | self.have,
+            vanilla=self.vanilla,
+            avoid=self._shut,
+        )
+        if isinstance(plan, Blocked):
+            return self._fail(f"{problem}; and there is no other way: {plan}")
+        self._note(
+            "reroute",
+            f"{edge}: {problem}; going another way from {region.key}, {len(plan.edges)} edges",
+            edge=str(edge),
+            problem=problem,
+            start=region.key,
+            edges=len(plan.edges),
+        )
+        self.edges = (*self.edges[: self.taken], *plan.edges)
+        self.done = not plan.edges
+        self.reason = f"going another way to {self.goal}"
         return Button.NONE
 
     def _arrived(self, state: GameState, grid: TileGrid) -> Button:
@@ -142,10 +233,9 @@ class Traveller:
         region = self.graph.locate(state, grid)
         if region is None or region.key != edge.target:
             where = region.key if region else f"{state.location.name}, in no region of the graph"
-            return self._fail(f"came out in {where}")
+            return self._give_up(f"came out in {where}")
         self.taken += 1
-        self._clears = self._crossing = self._navigator = None
-        self._talked = 0
+        self._drop()
         self.have = self.graph.arrive(region.key, self.have)
         self.done = self.taken == len(self.edges)
         self.reason = f"in {region.name}"
@@ -161,14 +251,21 @@ class Traveller:
         grid = self.tiles.update(emulator, state)
         if state.screen in (Screen.DYING, Screen.GAME_OVER):
             return self._fail("Link died")
+        if self.watchdog is not None and self.watchdog.tick():
+            late = str(self.watchdog)
+            self._note("watchdog", late, goal=self.watchdog.goal, budget=self.watchdog.budget)
+            return self._give_up(f"not done within {self.watchdog.budget} frames", retry=False)
 
         if self._crossing is not None:
             buttons = self._crossing.update(state, grid, sprite_boxes(state) if grid else ())
+            if self._crossing.reread:
+                self.tiles.invalidate()
+            self._tell(self._crossing.recoveries)
             self.reason = self._crossing.reason
             if not self._crossing.done:
                 return buttons
             if self._crossing.problem:
-                return self._fail(self._crossing.problem)
+                return self._give_up(self._crossing.problem)
             assert grid is not None
             return self._arrived(state, grid)
 
@@ -187,6 +284,8 @@ class Traveller:
             self.reason = "waiting to look round"
             return Button.NONE
         self._waited = 0
+        if self._stuck is not None:
+            return self._recover(state, grid)
         link = state.link
         target = self.graph.region(edge.target)
 
@@ -196,6 +295,7 @@ class Traveller:
             if self.lacking:
                 needs = ", ".join(need_text(need) for need in self.lacking)
                 return self._fail(f"needs {needs}, which Link does not have")
+            self.watchdog = Watchdog(str(edge), _BUDGET[0] * edge.frames + _BUDGET[1])
             self._clears = list(edge.first)
             if edge.kind is None and target.anchor is not None:
                 # A walk whose way is already open needs nothing cleared.
@@ -204,11 +304,13 @@ class Traveller:
                     self._clears = []
         if self._clearing is not None:
             buttons = self._clearing.update(state, grid)
+            if self._clearing.reread:
+                self.tiles.invalidate()
             self.reason = self._clearing.reason
             if not self._clearing.done:
                 return buttons
             if self._clearing.problem:
-                return self._fail(self._clearing.problem)
+                return self._give_up(self._clearing.problem)
             self._clearing = None
             self.tiles.invalidate()  # the tiles under the bush have changed
             return Button.NONE
@@ -224,18 +326,21 @@ class Traveller:
                 self._navigator = Navigator(target.anchor, target.layer)
                 self.target = target.anchor
             buttons = self._navigator.update(state, grid, sprite_boxes(state))
+            if self._navigator.reread:
+                self.tiles.invalidate()
+            self._tell(self._navigator.recoveries)
             self.reason = self._navigator.reason
             if not self._navigator.done:
                 return buttons
             if self._navigator.outcome is not Outcome.ARRIVED:
-                return self._fail(f"did not get there: {self._navigator.reason}")
+                return self._give_up(f"did not get there: {self._navigator.reason}")
             return self._arrived(state, grid)
 
         reach = NavGrid(grid).reach((link.x, link.y, link.layer))
         room = read_room(emulator, state, grid) if state.is_indoors else None
         exit_ = edge.choose(find_exits(reach, state, room, self.entrances))
         if exit_ is None:
-            return self._fail(f"no such {edge.by} can be reached from here")
+            return self._give_up(f"no such {edge.by} can be reached from here", retry=False)
         self._crossing = Crossing(exit_)
         self.target = exit_.spot
         self.reason = self._crossing.reason
@@ -253,6 +358,8 @@ class Travelled:
     problem: str | None = None
     lacking: tuple[Need, ...] = ()
     """What the edge it stopped at needs and Link does not have."""
+    recoveries: tuple[str, ...] = ()
+    """What was done about being stuck on the way."""
 
     @property
     def arrived(self) -> bool:
@@ -267,15 +374,21 @@ def travel(
     entrances: Entrances | None = None,
     have: Iterable[str] = (),
     on_frame: Callable[[Button, Traveller], None] | None = None,
+    trace: Trace | None = None,
 ) -> Travelled:
     """Follow a plan, stepping the game until Link is at its end or it has failed."""
-    traveller = Traveller(graph, plan, tiles, entrances, have)
+    traveller = Traveller(graph, plan, tiles, entrances, have, trace)
     while True:
         buttons = traveller.update(emulator)
         if traveller.done:
             state = GameState.read(emulator)
             return Travelled(
-                traveller.taken, traveller.frames, state, traveller.problem, traveller.lacking
+                traveller.taken,
+                traveller.frames,
+                state,
+                traveller.problem,
+                traveller.lacking,
+                tuple(traveller.recoveries),
             )
         if on_frame:
             on_frame(buttons, traveller)

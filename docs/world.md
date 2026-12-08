@@ -109,6 +109,7 @@ The second is how a real run would use it, and it is safe to. The traveller chec
 | `regions` | The regions it passes through |
 | `frames` | The edges' estimates added up |
 | `have` | What Link is expected to have at the end |
+| `vanilla` | Whether it was planned with `vanilla=True`. A new route planned on the way is planned the same |
 | `unchecked` | The edges on it the validator has not walked |
 | `describe(graph)` | The plan as numbered steps |
 
@@ -134,6 +135,8 @@ For each edge it:
 4. finds the region Link is now in, and stops if it is not the one the edge named.
 
 Text boxes on the way are pressed past.
+
+An edge that fails is tried once more, and then given up: the traveller asks the graph for another route to the plan's goal from wherever Link is, without that edge. Each edge also has a budget of frames. [Getting unstuck](recovery.md#the-traveller-try-again-then-go-another-way) has the rules. `Travelled.recoveries` lists what was done on the way.
 
 ## Checking the graph against the game
 

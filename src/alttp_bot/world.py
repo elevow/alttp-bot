@@ -142,6 +142,8 @@ class Plan:
     """About how long it takes, from the edges' own estimates."""
     have: frozenset[str]
     """What Link is expected to have at the end."""
+    vanilla: bool = False
+    """Whether it counts on what the unrandomized game gives on the way."""
 
     @property
     def regions(self) -> tuple[str, ...]:
@@ -254,7 +256,7 @@ class WorldGraph:
                 while (step := came[node]) is not None:
                     node, edge = step
                     edges.append(edge)
-                return Plan(start, goal, tuple(reversed(edges)), cost, held)
+                return Plan(start, goal, tuple(reversed(edges)), cost, held, vanilla)
             for edge in self._out[here]:
                 if edge in avoid:
                     continue

@@ -114,13 +114,15 @@ It plans again:
 - **when the tiles change.** A new grid with the same tiles in it does not count.
 - **when a box to avoid moves onto the way ahead**, at once. If the way already had to go through one, it looks again every 15 frames in case a better way has opened.
 - **after stairs, a hop, or a hit**, from wherever the game leaves Link.
-- **when a walk is blocked.** Any box to avoid that Link is up against at that moment counts as solid for the next 3 seconds, so the next plan goes round it.
+- **when a walk is blocked.** Any box to avoid that Link is up against at that moment counts as solid for the next 3 seconds or until it moves, so the next plan goes round it.
+
+A walk blocked again in the same place is dealt with step by step: back off, read the tiles again, take the place for a wall, and at last give up. [Getting unstuck](recovery.md) has the whole of it.
 
 | Outcome | When |
 |---|---|
 | `ARRIVED` | Link is at the goal, on the goal's layer |
 | `UNREACHABLE` | There is no way |
-| `BLOCKED` | There should be a way, but walking it failed 9 times |
+| `BLOCKED` | There should be a way, but Link was stopped four times in one place or 9 times in all, or something stood in the only way for 300 frames |
 | `TIMED_OUT` | Three times the route's estimate, and 600 frames more |
 | `INTERRUPTED` | A text box opened, or Link left the room or area |
 
@@ -147,7 +149,7 @@ With the [overlay](debugging.md#the-overlay) on, the `path` layer draws the wayp
 Under `pytest --emulator`, in the six indoor [savestates](tiles.md#how-it-was-checked), which are five rooms, and four outdoor ones:
 
 - **Doors.** In each room the doors found reachable are the ones listed in the test, 14 in all, and a route is planned from every one of them to every other. Link is then walked from where he stands to each of the 14. He arrives within a pixel at 13.
-- **The fourteenth door** is the throne room's, which has the mantle standing in front of it. The tiles know nothing of the mantle, so a way is planned, Link walks into it, it is taken as solid, and the door is reported unreachable.
+- **The fourteenth door** is the throne room's, which has the mantle standing in front of it. The tiles know nothing of the mantle, so a way is planned, Link walks into it, it is taken as solid, Link waits for it to move, and the walk is reported blocked.
 - **Stairs.** In the room west of the hall Link goes down to the other layer and back. The game lets go of him within 3 pixels of where the plan said.
 - **A ledge.** Link hops off the ledge below his house and lands on the exact pixel planned. From below, no route uses the ledge to get back up.
 - **Unreachable.** From inside the castle's walled garden, the castle's front steps are reported unreachable without a frame being walked.

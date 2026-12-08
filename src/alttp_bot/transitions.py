@@ -21,6 +21,7 @@ from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import GameState, Location, Screen
 from alttp_bot.movement import BUTTON, OPPOSITE, Outcome, Point
 from alttp_bot.pathfinding import Box, Costs, NavGrid, Navigator, Reach, sprite_boxes
+from alttp_bot.recovery import Recovery
 from alttp_bot.rom import RomError, read_rom
 from alttp_bot.rooms import DoorKind, RoomObjects, read_room
 from alttp_bot.tiles import TILE, TileGrid, TileReader
@@ -350,6 +351,9 @@ class Crossing:
     game takes over, and then waits. A text box that comes up on the way in or
     once Link is through is pressed past, if `talk` is set. The wait is over
     when the place has changed and Link has been in control for a few frames.
+
+    `recoveries` lists what the walk to the exit did about being stuck. When
+    `reread` is True, whoever owns the tile reader should make it read afresh.
     """
 
     def __init__(self, exit_: Exit, *, talk: bool = True, costs: Costs | None = None) -> None:
@@ -360,6 +364,8 @@ class Crossing:
         self.reason = f"going to the {exit_}"
         self.frames = 0
         self.left: str | None = None
+        self.reread = False
+        """True for the one update on which the tiles should be read afresh."""
         self._navigator = Navigator(exit_.spot, exit_.layer, costs=costs)
         self._leaning = 0
         self._waiting = 0
@@ -372,6 +378,7 @@ class Crossing:
         return Button.NONE
 
     def update(self, state: GameState, grid: TileGrid | None, avoid: Sequence[Box] = ()) -> Button:
+        self.reread = False
         if self.done:
             return Button.NONE
         self.frames += 1
@@ -401,6 +408,7 @@ class Crossing:
             return Button.NONE
         if not self._navigator.done:
             buttons = self._navigator.update(state, grid, avoid)
+            self.reread = self._navigator.reread
             if not self._navigator.done:
                 self.reason = self._navigator.reason
                 return buttons
@@ -413,6 +421,10 @@ class Crossing:
         # Held even while the game has hold of Link: a pit draws him in only as
         # long as he keeps walking into it.
         return self.exit.button
+
+    @property
+    def recoveries(self) -> list[Recovery]:
+        return self._navigator.recoveries
 
     def arrival(self, state: GameState) -> Arrival:
         return Arrival(
@@ -441,6 +453,8 @@ def take(
         grid = tiles.update(emulator, state)
         boxes = sprite_boxes(state) if avoid_sprites and grid is not None else ()
         buttons = crossing.update(state, grid, boxes)
+        if crossing.reread:
+            tiles.invalidate()
         if crossing.done:
             return crossing.arrival(state)
         if on_frame:

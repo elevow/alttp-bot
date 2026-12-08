@@ -8,7 +8,7 @@ from alttp_bot.config import load_config
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import Facing, GameState
 from alttp_bot.harness import Controller, Scenario
-from alttp_bot.journey import Clearing
+from alttp_bot.journey import Clearing, Traveller
 from alttp_bot.memory_map import MODE_OVERWORLD, ROOM_ITEMS_TAKEN
 from alttp_bot.movement import Mover, Outcome, Point, Turner
 from alttp_bot.newgame import LINKS_HOUSE, game_mode
@@ -17,7 +17,7 @@ from alttp_bot.rooms import RoomObjects, read_room
 from alttp_bot.runlog import Trace
 from alttp_bot.tiles import OverworldTables, TileReader
 from alttp_bot.transitions import Crossing, Entrances, Exit, ExitKind, find_exits
-from alttp_bot.world import Clear
+from alttp_bot.world import Blocked, Clear, WorldGraph, having, load_graph
 
 SCENARIOS: dict[str, Scenario] = {}
 
@@ -114,9 +114,10 @@ def finding(
     reader = TileReader()
     navigator: Navigator | None = None
     after: Controller | None = None
+    told = 0
 
     def controller(emulator: Emulator) -> Button:
-        nonlocal navigator, after
+        nonlocal navigator, after, told
         if after is not None:
             return after(emulator)
         state = GameState.read(emulator)
@@ -132,6 +133,11 @@ def finding(
                 raise RuntimeError("nothing to go to can be reached from here")
             navigator = Navigator(spot.point, spot.layer)
         buttons = navigator.update(state, grid, sprite_boxes(state))
+        if navigator.reread:
+            reader.invalidate()
+        for recovery in navigator.recoveries[told:]:
+            trace.event("stuck", what=recovery.what, at=list(recovery.at), why=recovery.why)
+        told = len(navigator.recoveries)
         trace.decide(navigator.reason)
         trace.overlay.path([(state.link.x, state.link.y + 16), *_feet(navigator.path)])
         trace.overlay.target(navigator.goal[0] + 8, navigator.goal[1] + 16)
@@ -203,6 +209,8 @@ def touring(trace: Trace, legs: Sequence[Through | Clear]) -> Controller:
                 trace.set_goals(f"leg {index + 1} of {len(legs)}", f"clear the bush at {leg.block}")
         if clearing is not None:
             buttons = clearing.update(state, grid)
+            if clearing.reread:
+                reader.invalidate()
             trace.decide(clearing.reason)
             if clearing.done:
                 if clearing.problem:
@@ -220,6 +228,8 @@ def touring(trace: Trace, legs: Sequence[Through | Clear]) -> Controller:
             crossing = Crossing(exit_)
             trace.set_goals(f"leg {index + 1} of {len(legs)}: to {leg.arrives}", str(exit_))
         buttons = crossing.update(state, grid, sprite_boxes(state) if grid else ())
+        if crossing.reread:
+            reader.invalidate()
         trace.decide(crossing.reason)
         trace.overlay.target(crossing.exit.spot[0] + 8, crossing.exit.spot[1] + 16)
         if crossing.done:
@@ -227,6 +237,51 @@ def touring(trace: Trace, legs: Sequence[Through | Clear]) -> Controller:
             if not arrival.arrived or arrival.place != leg.arrives:
                 raise RuntimeError(f"leg {index + 1}, meant for {leg.arrives}: {arrival}")
             crossing, index = None, index + 1
+        return buttons
+
+    return controller
+
+
+def travelling(
+    trace: Trace, goal: str, *, vanilla: bool = True, graph: WorldGraph | None = None
+) -> Controller:
+    """A controller that finds which region Link is in, plans a route to `goal` and follows it.
+
+    The route is planned across the world graph from wherever the savestate
+    starts. `vanilla` counts on what the unrandomized game gives on the way,
+    which is right for a savestate of that game. A journey that ends anywhere
+    but the goal raises, which fails the attempt, and what was done about being
+    stuck is in the log as `stuck`, `retry`, `reroute` and `watchdog` events.
+    """
+    rom = load_config().rom_path
+    reader, entrances = TileReader(OverworldTables.load(rom)), Entrances.load(rom)
+    world = graph or load_graph()
+    traveller: Traveller | None = None
+
+    def controller(emulator: Emulator) -> Button:
+        nonlocal traveller
+        if traveller is None:
+            state = GameState.read(emulator)
+            grid = reader.update(emulator, state)
+            if grid is None or not state.can_act:
+                trace.decide("waiting to look round")
+                return Button.NONE
+            here = world.locate(state, grid)
+            if here is None:
+                raise RuntimeError(f"{state.location.name} is in no region of the graph")
+            plan = world.route(here.key, goal, having(state), vanilla=vanilla)
+            if isinstance(plan, Blocked):
+                raise RuntimeError(str(plan))
+            traveller = Traveller(world, plan, reader, entrances, trace=trace)
+        buttons = traveller.update(emulator)
+        edge = traveller.edge
+        step = f"edge {traveller.taken + 1} of {len(traveller.edges)}: {edge}" if edge else "there"
+        trace.set_goals(f"travel to {goal}", step)
+        trace.decide(traveller.reason)
+        if traveller.target is not None:
+            trace.overlay.target(traveller.target[0] + 8, traveller.target[1] + 16)
+        if traveller.problem:
+            raise RuntimeError(traveller.problem)
         return buttons
 
     return controller
@@ -412,6 +467,21 @@ def _in_place(name: str) -> Callable[[Emulator], bool]:
     return test
 
 
+def _travel_to_castle(trace: Trace) -> Controller:
+    return travelling(trace, "castle_hall")
+
+
+register(
+    Scenario(
+        name="travel_to_castle",
+        description="Plan a route across the world graph from Link's bed into the castle's "
+        "hall and follow it, getting unstuck or going another way as needed",
+        state=LINKS_HOUSE,
+        behaviour=_travel_to_castle,
+        success=_in_place(_HALL),
+        frame_budget=9000,
+    )
+)
 register(
     Scenario(
         name="tour",

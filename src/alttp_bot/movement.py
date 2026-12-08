@@ -28,6 +28,7 @@ from alttp_bot import memory_map as mm
 from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import Facing, GameState, Link, Screen
+from alttp_bot.recovery import Stall
 from alttp_bot.tiles import TileGrid
 
 type Point = tuple[int, int]
@@ -218,8 +219,7 @@ class Mover:
         self._held = Button.NONE
         self._stalled = 0
         self._blocked = [0, 0]
-        self._best = math.inf
-        self._since_best = 0
+        self._stall = Stall(patience)
 
     @property
     def target(self) -> Point:
@@ -272,7 +272,7 @@ class Mover:
         while self._index < len(self.waypoints) - 1 and self._passed(here):
             self._origin = self.target
             self._index += 1
-            self._best, self._since_best = math.inf, 0
+            self._stall.reset()
 
         tx, ty = self.target
         dx, dy = tx - here[0], ty - here[1]
@@ -281,14 +281,10 @@ class Mover:
         if final and ax <= self.tolerance and ay <= self.tolerance:
             return self._end(Outcome.ARRIVED, f"at ({tx},{ty})")
 
-        if ax + ay < self._best:
-            self._best, self._since_best = ax + ay, 0
-        else:
-            self._since_best += 1
-            if self._since_best >= self.patience:
-                return self._end(
-                    Outcome.BLOCKED, f"no nearer to ({tx},{ty}) for {self.patience} frames"
-                )
+        if self._stall.update(ax + ay):
+            return self._end(
+                Outcome.BLOCKED, f"no nearer to ({tx},{ty}) for {self.patience} frames"
+            )
 
         if final and ax + ay == 1:
             # A held step could be 2 pixels and carry Link past. Everywhere else a

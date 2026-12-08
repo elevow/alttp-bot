@@ -586,14 +586,14 @@ def test_something_that_stops_link_is_taken_as_solid() -> None:
     grid = room(OPEN)
     # Something right across the room that the tiles know nothing of. As a box
     # to avoid it is walked into. Once it has stopped Link it counts as solid,
-    # and then there is no way.
+    # and then there is no way until it moves. It never does.
     across = (X0 + 40, Y0, 8, 64)
     game = WalkGame([*walls_of(grid, NavGrid(grid)), across], start=at(1, 1))
     navigator = Navigator(at(7, 1))
     run(game, navigator, grid, [across])
-    assert navigator.outcome is Outcome.UNREACHABLE
-    assert (navigator.failures, navigator.plans) == (1, 2)
-    assert game.px == X0 + 24  # up against it
+    assert navigator.outcome is Outcome.BLOCKED
+    assert "standing in the only way" in navigator.reason
+    assert game.px <= X0 + 24  # never through it
 
 
 def test_the_navigator_gives_up_on_a_wall_it_cannot_see() -> None:

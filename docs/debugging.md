@@ -74,6 +74,7 @@ Events the runner detects from memory:
 | `damage`, `heal` | `amount` | Health went down or up, in eighths of a heart |
 | `died` | | Health ran out |
 | `item` | `item`, `from`, `to` | An inventory slot changed. The value is what the game stores: 0 for none, higher for the item or its level |
+| `stuck`, `retry`, `reroute`, `watchdog` | | What the bot did about [being stuck](recovery.md#in-the-log). These come from the behaviour, not from memory |
 | `key`, `key_used` | `keys` | A small key was picked up or spent; `keys` is how many are held now |
 | `enemy_killed` | `sprite`, `slot` | A hostile [sprite](sprites.md) began to die |
 | `drop` | `sprite`, `slot`, `x`, `y` | A pickup appeared in the room |

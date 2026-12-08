@@ -22,7 +22,17 @@ from dataclasses import dataclass, field
 from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import Facing, GameState, Screen
-from alttp_bot.movement import OPPOSITE, VECTOR, Mover, MoveResult, Outcome, Point
+from alttp_bot.movement import (
+    OPPOSITE,
+    PATIENCE,
+    VECTOR,
+    Mover,
+    MoveResult,
+    Outcome,
+    Point,
+    clear_line,
+)
+from alttp_bot.recovery import Ladder, Oscillation, Recovery, Rung
 from alttp_bot.rooms import Chest, Door, RoomObject, RoomObjects, Side
 from alttp_bot.tiles import TILE, Terrain, TileGrid, TileReader, direction, terrain
 
@@ -171,6 +181,9 @@ class NavGrid:
     overlap an obstacle. It may overlap a box to avoid, but only when every
     other way is much longer: each tile of it counts as fifteen of floor.
     Sprites belong in `avoid`, since most can be walked through or will move.
+    `closed` is positions of Link's, as `link.x` and `link.y`, where his body
+    turned out not to fit whatever the tiles say. He is kept from them and from
+    anywhere less than a tile away, so the lane half a body to the side stays open.
 
     Building one takes a few milliseconds, so build it when the grid or the
     boxes change and not on every frame.
@@ -182,11 +195,13 @@ class NavGrid:
         costs: Costs | None = None,
         obstacles: Iterable[Box] = (),
         avoid: Iterable[Box] = (),
+        closed: Iterable[Point] = (),
     ) -> None:
         self.grid = grid
         self.costs = costs or Costs()
         self.obstacles = tuple(obstacles)
         self.avoid = tuple(avoid)
+        self.closed = tuple(closed)
         self.width, self.height = grid.width, grid.height
         self._size = self.width * self.height
         table = self.costs.table()
@@ -196,6 +211,11 @@ class NavGrid:
         self._nodes = [self._node_costs(tiles) for tiles in self._tiles]
         self._mark(self.avoid, _AVOID)
         self._mark(self.obstacles, 0)
+        for x, y in self.closed:
+            column, row = (x - grid.x) // TILE, (y + 8 - grid.y) // TILE
+            if 0 <= column < self.width and 0 <= row < self.height:
+                for nodes in self._nodes:
+                    nodes[row * self.width + column] = 0
         self._conveyors = self._conveyor_nodes()
         self._jumps: dict[int, list[_Jump]] = {}
         self._add_stairs()
@@ -354,6 +374,9 @@ class NavGrid:
                     return 0
                 worst = max(worst, cost)
         if _overlaps(x, y, self.obstacles):
+            return 0
+        reach = TILE + margin
+        if any(abs(x - cx) < reach and abs(y - cy) < reach for cx, cy in self.closed):
             return 0
         if _overlaps(x, y, self.avoid):
             return _AVOID
@@ -714,6 +737,50 @@ def sprite_boxes(state: GameState, margin: int = 2) -> tuple[Box, ...]:
 
 _LOOK = 15  # frames between plans while the way goes through a box to avoid
 _REMEMBER = 180  # frames to treat a box that stopped Link as solid
+_BACK_OFF = 12  # frames to walk away from whatever stopped Link
+_WAIT = 300  # frames, in all, to wait for something standing in the only way
+_COMMIT = 120  # frames to keep to one plan once plans have gone back and forth
+_NEAR = 2  # pixels: an axis Link is this close on is not the one he is stopped on
+_BESIDE = 16  # pixels: ground this near a wall the tiles missed is doubted at once
+_WALLS = 40  # places to take for wall before giving the walk up
+_WARY = 24  # frames of getting no nearer that count as stopped, once the tiles are doubted
+
+
+def _touch(a: Box, b: Box) -> bool:
+    return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
+
+
+def _toward(x: int, y: int, target: Point) -> Point:
+    """The signs of the way from a position to a target, 0 on an axis already about there."""
+    dx, dy = target[0] - x, target[1] - y
+    return (
+        (dx > _NEAR) - (dx < -_NEAR),
+        (dy > _NEAR) - (dy < -_NEAR),
+    )
+
+
+def _ahead(grid: TileGrid, x: int, y: int, target: Point) -> tuple[Point, ...]:
+    """Where Link's body would be one tile on, each way he was walking toward.
+
+    He was stopped going there, so his body does not fit there. Only that one
+    placement is known to be shut: half a body to either side may be open.
+    """
+    sx, sy = _toward(x, y, target)
+
+    def snap(value: int, base: int, sign: int) -> int:
+        offset = value - base
+        if sign > 0:
+            return base + offset // TILE * TILE + TILE
+        if sign < 0:
+            return base - (-offset // TILE) * TILE - TILE
+        return base + (offset + TILE // 2) // TILE * TILE
+
+    places: list[Point] = []
+    if sx:
+        places.append((snap(x, grid.x, sx), snap(y, grid.y, 0)))
+    if sy:
+        places.append((snap(x, grid.x, 0), snap(y, grid.y, sy)))
+    return tuple(places)
 
 
 class Navigator:
@@ -729,7 +796,16 @@ class Navigator:
     It plans again when the grid's tiles change, when a box to avoid moves onto
     the way ahead, when a walk is blocked, and after every staircase or hop,
     from wherever Link really ended up. A box to avoid that Link was up against
-    when he was blocked is taken to be solid for the next few seconds.
+    when he was blocked is taken to be solid for the next few seconds, or
+    until it moves.
+
+    A walk that is blocked again in the same place climbs the `Ladder`: plan
+    again, back off and try again, read the tiles again, give up. On the third
+    rung `reread` is True for that one update, and whoever owns the tile
+    reader should make it read afresh. If the tiles then read as before, the
+    game is believed over them: the ground Link could not walk onto counts as
+    a wall from then on, and so does ground next to it that stops him later.
+    `recoveries` lists what was done.
     """
 
     def __init__(
@@ -748,6 +824,7 @@ class Navigator:
         self.costs = costs
         self.max_failures = max_failures
         self.timeout = timeout
+        self._timed = timeout is not None
         self.outcome: Outcome | None = None
         self.reason = "starting"
         self.frames = 0
@@ -762,6 +839,20 @@ class Navigator:
         self._solid: list[tuple[Box, int]] = []
         self._through = False
         self._looked = 0
+        self.ladder = Ladder()
+        self.recoveries: list[Recovery] = []
+        """What was done about being stuck, in order."""
+        self.reread = False
+        """True for the one update on which the tiles should be read afresh."""
+        self.walls: list[Point] = []
+        """Positions the tiles say Link fits at, where the game would not let him go."""
+        self._doubt: tuple[tuple[Point, ...], tuple[bytes, ...]] | None = None
+        self._back = Button.NONE
+        self._backing = 0
+        self._pause = 0
+        self._waited = 0
+        self._flips = Oscillation(3, within=4 * _COMMIT)
+        self._committed = 0
 
     @property
     def done(self) -> bool:
@@ -776,7 +867,16 @@ class Navigator:
         self.outcome, self.reason = outcome, reason
         return Button.NONE
 
-    def _ahead(self) -> Iterator[Point]:
+    def _note(self, what: str, state: GameState, why: str) -> None:
+        self.recoveries.append(Recovery(self.frames, what, (state.link.x, state.link.y), why))
+
+    def _wall(self, places: Sequence[Point]) -> None:
+        self.walls.extend(places)
+        if not self._timed:
+            # The time allowed came from a way that does not exist. Allow for the next one.
+            self.timeout = None
+
+    def _walk_ahead(self) -> Iterator[Point]:
         """The waypoints of the walking still to do before any stairs or hop."""
         for leg in self._legs:
             if leg.kind is not LegKind.WALK:
@@ -785,17 +885,29 @@ class Navigator:
 
     def _plan(self, state: GameState, grid: TileGrid, avoid: Sequence[Box]) -> bool:
         self.plans += 1
-        self._solid = [(box, until) for box, until in self._solid if until > self.frames]
-        self._nav = NavGrid(grid, self.costs, [box for box, _ in self._solid], avoid)
+        # What stopped Link stays solid for a while, unless it has moved away since.
+        self._solid = [
+            (box, until)
+            for box, until in self._solid
+            if until > self.frames and any(_touch(box, other) for other in avoid)
+        ]
+        solid = [box for box, _ in self._solid]
+        self._nav = NavGrid(grid, self.costs, solid, avoid, self.walls)
         link = state.link
         self.route = self._nav.plan((link.x, link.y, link.layer), self.goal, self.goal_layer)
         self._legs = list(self.route.legs) if self.route else []
         self._mover = None
         self._riding = 0
         self._looked = self.frames
-        self._through = _crosses((link.x, link.y), self._ahead(), avoid)
+        self._through = _crosses((link.x, link.y), self._walk_ahead(), avoid)
         if self.route and self.timeout is None:
-            self.timeout = int(self.route.frames * 3) + 600
+            self.timeout = self.frames + int(self.route.frames * 3) + 600
+        if self.route:
+            first = self.route.waypoints[0] if self.route.waypoints else self.goal
+            if self._flips.update(first, self.frames):
+                # Two plans, each given up for the other, over and over. Keep this one.
+                self._committed = self.frames + _COMMIT
+                self._note("keep to one plan", state, "the plan kept changing back and forth")
         return self.route is not None
 
     def _stale(self, grid: TileGrid, avoid: Sequence[Box], state: GameState) -> bool:
@@ -809,11 +921,17 @@ class Navigator:
         # The boxes moved. If the way already went through one, a better way may
         # have opened, so look again every so often. If it did not, plan again
         # as soon as one is on it.
+        if self.frames < self._committed:
+            return False
         if self._through:
             return self.frames - self._looked >= _LOOK
-        return _crosses((state.link.x, state.link.y), self._ahead(), avoid)
+        return _crosses((state.link.x, state.link.y), self._walk_ahead(), avoid)
 
     def update(self, state: GameState, grid: TileGrid | None, avoid: Sequence[Box] = ()) -> Button:
+        self.reread = False
+        return self._update(state, grid, avoid)
+
+    def _update(self, state: GameState, grid: TileGrid | None, avoid: Sequence[Box]) -> Button:
         if self.outcome is not None:
             return Button.NONE
         if self._place is None:
@@ -829,23 +947,54 @@ class Navigator:
             # The game has taken Link: onto stairs, off a ledge, or back from a hit.
             # Wait for it to let go, then plan from wherever that leaves him.
             self._riding = -1
+            self._backing = self._pause = 0
             self.reason = "waiting until Link can move"
             return Button.NONE
+        if self._backing:
+            self._backing -= 1
+            return self._back
+        if self._pause:
+            self._pause -= 1
+            return Button.NONE
+        if self._doubt is not None:
+            boxes, layers = self._doubt
+            self._doubt = None
+            if grid.layers == layers:
+                # Read afresh, the tiles still say Link can walk there. He cannot.
+                self._wall(boxes)
+                self._note("take it for a wall", state, "the tiles read the same as before")
         if self._riding >= 0 and not self._stale(grid, avoid, state):
             return self._advance(state, grid, avoid)
         # Plan: for the first time, because something changed, or because Link has
         # just come off stairs or a ledge and may not be quite where the plan put him.
-        link = state.link
         if self._at_goal(state, grid):
             return self._end(Outcome.ARRIVED, f"at ({self.goal[0]},{self.goal[1]})")
         if self.failures > self.max_failures:
             return self._end(Outcome.BLOCKED, f"gave up after {self.failures} tries")
         if not self._plan(state, grid, avoid):
-            return self._end(
-                Outcome.UNREACHABLE,
-                f"no way from ({link.x},{link.y}) to ({self.goal[0]},{self.goal[1]})",
-            )
+            return self._no_way(state, grid, avoid)
         return self._advance(state, grid, avoid)
+
+    def _no_way(self, state: GameState, grid: TileGrid, avoid: Sequence[Box]) -> Button:
+        link = state.link
+        goal = f"({self.goal[0]},{self.goal[1]})"
+        start = (link.x, link.y, link.layer)
+        if self._solid:
+            # Is it only what stopped Link that is in the way? That may yet move.
+            open_ = NavGrid(grid, self.costs, (), avoid, self.walls)
+            if open_.plan(start, self.goal, self.goal_layer) is not None:
+                if self._waited >= _WAIT:
+                    return self._end(
+                        Outcome.BLOCKED,
+                        f"something is standing in the only way to {goal} and has not moved",
+                    )
+                self._nav = None
+                self._pause = _LOOK - 1
+                self._waited += _LOOK
+                self.reason = "waiting for what is in the way to move"
+                return Button.NONE
+        why = " past what stopped him" if self.walls else ""
+        return self._end(Outcome.UNREACHABLE, f"no way from ({link.x},{link.y}) to {goal}{why}")
 
     def _at_goal(self, state: GameState, grid: TileGrid) -> bool:
         link = state.link
@@ -861,7 +1010,64 @@ class Navigator:
         self._nav = None
         self.failures += 1
         self.frames -= 1
-        return self.update(state, grid, avoid)
+        return self._update(state, grid, avoid)
+
+    def _stopped(
+        self, state: GameState, grid: TileGrid, avoid: Sequence[Box], target: Point, why: str
+    ) -> Button:
+        """A walk failed: do the next thing on the ladder about it."""
+        x, y = state.link.x, state.link.y
+        # Whatever Link is up against is solid after all.
+        against = False
+        for bx, by, bw, bh in avoid:
+            near = (bx - 6, by - 6, bw + 12, bh + 12)
+            if _overlaps(x, y, [near]):
+                self._solid.append(((bx, by, bw, bh), self.frames + _REMEMBER))
+                against = True
+        ahead = tuple(place for place in _ahead(grid, x, y, target) if place not in self.walls)
+        if not against and any(
+            max(abs(wx - px), abs(wy - py)) <= _BESIDE for wx, wy in self.walls for px, py in ahead
+        ):
+            # Beside ground the tiles were already wrong about. They are wrong here too.
+            if len(self.walls) >= _WALLS:
+                return self._end(
+                    Outcome.BLOCKED, f"the tiles round ({x},{y}) are wrong in too many places"
+                )
+            self._wall(ahead)
+            self._note("take it for a wall", state, "it is next to ground the tiles had wrong")
+            self._nav = None
+            self.frames -= 1
+            return self._update(state, grid, avoid)
+        rung = self.ladder.climb((x, y))
+        self._note(rung.value, state, why)
+        if rung is Rung.REPLAN:
+            return self._again(state, grid, avoid)
+        self._nav = None
+        self.failures += 1
+        if rung is Rung.ABANDON:
+            return self._end(
+                Outcome.BLOCKED, f"stuck at ({x},{y}) after {self.failures} tries: {why}"
+            )
+        if rung is Rung.BACK_OFF:
+            sx, sy = _toward(x, y, target)
+            back = (x - 18 * sx, y - 18 * sy)
+            self._backing = _BACK_OFF - 1
+            # Step back only onto ground that is safe to stand on. Else stand a moment.
+            safe = (sx or sy) and clear_line(grid, (x, y), back, min(state.link.layer, 1), 0)
+            self._back = (
+                _BUTTONS.get((-sx, 0), Button.NONE) | _BUTTONS.get((0, -sy), Button.NONE)
+                if safe
+                else Button.NONE
+            )
+            self.reason = "backing off from what stopped Link"
+            return self._back
+        # Ask for the tiles to be read afresh. If they come back the same, the
+        # ground ahead is not what they say. A sprite in the way explains it without.
+        self.reread = True
+        if not against:
+            self._doubt = (ahead, grid.layers)
+        self.reason = "reading the tiles again"
+        return Button.NONE
 
     def _advance(self, state: GameState, grid: TileGrid, avoid: Sequence[Box]) -> Button:
         while True:
@@ -881,25 +1087,22 @@ class Navigator:
             if self._mover is None:
                 last = len(self._legs) == 1
                 # Before stairs or a ledge, near is enough: the last pixel is theirs.
-                self._mover = Mover(leg.points, self.tolerance if last else 1)
+                # Where the tiles have been wrong already, less waiting shows a wall.
+                patience = _WARY if self.walls else PATIENCE
+                self._mover = Mover(leg.points, self.tolerance if last else 1, patience=patience)
             buttons = self._mover.update(state)
             if not self._mover.done:
                 self.reason = self._mover.reason
                 return buttons
             outcome, reason = self._mover.outcome, self._mover.reason
+            target = self._mover.target
             self._mover = None
             if outcome is Outcome.ARRIVED:
                 self._legs.pop(0)
                 continue
             if outcome is Outcome.INTERRUPTED:
                 return self._end(outcome, reason)
-            # Blocked, or too slow. Whatever Link is up against is solid after all.
-            x, y = state.link.x, state.link.y
-            for bx, by, bw, bh in avoid:
-                near = (bx - 6, by - 6, bw + 12, bh + 12)
-                if _overlaps(x, y, [near]):
-                    self._solid.append(((bx, by, bw, bh), self.frames + _REMEMBER))
-            return self._again(state, grid, avoid)
+            return self._stopped(state, grid, avoid, target, reason)  # blocked, or too slow
 
 
 def go_to(
@@ -932,6 +1135,8 @@ def go_to(
             return MoveResult(Outcome.INTERRUPTED, state, (x, y), navigator.frames)
         boxes = sprite_boxes(state) if avoid_sprites else ()
         buttons = navigator.update(state, grid, boxes)
+        if navigator.reread:
+            tiles.invalidate()
         if navigator.outcome is not None:
             return MoveResult(navigator.outcome, state, (x, y), navigator.frames)
         if on_frame:

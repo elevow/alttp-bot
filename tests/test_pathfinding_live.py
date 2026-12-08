@@ -81,8 +81,8 @@ def test_link_walks_to_each_door(
     result = go_to(emulator, *spot.point, TileReader(), spot.layer)
     if name == "castle_throne":
         # The mantle stands in front of this door. The tiles do not know it, so a
-        # way is planned; Link walks into it, and then it is reported.
-        assert result.outcome is Outcome.UNREACHABLE
+        # way is planned; Link walks into it, waits for it to move, and reports it.
+        assert result.outcome is Outcome.BLOCKED and result.frames < 900
         return
     assert result.arrived, str(result)
     assert max(abs(result.offset[0]), abs(result.offset[1])) <= 1
