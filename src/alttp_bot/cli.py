@@ -16,6 +16,7 @@ from alttp_bot.emulator import BizHawkEmulator, Button, EmulatorError, Recording
 from alttp_bot.fixtures import FixtureError, build_fixtures
 from alttp_bot.gamestate import GameState
 from alttp_bot.harness import RunResult, draw_surroundings, run_scenario
+from alttp_bot.journey import EdgeCheck, Verdict, validate
 from alttp_bot.launcher import SNES_CORE, LaunchError, connect
 from alttp_bot.memory_map import ENTRIES, markdown_table
 from alttp_bot.newgame import LINKS_HOUSE, LINKS_HOUSE_DESCRIPTION, start_new_game
@@ -40,7 +41,9 @@ from alttp_bot.runlog import (
 from alttp_bot.scenarios import SCENARIOS
 from alttp_bot.states import StateError, StateLibrary
 from alttp_bot.tiles import LOWER, UPPER, OverworldTables, TileReader, read_grid
+from alttp_bot.transitions import Entrances
 from alttp_bot.verify_memory import format_checks, verify_memory
+from alttp_bot.world import Blocked, GraphError, load_graph, need_text
 
 
 class UsageError(Exception):
@@ -129,6 +132,28 @@ def build_parser() -> argparse.ArgumentParser:
         "--save-all", action="store_true", help="save a replay of every attempt, not just failures"
     )
     _add_viewing_options(run)
+
+    graph = commands.add_parser("graph", help="show, plan across or check the world graph")
+    graph.add_argument(
+        "--file", type=Path, metavar="PATH", help="a graph file other than the bot's"
+    )
+    graph_commands = graph.add_subparsers(dest="action", metavar="<action>", required=True)
+    graph_commands.add_parser("list", help="show the regions and the edges between them")
+    route = graph_commands.add_parser("route", help="plan a route from one region to another")
+    route.add_argument("start", metavar="FROM")
+    route.add_argument("goal", metavar="TO")
+    route.add_argument(
+        "--have", default="", metavar="NAMES", help="what Link has, as names with commas between"
+    )
+    route.add_argument(
+        "--vanilla",
+        action="store_true",
+        help="count on what the unrandomized game gives Link on the way",
+    )
+    check = graph_commands.add_parser(
+        "validate", help="walk every edge in the game from the savestates and flag broken ones"
+    )
+    check.add_argument("--only", metavar="TEXT", help="only edges whose description contains this")
 
     replay = commands.add_parser("replay", help="play a saved replay and check it reproduces")
     replay.add_argument("file", type=Path)
@@ -490,6 +515,60 @@ def _log(args: argparse.Namespace) -> int:
     return 0
 
 
+def _graph(args: argparse.Namespace) -> int:
+    graph = load_graph(args.file)
+    if args.action == "list":
+        for region in graph.regions.values():
+            print(f"{region.key:<20} {region.place:<13} {region.name}")
+            for edge in graph.out_of(region.key):
+                needs = [need_text(need) for need in edge.needs]
+                mark = "ok" if edge.checked else "  "
+                how = str(edge).split(" by ")[1]
+                wants = f"  needs {', '.join(needs)}" if needs else ""
+                print(f"    {mark} -> {edge.target:<20} by {how}{wants}")
+        checked = sum(edge.checked for edge in graph.edges)
+        print(f"{len(graph.regions)} regions, {len(graph.edges)} edges, {checked} of them checked")
+        for problem in graph.problems():
+            print(f"problem: {problem}")
+        return 0
+    if args.action == "route":
+        have = [name.strip() for name in args.have.split(",") if name.strip()]
+        plan = graph.route(args.start, args.goal, have, vanilla=args.vanilla)
+        if isinstance(plan, Blocked):
+            print(plan)
+            return 1
+        print(plan.describe(graph))
+        return 0
+    config = load_config(args.config)
+    library = StateLibrary(config.states_dir)
+    only = None if args.only is None else (lambda edge: args.only in str(edge))
+
+    def show(check: EdgeCheck) -> None:
+        print(check, flush=True)
+
+    with _fast_emulator(config) as emulator:
+        tiles = TileReader(OverworldTables.load(config.rom_path))
+        entrances = Entrances.load(config.rom_path)
+        checks, wrong = validate(emulator, library, graph, tiles, entrances, only=only, report=show)
+    counts = {verdict: sum(check.verdict is verdict for check in checks) for verdict in Verdict}
+    print(
+        f"{counts[Verdict.OK]} ok, {counts[Verdict.BROKEN]} broken, "
+        f"{counts[Verdict.NOT_TRIED]} not tried"
+    )
+    for problem in wrong:
+        print(f"problem: {problem}")
+    stale = [
+        check.edge
+        for check in checks
+        if (check.verdict is Verdict.OK) != check.edge.checked
+        and check.verdict is not Verdict.BROKEN
+    ]
+    for edge in stale:
+        claim = "is marked checked but was not tried" if edge.checked else "passed: mark it checked"
+        print(f"note: {edge} {claim}")
+    return 1 if counts[Verdict.BROKEN] or wrong else 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -506,6 +585,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _memory(args)
         if args.command == "scenario":
             return _scenario(args)
+        if args.command == "graph":
+            return _graph(args)
         if args.command == "replay":
             return _replay(args)
         if args.command == "log":
@@ -520,6 +601,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         FixtureError,
         ReplayError,
         LogError,
+        GraphError,
         UsageError,
     ) as exc:
         print(f"error: {exc}", file=sys.stderr)

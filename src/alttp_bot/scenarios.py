@@ -8,14 +8,16 @@ from alttp_bot.config import load_config
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import Facing, GameState
 from alttp_bot.harness import Controller, Scenario
+from alttp_bot.journey import Clearing
 from alttp_bot.memory_map import MODE_OVERWORLD, ROOM_ITEMS_TAKEN
-from alttp_bot.movement import BUTTON, Mover, Outcome, Point, Turner
+from alttp_bot.movement import Mover, Outcome, Point, Turner
 from alttp_bot.newgame import LINKS_HOUSE, game_mode
 from alttp_bot.pathfinding import NavGrid, Navigator, Reach, Spot, sprite_boxes
 from alttp_bot.rooms import RoomObjects, read_room
 from alttp_bot.runlog import Trace
-from alttp_bot.tiles import OverworldTables, TileGrid, TileReader
-from alttp_bot.transitions import Crossing, Entrances, Exit, ExitKind, beside, find_exits
+from alttp_bot.tiles import OverworldTables, TileReader
+from alttp_bot.transitions import Crossing, Entrances, Exit, ExitKind, find_exits
+from alttp_bot.world import Clear
 
 SCENARIOS: dict[str, Scenario] = {}
 
@@ -169,61 +171,6 @@ class Through:
         return None
 
 
-@dataclass(frozen=True)
-class Clear:
-    """A stop on a tour to lift or cut the bush on a 16-pixel block, given by its top left."""
-
-    block: Point
-    cut: bool = False
-    """Cut it with the sword. Otherwise it is lifted and thrown."""
-
-
-class _Clearing:
-    """Walks to the nearest side of a block, faces it, and lifts or cuts what is on it."""
-
-    def __init__(self, stop: Clear, reach: Reach) -> None:
-        x, y = stop.block
-        sides = [
-            (frames, spot, button)
-            for button in BUTTON.values()
-            for spot in beside((x, y, 16, 16), button)
-            if (frames := reach.frames_to(*spot, 0)) is not None
-        ]
-        if not sides:
-            raise RuntimeError(f"no way to the bush at {stop.block}")
-        _, spot, button = min(sides)
-        facing = next(facing for facing, pressed in BUTTON.items() if pressed is button)
-        self.navigator = Navigator(spot, 0)
-        act = Button.B if stop.cut else Button.A
-        self.steps: list[Step] = [
-            Turner(facing),
-            Press(act, 2, "cutting the bush" if stop.cut else "lifting the bush"),
-            Press(Button.NONE, 40, "waiting"),
-            Press(Button.NONE if stop.cut else Button.A, 2, "throwing it"),
-            Press(Button.NONE, 40, "waiting"),
-        ]
-        self.reason = ""
-
-    @property
-    def done(self) -> bool:
-        return not self.steps
-
-    def update(self, state: GameState, grid: TileGrid | None) -> Button:
-        if not self.navigator.done:
-            buttons = self.navigator.update(state, grid, sprite_boxes(state) if grid else ())
-            self.reason = self.navigator.reason
-            if not self.navigator.done:
-                return buttons
-            if self.navigator.outcome is not Outcome.ARRIVED:
-                raise RuntimeError(f"did not get to the bush: {self.navigator.reason}")
-        while self.steps and self.steps[0].done:
-            self.steps.pop(0)
-        if not self.steps:
-            return Button.NONE
-        self.reason = self.steps[0].reason
-        return self.steps[0].update(state)
-
-
 def touring(trace: Trace, legs: Sequence[Through | Clear]) -> Controller:
     """A controller that goes through one exit after another.
 
@@ -234,7 +181,7 @@ def touring(trace: Trace, legs: Sequence[Through | Clear]) -> Controller:
     rom = load_config().rom_path
     reader, entrances = TileReader(OverworldTables.load(rom)), Entrances.load(rom)
     crossing: Crossing | None = None
-    clearing: _Clearing | None = None
+    clearing: Clearing | None = None
     index = 0
 
     def controller(emulator: Emulator) -> Button:
@@ -252,13 +199,16 @@ def touring(trace: Trace, legs: Sequence[Through | Clear]) -> Controller:
             link = state.link
             reach = NavGrid(grid).reach((link.x, link.y, link.layer))
             if isinstance(leg, Clear):
-                clearing = _Clearing(leg, reach)
+                clearing = Clearing(leg, reach)
                 trace.set_goals(f"leg {index + 1} of {len(legs)}", f"clear the bush at {leg.block}")
         if clearing is not None:
             buttons = clearing.update(state, grid)
             trace.decide(clearing.reason)
             if clearing.done:
+                if clearing.problem:
+                    raise RuntimeError(f"leg {index + 1}: {clearing.problem}")
                 clearing, index = None, index + 1
+                reader.invalidate()  # the tiles under the bush have changed
             return buttons
         assert isinstance(leg, Through)
         if crossing is None:

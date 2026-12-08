@@ -1,0 +1,176 @@
+# The world graph and routes across it
+
+[Transitions](transitions.md) take Link through one exit. [`world.py`](../src/alttp_bot/world.py) knows which exits to take: it holds the world as a graph, and plans a route across many rooms and areas. [`journey.py`](../src/alttp_bot/journey.py) follows such a route in the game, and checks the graph against the game.
+
+```python
+from alttp_bot.world import having, load_graph
+from alttp_bot.journey import travel
+
+graph = load_graph()
+here = graph.locate(state, grid)  # the region Link is in
+plan = graph.route(here.key, "throne_room", having(state))
+if isinstance(plan, Blocked):
+    print(plan)  # "no route ... without: sword"
+else:
+    result = travel(emulator, graph, plan, tiles, entrances)
+```
+
+```sh
+uv run alttp-bot graph list
+uv run alttp-bot graph route links_house palace_boss_door --vanilla
+uv run alttp-bot graph validate
+```
+
+## Regions and edges
+
+A **region** is somewhere Link can walk about freely: a room, a part of a room, or a part of an overworld area. The castle's large area is four regions, because its walls and hedges cut it up: the ground outside the walls, the walled garden, the courtyard at the front door, and the top of the west wall.
+
+An **edge** is one way from a region to another. It is either an exit to go through, or a walk within one place that something has to be cleared for. Edges go one way. The way back is another edge, and often there is none: Link can jump down off the castle wall and cannot climb back.
+
+## The file
+
+The graph is data: [`graph/hyrule.toml`](../src/alttp_bot/graph/hyrule.toml). Nothing about any room is in the code.
+
+```toml
+[regions.castle_garden]
+name = "the castle's walled garden"
+place = "overworld 1B"
+anchor = [2248, 1768]
+states = ["castle_courtyard"]
+
+[[edges]]
+from = "castle_garden"
+to = "castle_steps"
+by = "walk"
+first = [{ cut = [2256, 1808] }]
+needs = ["sword"]
+frames = 400
+checked = true
+```
+
+A region has:
+
+| Field | Meaning |
+|---|---|
+| `name` | What to call it in a plan |
+| `place` | The room or overworld area it is in, as the [game state](gamestate.md) names it |
+| `anchor`, `layer` | A position in it that Link can stand on. Needed when a place has more than one region |
+| `states` | Savestates that start in it, for the validator |
+| `sets` | Events that being here makes true from then on, such as `zelda_rescued` |
+| `vanilla` | What Link is given here in the unrandomized game. See [what Link has](#what-link-has) |
+
+An edge has:
+
+| Field | Meaning |
+|---|---|
+| `from`, `to` | The two regions |
+| `by` | `door`, `stairs`, `hole`, `edge` or `entrance`, which are the [kinds of exit](transitions.md#the-ways-out), or `walk` |
+| `slot` | For a door, its number in the room |
+| `side` | `up`, `down`, `left` or `right`: the way Link walks to go through, when that picks the exit out |
+| `at` | Where the exit is, when a place has several of a kind |
+| `first` | Bushes to clear before going: `{ lift = [x, y] }` or `{ cut = [x, y] }` |
+| `needs` | What Link must have. See below |
+| `frames` | About how long it takes, for choosing between routes. 300 if left out |
+| `checked` | Whether the validator has walked it |
+| `note` | Anything worth saying to whoever reads the file |
+
+With none of `slot`, `side` and `at`, an edge means the nearest exit of its kind.
+
+## What an edge needs
+
+`needs` is a list of names. Every one must be had. A list inside the list means any one of those will do.
+
+```toml
+needs = ["small_key", ["lamp", "fire_rod"]]   # a small key, and a lamp or the fire rod
+```
+
+The names are not known to the code. `sword`, `lamp` and the rest are the [inventory's](gamestate.md) names so that `having(state)` can supply them, and `zelda_rescued` is just a word that a region's `sets` supplies. This is what the issue asked for: item logic for the randomizer can read the same file and decide for itself what the names mean.
+
+## What Link has
+
+`route(start, goal, have)` uses only edges whose needs `have` meets. `having(state)` reads `have` from the game: every item held, and `small_key` if Link holds a key.
+
+Two things add to it along a route.
+
+- A region's **`sets`** always count once Link has been there. They are events, and they happen in any game.
+- A region's **`vanilla`** counts only with `route(..., vanilla=True)`. It is what the unrandomized game hands Link there: the sword from his uncle, the lamp from a chest. In a randomized game those places hold something else, so a route does not count on them unless told to.
+
+So the same graph answers two questions. With `vanilla=True`: what is the way through the unrandomized game? Without: where can Link get to with what he has now?
+
+The second is how a real run would use it, and it is safe to. The traveller checks each edge's needs against the game when it gets there, not against the plan. A plan that counted on a sword Link was never given stops at the hedge and says so.
+
+## Routes
+
+`route` gives a `Plan`, or a `Blocked` when there is no way.
+
+| `Plan` | |
+|---|---|
+| `edges` | The edges in order |
+| `regions` | The regions it passes through |
+| `frames` | The edges' estimates added up |
+| `have` | What Link is expected to have at the end |
+| `unchecked` | The edges on it the validator has not walked |
+| `describe(graph)` | The plan as numbered steps |
+
+A `Blocked` says which regions can be reached and what the edges leading out of them lack: `no route from links_house to palace_boss_door without: sword, zelda_rescued`.
+
+The search is over pairs of a region and what Link has, so a route can go somewhere for the sake of what is there and come back.
+
+## Which region Link is in
+
+`graph.locate(state, grid)` gives the region. A place with one region needs no more than the place's name. With several, Link is in the one whose anchor he can [walk to](pathfinding.md#what-can-be-reached) and that can walk to him. Both ways matter: from the top of the castle wall Link can get down to the courtyard, so the courtyard's anchor can be reached from the wall, but the wall cannot be reached from the courtyard.
+
+When cutting a hedge has joined two regions, both fit, and the nearer anchor wins.
+
+## Following a route
+
+`travel(emulator, graph, plan, tiles, entrances)` steps the game to the end of the plan and gives a `Travelled`: how many edges were `taken`, the `frames`, the final `state`, and a `problem` if it stopped short. `Traveller` is the same one frame at a time.
+
+For each edge it:
+
+1. checks the edge's needs against what the game says Link has, and stops if they are not met;
+2. clears each bush in `first`: walks to its nearest side, turns to it, and lifts and throws it or swings the sword. A walk whose way is already open skips this;
+3. takes the exit with a [crossing](transitions.md#going-through), or for a `walk` goes to the next region's anchor;
+4. finds the region Link is now in, and stops if it is not the one the edge named.
+
+Text boxes on the way are pressed past.
+
+## Checking the graph against the game
+
+```sh
+uv run alttp-bot graph validate
+```
+
+For each edge the validator picks the savestate with the shortest route to the edge's start, loads it, follows the route and takes the edge.
+
+| Verdict | Meaning |
+|---|---|
+| `ok` | Link ended in the region the edge names |
+| `BROKEN` | He did not, three times running from different start frames. One try can be spoiled by a guard |
+| `not tried` | No savestate has a route to it, or Link got there without what it needs, or he did not get there |
+
+An edge that fails is not used in routes to later edges. The command also says which edges passed and are not yet marked `checked` in the file, and exits with an error if any is broken.
+
+It loads savestates, so it is a [testing tool](scenarios.md) and no part of play.
+
+## What is in the graph
+
+The file has 45 regions in 42 rooms and areas, and 77 edges. It is in two parts.
+
+**Walked: 16 regions and 33 edges.** Link's house and the fields by it, the four regions round the castle, the secret passage, the castle's ground floor, its upper floor, the throne room, and the staircase down to the first floor of the dungeon. The validator passes all 33. That last staircase was first reached by the validator itself: no savestate goes there.
+
+**Not walked: 29 regions and 44 edges.** The rest of the castle dungeon to Zelda's cell, the sewers, the sanctuary, the way east and the Eastern Palace to the room before its boss. The validator reports all 44 as not tried, and none as broken.
+
+`alttp-bot graph route links_house palace_boss_door --vanilla` gives a plan of 49 edges. Fifteen of them are walked: the first ten, from Link's bed down to the dungeon's first floor, and five more where the plan comes back up through the castle.
+
+## What has not been checked, and what is missing
+
+- **The route to the Eastern Palace is not validated.** The issue's "done when" asks for a valid plan from Link's bed to the palace's boss door, and for the validator to pass every edge. `route` returns that plan, and 15 of its 49 edges are walked. The rest cannot be yet: they lie beyond a locked door that takes a key from a guard, and nothing here fights.
+- **The unwalked part may be wrong.** Its staircases are from the game's room headers and should hold. Its doors are guessed from the grid of rooms, and what each needs is from memory. Several rooms there will turn out to be more than one region.
+- **Keys are a flag, not a count.** `small_key` means Link holds at least one. A route through three locked doors does not know it takes three keys, or that a key from one dungeon is no use in another.
+- **Events cannot be read from the game.** `zelda_rescued` and `zelda_following` are set by passing through a region in a plan. At the start of a real run nothing tells the bot they have already happened; they have to be passed in.
+- **`vanilla` is not item logic.** It is a list per region, enough to plan the unrandomized game. Chests, drops and what a randomizer does with them belong to the item logic milestone.
+- **Open randomizer logic was not used.** The two best known, the entrance randomizer and the VT randomizer, are both under the MIT licence, so they could be. But their graphs are of logical regions with rules written as code. They have no rooms, doors or positions, which is most of what this graph is. They are a good check on `needs` later, not a seed.
+- **Guards.** The traveller does not fight. The validator's long routes through the castle arrive with half a heart left.
+- **Bushes are the only thing cleared.** Pots, rocks, blocks and switches that open a way are not handled.
+- **Costs are rough.** `frames` was typed in from a few runs. It is good enough to prefer a short way to a long one.

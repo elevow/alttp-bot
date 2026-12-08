@@ -1,0 +1,448 @@
+"""The world as a graph of regions joined by edges, and routes across it.
+
+A region is somewhere Link can walk about freely: a room, a part of a room, or
+a part of an overworld area. An edge is one way from a region to another: an
+exit to go through, or a walk within the same place once something is cleared.
+
+The graph is data, read from a TOML file. What an edge needs is data too: a
+list of names such as "sword" or "zelda_rescued". Nothing here knows what the
+names mean, so item logic can later evaluate the same file.
+
+`route` finds the cheapest list of edges from one region to another that what
+Link has allows. `locate` says which region he is in.
+"""
+
+import heapq
+import tomllib
+from collections.abc import Container, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from importlib.resources import files
+from pathlib import Path
+from typing import Any
+
+from alttp_bot.emulator import Button
+from alttp_bot.gamestate import GameState
+from alttp_bot.movement import Point
+from alttp_bot.pathfinding import NavGrid
+from alttp_bot.tiles import TileGrid
+from alttp_bot.transitions import Exit, ExitKind
+
+FORMAT = "alttp-bot graph 1"
+DEFAULT_FRAMES = 300  # what an edge is taken to cost when the file does not say
+WALK = "walk"
+_SIDES = {"up": Button.UP, "down": Button.DOWN, "left": Button.LEFT, "right": Button.RIGHT}
+_SIDE_NAMES = {button: name for name, button in _SIDES.items()}
+_KINDS = {kind.value: kind for kind in ExitKind}
+
+type Need = str | tuple[str, ...]
+"""One thing an edge needs: a name, or several names of which any one will do."""
+
+
+def need_text(need: Need) -> str:
+    return need if isinstance(need, str) else " or ".join(need)
+
+
+class GraphError(Exception):
+    """The graph file is wrong, or was asked about something it does not hold."""
+
+
+@dataclass(frozen=True)
+class Clear:
+    """Something to lift or cut before an edge can be taken: the bush on a 16-pixel block."""
+
+    block: Point
+    cut: bool = False
+    """Cut it with the sword. Otherwise it is lifted and thrown."""
+
+
+@dataclass(frozen=True)
+class Region:
+    key: str
+    name: str
+    place: str
+    """The room or overworld area it is in, as `Location.name` gives it."""
+    anchor: Point | None = None
+    """A position in it that Link can stand on. It is how a region is told from
+    another in the same place: Link is in the one whose anchor he can walk to."""
+    layer: int = 0
+    states: tuple[str, ...] = ()
+    """Savestates that start in it, for the validator."""
+    sets: tuple[str, ...] = ()
+    """What being here makes true from then on, such as an event."""
+    vanilla: tuple[str, ...] = ()
+    """What Link is given here in the unrandomized game. A route counts on it
+    only when asked to; a randomized game may give something else."""
+
+
+@dataclass(frozen=True)
+class Edge:
+    source: str
+    target: str
+    by: str
+    """A kind of exit ("door", "stairs", "hole", "edge", "entrance") or "walk"."""
+    slot: int | None = None
+    """For a door, its number in the room."""
+    side: Button | None = None
+    """The direction Link walks to go through, when that picks the exit out."""
+    at: Point | None = None
+    """Where the exit is, when there are several of a kind."""
+    first: tuple[Clear, ...] = ()
+    needs: tuple[Need, ...] = ()
+    frames: int = DEFAULT_FRAMES
+    checked: bool = False
+    """Whether the validator has walked it in the game."""
+    note: str = ""
+
+    @property
+    def kind(self) -> ExitKind | None:
+        """The kind of exit, or None for a walk within one place."""
+        return _KINDS.get(self.by)
+
+    def allowed(self, have: Iterable[str]) -> bool:
+        return not self.missing(have)
+
+    def missing(self, have: Iterable[str]) -> tuple[Need, ...]:
+        """The needs that what Link has does not meet."""
+        held = set(have)
+        return tuple(
+            need
+            for need in self.needs
+            if not (need in held if isinstance(need, str) else held.intersection(need))
+        )
+
+    def choose(self, exits: Sequence[Exit]) -> Exit | None:
+        """The exit this edge means, from those of the place Link is in: the first that fits."""
+        for exit_ in exits:
+            if exit_.kind is not self.kind:
+                continue
+            if self.slot not in (None, exit_.slot) or self.side not in (None, exit_.button):
+                continue
+            if self.at not in (None, exit_.at):
+                continue
+            return exit_
+        return None
+
+    def __str__(self) -> str:
+        how = self.by
+        if self.slot is not None:
+            how += f" {self.slot}"
+        if self.side is not None:
+            how += f" {_SIDE_NAMES[self.side]}"
+        return f"{self.source} -> {self.target} by {how}"
+
+
+@dataclass(frozen=True)
+class Plan:
+    """A route: the edges to take in order."""
+
+    start: str
+    goal: str
+    edges: tuple[Edge, ...]
+    frames: int
+    """About how long it takes, from the edges' own estimates."""
+    have: frozenset[str]
+    """What Link is expected to have at the end."""
+
+    @property
+    def regions(self) -> tuple[str, ...]:
+        return (self.start, *(edge.target for edge in self.edges))
+
+    @property
+    def unchecked(self) -> tuple[Edge, ...]:
+        """The edges in it that the validator has not walked."""
+        return tuple(edge for edge in self.edges if not edge.checked)
+
+    def describe(self, graph: "WorldGraph") -> str:
+        lines = [f"From {graph.region(self.start).name}:"]
+        for number, edge in enumerate(self.edges, 1):
+            for clear in edge.first:
+                x, y = clear.block
+                lines.append(f"      {'cut' if clear.cut else 'lift'} the bush at ({x},{y})")
+            how = "walk" if edge.kind is None else f"take the {str(edge).split(' by ')[1]}"
+            mark = "" if edge.checked else "  (not checked)"
+            lines.append(f"  {number:>2}. {how} to {graph.region(edge.target).name}{mark}")
+        lines.append(f"About {self.frames} frames, {len(self.edges)} edges.")
+        return "\n".join(lines)
+
+
+@dataclass(frozen=True)
+class Blocked:
+    """Why there is no route: what would open one."""
+
+    start: str
+    goal: str
+    reached: frozenset[str]
+    """Every region that can be got to."""
+    wanted: tuple[tuple[Edge, tuple[Need, ...]], ...]
+    """Edges out of what can be reached that Link cannot take, with what each lacks."""
+
+    def __str__(self) -> str:
+        if not self.wanted:
+            return f"no edges lead from {self.start} to {self.goal}"
+        lacks = sorted({need_text(need) for _, needs in self.wanted for need in needs})
+        return f"no route from {self.start} to {self.goal} without: {', '.join(lacks)}"
+
+
+@dataclass(frozen=True)
+class WorldGraph:
+    regions: Mapping[str, Region]
+    edges: tuple[Edge, ...]
+    _out: Mapping[str, tuple[Edge, ...]] = field(default_factory=dict, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        out: dict[str, list[Edge]] = {key: [] for key in self.regions}
+        for edge in self.edges:
+            for key in (edge.source, edge.target):
+                if key not in self.regions:
+                    raise GraphError(f"edge {edge} names a region that does not exist: {key}")
+            if edge.kind is None and edge.by != WALK:
+                raise GraphError(f"edge {edge} goes by '{edge.by}', which is not a way to go")
+            if edge.kind is None:
+                a, b = self.regions[edge.source], self.regions[edge.target]
+                if a.place != b.place or b.anchor is None:
+                    raise GraphError(f"edge {edge} is a walk, so both ends must be in one place")
+            out[edge.source].append(edge)
+        object.__setattr__(self, "_out", {key: tuple(edges) for key, edges in out.items()})
+
+    def region(self, key: str) -> Region:
+        try:
+            return self.regions[key]
+        except KeyError:
+            raise GraphError(f"no region called '{key}'") from None
+
+    def out_of(self, key: str) -> tuple[Edge, ...]:
+        self.region(key)
+        return self._out[key]
+
+    def arrive(self, key: str, have: Iterable[str], vanilla: bool = False) -> frozenset[str]:
+        """What Link has once he is in a region."""
+        region = self.region(key)
+        return frozenset({*have, *region.sets, *(region.vanilla if vanilla else ())})
+
+    def route(
+        self,
+        start: str,
+        goal: str,
+        have: Iterable[str] = (),
+        *,
+        vanilla: bool = False,
+        avoid: Container[Edge] = (),
+    ) -> Plan | Blocked:
+        """The cheapest way from one region to another with what Link has.
+
+        `have` is names of things: items, and events that have happened. With
+        `vanilla` set, the route also counts on what the unrandomized game
+        gives Link in the regions it passes through. Edges in `avoid` are not used.
+
+        When there is no way, the answer is a `Blocked` that says what is missing.
+        """
+        self.region(goal)
+        first = self.arrive(start, have, vanilla)
+        queue: list[tuple[int, int, str, frozenset[str]]] = [(0, 0, start, first)]
+        came: dict[tuple[str, frozenset[str]], tuple[tuple[str, frozenset[str]], Edge] | None]
+        came = {(start, first): None}
+        best = {(start, first): 0}
+        wanted: dict[Edge, tuple[Need, ...]] = {}
+        count = 0
+        while queue:
+            cost, _, here, held = heapq.heappop(queue)
+            if cost > best[here, held]:
+                continue
+            if here == goal:
+                edges: list[Edge] = []
+                node: tuple[str, frozenset[str]] = (here, held)
+                while (step := came[node]) is not None:
+                    node, edge = step
+                    edges.append(edge)
+                return Plan(start, goal, tuple(reversed(edges)), cost, held)
+            for edge in self._out[here]:
+                if edge in avoid:
+                    continue
+                lacking = edge.missing(held)
+                if lacking:
+                    wanted[edge] = lacking
+                    continue
+                wanted.pop(edge, None)
+                after = (edge.target, self.arrive(edge.target, held, vanilla))
+                total = cost + edge.frames
+                if total < best.get(after, total + 1):
+                    best[after], came[after] = total, ((here, held), edge)
+                    count += 1
+                    heapq.heappush(queue, (total, count, *after))
+        reached = frozenset(key for key, _ in best)
+        # An edge Link cannot take matters only if it leads somewhere he cannot get to.
+        closed = tuple((edge, lack) for edge, lack in wanted.items() if edge.target not in reached)
+        return Blocked(start, goal, reached, closed)
+
+    def in_place(self, place: str) -> tuple[Region, ...]:
+        return tuple(region for region in self.regions.values() if region.place == place)
+
+    def locate(self, state: GameState, grid: TileGrid | None = None) -> Region | None:
+        """The region Link is in, or None if the graph has none for where he is.
+
+        A place with one region needs no grid. With several, Link is in the one
+        whose anchor he can walk to and that can walk to him; if that leaves
+        more than one, the nearest.
+        """
+        found = self.in_place(state.location.name)
+        if len(found) <= 1 or grid is None:
+            return found[0] if len(found) == 1 else None
+        link = state.link
+        here = (link.x, link.y, link.layer)
+        nav = NavGrid(grid)
+        reach = nav.reach(here)
+        near: list[tuple[float, Region]] = []
+        for region in found:
+            if region.anchor is None:
+                continue
+            frames = reach.frames_to(*region.anchor, region.layer)
+            if frames is None:
+                continue
+            back = nav.reach((*region.anchor, region.layer))
+            if back.can_reach(link.x, link.y, link.layer):
+                near.append((frames, region))
+        return min(near, key=lambda pair: pair[0])[1] if near else None
+
+    def problems(self) -> list[str]:
+        """Things wrong with the graph that can be seen without the game."""
+        found = []
+        for key, region in self.regions.items():
+            others = [other for other in self.in_place(region.place) if other is not region]
+            if others and region.anchor is None:
+                found.append(f"{key} shares {region.place} with others and has no anchor")
+            if not self._out[key] and not any(edge.target == key for edge in self.edges):
+                found.append(f"{key} has no edges")
+        seen: set[tuple[Any, ...]] = set()
+        for edge in self.edges:
+            identity = (edge.source, edge.target, edge.by, edge.slot, edge.side, edge.at)
+            if identity in seen:
+                found.append(f"{edge} is there twice")
+            seen.add(identity)
+        return found
+
+
+def having(state: GameState) -> frozenset[str]:
+    """The names of what Link has, read from the game: his items, and whether he holds a key.
+
+    Events are not read. Pass those to `route` yourself.
+    """
+    names = set(state.inventory.owned)
+    if state.inventory.keys:
+        names.add("small_key")
+    return frozenset(names)
+
+
+def _point(value: object, where: str) -> Point:
+    if (
+        not isinstance(value, list)
+        or len(value) != 2
+        or not all(isinstance(number, int) for number in value)
+    ):
+        raise GraphError(f"{where} must be two whole numbers, [x, y]")
+    return (value[0], value[1])
+
+
+def _names(value: object, where: str) -> tuple[str, ...]:
+    if not isinstance(value, list) or not all(isinstance(name, str) for name in value):
+        raise GraphError(f"{where} must be a list of names")
+    return tuple(value)
+
+
+def _needs(value: object, where: str) -> tuple[Need, ...]:
+    if not isinstance(value, list):
+        raise GraphError(f"{where} must be a list")
+    needs: list[Need] = []
+    for need in value:
+        if isinstance(need, str):
+            needs.append(need)
+        else:
+            needs.append(_names(need, f"an any-of in {where}"))
+    return tuple(needs)
+
+
+def _region(key: str, raw: Mapping[str, Any]) -> Region:
+    where = f"region {key}"
+    unknown = set(raw) - {"name", "place", "anchor", "layer", "states", "sets", "vanilla"}
+    if unknown:
+        raise GraphError(f"{where} has fields that are not known: {', '.join(sorted(unknown))}")
+    if not isinstance(raw.get("place"), str):
+        raise GraphError(f"{where} needs a place")
+    return Region(
+        key=key,
+        name=str(raw.get("name", key)),
+        place=raw["place"],
+        anchor=_point(raw["anchor"], f"{where}'s anchor") if "anchor" in raw else None,
+        layer=int(raw.get("layer", 0)),
+        states=_names(raw.get("states", []), f"{where}'s states"),
+        sets=_names(raw.get("sets", []), f"{where}'s sets"),
+        vanilla=_names(raw.get("vanilla", []), f"{where}'s vanilla"),
+    )
+
+
+def _edge(raw: Mapping[str, Any]) -> Edge:
+    try:
+        source, target, by = raw["from"], raw["to"], raw["by"]
+    except KeyError as missing:
+        raise GraphError(f"an edge has no {missing}: {dict(raw)}") from None
+    where = f"edge {source} -> {target}"
+    known = {
+        "from",
+        "to",
+        "by",
+        "slot",
+        "side",
+        "at",
+        "first",
+        "needs",
+        "frames",
+        "checked",
+        "note",
+    }
+    unknown = set(raw) - known
+    if unknown:
+        raise GraphError(f"{where} has fields that are not known: {', '.join(sorted(unknown))}")
+    if "side" in raw and raw["side"] not in _SIDES:
+        raise GraphError(f"{where}: side must be one of {', '.join(_SIDES)}")
+    first = []
+    for clear in raw.get("first", []):
+        if (
+            not isinstance(clear, dict)
+            or len(clear) != 1
+            or next(iter(clear)) not in ("lift", "cut")
+        ):
+            raise GraphError(
+                f"{where}: each thing to do first is {{lift = [x, y]}} or {{cut = ...}}"
+            )
+        ((verb, block),) = clear.items()
+        first.append(Clear(_point(block, f"{where}'s {verb}"), cut=verb == "cut"))
+    return Edge(
+        source=source,
+        target=target,
+        by=by,
+        slot=raw.get("slot"),
+        side=_SIDES[raw["side"]] if "side" in raw else None,
+        at=_point(raw["at"], f"{where}'s at") if "at" in raw else None,
+        first=tuple(first),
+        needs=_needs(raw.get("needs", []), f"{where}'s needs"),
+        frames=int(raw.get("frames", DEFAULT_FRAMES)),
+        checked=bool(raw.get("checked", False)),
+        note=str(raw.get("note", "")),
+    )
+
+
+def parse_graph(text: str) -> WorldGraph:
+    try:
+        raw = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as error:
+        raise GraphError(f"the graph is not valid TOML: {error}") from None
+    if raw.get("format") != FORMAT:
+        raise GraphError(f'the graph must say format = "{FORMAT}"')
+    regions = {key: _region(key, value) for key, value in raw.get("regions", {}).items()}
+    return WorldGraph(regions, tuple(_edge(edge) for edge in raw.get("edges", [])))
+
+
+def load_graph(path: Path | None = None) -> WorldGraph:
+    """Read a graph file. With no path, the one that comes with the bot."""
+    if path is None:
+        return parse_graph(files("alttp_bot").joinpath("graph", "hyrule.toml").read_text("utf-8"))
+    return parse_graph(path.read_text("utf-8"))

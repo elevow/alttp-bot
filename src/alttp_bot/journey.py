@@ -1,0 +1,402 @@
+"""Follow a route across the world graph in the game, and check the graph against the game.
+
+`Traveller` takes the edges of a `Plan` one after another: it clears what an
+edge says to clear, goes through its exit or walks to the next region, and
+checks that Link is in the region the edge said. `travel` is the same thing,
+stepping the game until it is over.
+
+`validate` walks every edge of a graph that a savestate can get to and says
+which hold, which are broken, and which could not be tried.
+"""
+
+import enum
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
+
+from alttp_bot.control import step
+from alttp_bot.emulator import Button, Emulator
+from alttp_bot.gamestate import GameState, Screen
+from alttp_bot.movement import BUTTON, Outcome, Turner
+from alttp_bot.pathfinding import NavGrid, Navigator, Reach, sprite_boxes
+from alttp_bot.rooms import read_room
+from alttp_bot.states import StateLibrary
+from alttp_bot.tiles import TileGrid, TileReader
+from alttp_bot.transitions import Crossing, Entrances, beside, find_exits
+from alttp_bot.world import Blocked, Clear, Edge, Need, Plan, WorldGraph, having, need_text
+
+_LIFT = ((Button.A, 2), (Button.NONE, 40), (Button.A, 2), (Button.NONE, 40))  # lift, then throw
+_CUT = ((Button.B, 2), (Button.NONE, 40))
+_LOOK = 300  # frames to wait for a place to be readable before giving up
+_TALK = 900  # frames of text boxes on one edge before giving up
+_TAP = (2, 6)  # a text box wants A pressed for 2 frames, then let go for 6
+
+
+class Clearing:
+    """Walks to the nearest side of a block, faces it, and lifts or cuts the bush on it.
+
+    Call `update` once a frame and hold the buttons it gives, until `done`.
+    Not being able to get beside the block sets `problem`.
+    """
+
+    def __init__(self, clear: Clear, reach: Reach) -> None:
+        x, y = clear.block
+        sides = [
+            (frames, spot, button)
+            for button in BUTTON.values()
+            for spot in beside((x, y, 16, 16), button)
+            if (frames := reach.frames_to(*spot, 0)) is not None
+        ]
+        self.clear = clear
+        self.problem: str | None = None
+        self.reason = f"going to the bush at ({x},{y})"
+        self._navigator: Navigator | None = None
+        self._turner: Turner | None = None
+        self._presses: list[tuple[Button, int]] = []
+        if not sides:
+            self.problem = f"no way to the bush at ({x},{y})"
+            return
+        _, spot, button = min(sides)
+        facing = next(facing for facing, pressed in BUTTON.items() if pressed is button)
+        self._navigator = Navigator(spot, 0)
+        self._turner = Turner(facing)
+        self._presses = [pair for pair in (_CUT if clear.cut else _LIFT)]
+
+    @property
+    def done(self) -> bool:
+        return self.problem is not None or not self._presses
+
+    def update(self, state: GameState, grid: TileGrid | None) -> Button:
+        if self.done or self._navigator is None or self._turner is None:
+            return Button.NONE
+        if not self._navigator.done:
+            buttons = self._navigator.update(state, grid, sprite_boxes(state) if grid else ())
+            self.reason = self._navigator.reason
+            if not self._navigator.done:
+                return buttons
+            if self._navigator.outcome is not Outcome.ARRIVED:
+                self.problem = f"did not get to the bush: {self._navigator.reason}"
+                return Button.NONE
+        if not self._turner.done:
+            self.reason = self._turner.reason
+            return self._turner.update(state)
+        buttons, frames = self._presses[0]
+        self._presses[0] = (buttons, frames - 1)
+        if frames <= 1:
+            self._presses.pop(0)
+        self.reason = "cutting the bush" if self.clear.cut else "lifting the bush and throwing it"
+        return buttons
+
+
+class Traveller:
+    """Follows a plan, one frame at a time.
+
+    Call `update` once a frame with the emulator and hold the buttons it gives.
+    When `done` is set, `problem` is None if Link is in the plan's last region.
+    `taken` counts the edges finished, and `reason` says what it is doing.
+    """
+
+    def __init__(
+        self,
+        graph: WorldGraph,
+        plan: Plan | Sequence[Edge],
+        tiles: TileReader,
+        entrances: Entrances | None = None,
+        have: Iterable[str] = (),
+    ) -> None:
+        self.graph = graph
+        self.have = frozenset(have)
+        """What Link has that cannot be read from the game: events. Regions add to it."""
+        self.lacking: tuple[Need, ...] = ()
+        """What the edge it stopped at needs and Link does not have."""
+        self.edges = tuple(plan.edges if isinstance(plan, Plan) else plan)
+        self.tiles = tiles
+        self.entrances = entrances
+        self.taken = 0
+        self.done = not self.edges
+        self.problem: str | None = None
+        self.reason = "setting out"
+        self.frames = 0
+        self.target: tuple[int, int] | None = None
+        """Where on the map it is heading, for drawing."""
+        self._clears: list[Clear] | None = None
+        self._clearing: Clearing | None = None
+        self._crossing: Crossing | None = None
+        self._navigator: Navigator | None = None
+        self._waited = 0
+        self._talked = 0
+
+    @property
+    def edge(self) -> Edge | None:
+        """The edge being taken."""
+        return self.edges[self.taken] if self.taken < len(self.edges) else None
+
+    def _fail(self, problem: str) -> Button:
+        edge = self.edge
+        self.done, self.problem = True, f"{edge}: {problem}" if edge else problem
+        self.reason = self.problem
+        return Button.NONE
+
+    def _arrived(self, state: GameState, grid: TileGrid) -> Button:
+        edge = self.edge
+        assert edge is not None
+        region = self.graph.locate(state, grid)
+        if region is None or region.key != edge.target:
+            where = region.key if region else f"{state.location.name}, in no region of the graph"
+            return self._fail(f"came out in {where}")
+        self.taken += 1
+        self._clears = self._crossing = self._navigator = None
+        self._talked = 0
+        self.have = self.graph.arrive(region.key, self.have)
+        self.done = self.taken == len(self.edges)
+        self.reason = f"in {region.name}"
+        return Button.NONE
+
+    def update(self, emulator: Emulator) -> Button:
+        if self.done:
+            return Button.NONE
+        self.frames += 1
+        edge = self.edge
+        assert edge is not None
+        state = GameState.read(emulator)
+        grid = self.tiles.update(emulator, state)
+        if state.screen in (Screen.DYING, Screen.GAME_OVER):
+            return self._fail("Link died")
+
+        if self._crossing is not None:
+            buttons = self._crossing.update(state, grid, sprite_boxes(state) if grid else ())
+            self.reason = self._crossing.reason
+            if not self._crossing.done:
+                return buttons
+            if self._crossing.problem:
+                return self._fail(self._crossing.problem)
+            assert grid is not None
+            return self._arrived(state, grid)
+
+        if state.screen is Screen.DIALOG:
+            # Someone on the way has something to say. Press past it.
+            self._talked += 1
+            if self._talked > _TALK:
+                return self._fail("a text box kept coming back: someone will not let Link by")
+            self.reason = "pressing past a text box"
+            return Button.A if (self._talked - 1) % sum(_TAP) < _TAP[0] else Button.NONE
+        if grid is None or not state.can_act:
+            # Nothing can be decided until the place can be read and Link moved.
+            self._waited += 1
+            if self._waited > _LOOK:
+                return self._fail(f"could not look round after {_LOOK} frames")
+            self.reason = "waiting to look round"
+            return Button.NONE
+        self._waited = 0
+        link = state.link
+        target = self.graph.region(edge.target)
+
+        if self._clears is None:
+            # What the edge needs is checked against the game, not against the plan.
+            self.lacking = edge.missing(having(state) | self.have)
+            if self.lacking:
+                needs = ", ".join(need_text(need) for need in self.lacking)
+                return self._fail(f"needs {needs}, which Link does not have")
+            self._clears = list(edge.first)
+            if edge.kind is None and target.anchor is not None:
+                # A walk whose way is already open needs nothing cleared.
+                reach = NavGrid(grid).reach((link.x, link.y, link.layer))
+                if reach.can_reach(*target.anchor, target.layer):
+                    self._clears = []
+        if self._clearing is not None:
+            buttons = self._clearing.update(state, grid)
+            self.reason = self._clearing.reason
+            if not self._clearing.done:
+                return buttons
+            if self._clearing.problem:
+                return self._fail(self._clearing.problem)
+            self._clearing = None
+            self.tiles.invalidate()  # the tiles under the bush have changed
+            return Button.NONE
+        if self._clears:
+            reach = NavGrid(grid).reach((link.x, link.y, link.layer))
+            self._clearing = Clearing(self._clears.pop(0), reach)
+            self.target = self._clearing.clear.block
+            return Button.NONE
+
+        if edge.kind is None:
+            assert target.anchor is not None
+            if self._navigator is None:
+                self._navigator = Navigator(target.anchor, target.layer)
+                self.target = target.anchor
+            buttons = self._navigator.update(state, grid, sprite_boxes(state))
+            self.reason = self._navigator.reason
+            if not self._navigator.done:
+                return buttons
+            if self._navigator.outcome is not Outcome.ARRIVED:
+                return self._fail(f"did not get there: {self._navigator.reason}")
+            return self._arrived(state, grid)
+
+        reach = NavGrid(grid).reach((link.x, link.y, link.layer))
+        room = read_room(emulator, state, grid) if state.is_indoors else None
+        exit_ = edge.choose(find_exits(reach, state, room, self.entrances))
+        if exit_ is None:
+            return self._fail(f"no such {edge.by} can be reached from here")
+        self._crossing = Crossing(exit_)
+        self.target = exit_.spot
+        self.reason = self._crossing.reason
+        return Button.NONE
+
+
+@dataclass(frozen=True)
+class Travelled:
+    """How following a plan ended."""
+
+    taken: int
+    """Edges finished."""
+    frames: int
+    state: GameState
+    problem: str | None = None
+    lacking: tuple[Need, ...] = ()
+    """What the edge it stopped at needs and Link does not have."""
+
+    @property
+    def arrived(self) -> bool:
+        return self.problem is None
+
+
+def travel(
+    emulator: Emulator,
+    graph: WorldGraph,
+    plan: Plan | Sequence[Edge],
+    tiles: TileReader,
+    entrances: Entrances | None = None,
+    have: Iterable[str] = (),
+    on_frame: Callable[[Button, Traveller], None] | None = None,
+) -> Travelled:
+    """Follow a plan, stepping the game until Link is at its end or it has failed."""
+    traveller = Traveller(graph, plan, tiles, entrances, have)
+    while True:
+        buttons = traveller.update(emulator)
+        if traveller.done:
+            state = GameState.read(emulator)
+            return Travelled(
+                traveller.taken, traveller.frames, state, traveller.problem, traveller.lacking
+            )
+        if on_frame:
+            on_frame(buttons, traveller)
+        step(emulator, buttons)
+
+
+class Verdict(enum.Enum):
+    OK = "ok"
+    BROKEN = "BROKEN"
+    NOT_TRIED = "not tried"
+
+
+@dataclass(frozen=True)
+class EdgeCheck:
+    edge: Edge
+    verdict: Verdict
+    note: str = ""
+    state: str = ""
+    """The savestate it was tried from."""
+
+    def __str__(self) -> str:
+        source = f"  from {self.state}" if self.state else ""
+        note = f"  {self.note}" if self.note else ""
+        return f"{self.verdict.value:<9}  {self.edge}{source}{note}"
+
+
+def _starts(
+    emulator: Emulator, library: StateLibrary, graph: WorldGraph, tiles: TileReader
+) -> tuple[dict[str, tuple[str, frozenset[str]]], list[str]]:
+    """Each savestate the graph names: the region it really starts in, and what Link has."""
+    starts: dict[str, tuple[str, frozenset[str]]] = {}
+    wrong: list[str] = []
+    for region in graph.regions.values():
+        for name in region.states:
+            if name not in library:
+                wrong.append(f"savestate {name}, named by {region.key}, does not exist")
+                continue
+            library.load(emulator, name)
+            tiles.invalidate()
+            state = GameState.read(emulator)
+            found = graph.locate(state, tiles.update(emulator, state))
+            if found is None or found.key != region.key:
+                where = found.key if found else "no region"
+                wrong.append(f"savestate {name} starts in {where}, not {region.key}")
+                continue
+            starts[name] = (region.key, having(state))
+    return starts, wrong
+
+
+def validate(
+    emulator: Emulator,
+    library: StateLibrary,
+    graph: WorldGraph,
+    tiles: TileReader,
+    entrances: Entrances | None = None,
+    *,
+    attempts: int = 3,
+    only: Callable[[Edge], bool] | None = None,
+    report: Callable[[EdgeCheck], None] | None = None,
+) -> tuple[list[EdgeCheck], list[str]]:
+    """Walk every edge of the graph that a savestate can reach, and say how each went.
+
+    For each edge it picks the savestate with the shortest route to the edge's
+    start, loads it, follows the route and then takes the edge. An edge is
+    `OK` if Link ends in the region it names. It is `NOT_TRIED` if no
+    savestate has a route to it with what Link has in that state. Anything
+    else is `BROKEN`, after `attempts` tries from different start frames, since
+    a guard can spoil one try.
+
+    Routes to an edge count on what the unrandomized game gives on the way,
+    because the savestates are of that game. The second thing returned is a
+    list of what is wrong with the savestates the graph names.
+
+    This loads savestates, so it is for testing the graph and never part of play.
+    """
+    starts, wrong = _starts(emulator, library, graph, tiles)
+    checks: list[EdgeCheck] = []
+    shut: set[Edge] = set()  # edges found not to work, which no later route should count on
+    for edge in graph.edges:
+        if only is not None and not only(edge):
+            continue
+        ways: list[tuple[int, str, Plan]] = []
+        lacking: set[str] = set()
+        for name, (region, have) in starts.items():
+            plan = graph.route(region, edge.source, have, vanilla=True, avoid=shut)
+            if isinstance(plan, Blocked):
+                continue
+            missing = edge.missing(plan.have)
+            if missing:
+                lacking.update(need_text(need) for need in missing)
+                continue
+            ways.append((plan.frames, name, plan))
+        if not ways:
+            why = f"needs {', '.join(sorted(lacking))}" if lacking else "no savestate reaches it"
+            check = EdgeCheck(edge, Verdict.NOT_TRIED, why)
+            shut.add(edge)
+        else:
+            _, name, plan = min(ways, key=lambda way: way[:2])
+            problem = ""
+            verdict = Verdict.OK
+            for attempt in range(attempts):
+                library.load(emulator, name)
+                step(emulator, Button.NONE, 1 + attempt * 7)
+                tiles.invalidate()
+                result = travel(emulator, graph, [*plan.edges, edge], tiles, entrances)
+                problem = result.problem or ""
+                if result.arrived:
+                    break
+                verdict = Verdict.BROKEN
+                if result.taken < len(plan.edges):
+                    # It failed on the way, which says nothing about this edge.
+                    verdict, problem = Verdict.NOT_TRIED, f"did not get to it: {problem}"
+                    continue
+                if result.lacking:
+                    # The plan counted on something Link turned out not to have.
+                    verdict = Verdict.NOT_TRIED
+                    break
+            check = EdgeCheck(edge, verdict, problem, name)
+            if verdict is not Verdict.OK:
+                shut.add(edge)
+        checks.append(check)
+        if report:
+            report(check)
+    return checks, wrong

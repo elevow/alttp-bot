@@ -1,0 +1,430 @@
+"""The world graph: reading it, planning across it, and telling regions apart."""
+
+import pytest
+
+from alttp_bot.cli import main
+from alttp_bot.emulator import Button
+from alttp_bot.fixtures import ROUTES, load_route
+from alttp_bot.gamestate import GameState, Plane
+from alttp_bot.journey import Clearing, Traveller
+from alttp_bot.newgame import LINKS_HOUSE
+from alttp_bot.pathfinding import NavGrid
+from alttp_bot.tiles import ROOM_TILES, TileGrid, TileReader, room_grid
+from alttp_bot.transitions import Exit, ExitKind
+from alttp_bot.world import (
+    Blocked,
+    Clear,
+    GraphError,
+    Plan,
+    having,
+    load_graph,
+    parse_graph,
+)
+from dumps import OUTSIDE_VALUES, state
+from walkgame import WalkGame
+
+X0, Y0 = 2048, 8192  # the top left corner of room 0104, where the made-up game is
+
+SMALL = """
+format = "alttp-bot graph 1"
+
+[regions.home]
+name = "home"
+place = "room 0104"
+anchor = [2104, 8240]
+
+[regions.yard]
+place = "overworld 2C"
+vanilla = ["sword"]
+
+[regions.cave]
+place = "room 00E0"
+sets = ["cave_seen"]
+
+[regions.vault]
+place = "room 00E1"
+
+[regions.far]
+place = "overworld 2D"
+
+[[edges]]
+from = "home"
+to = "yard"
+by = "door"
+slot = 0
+frames = 100
+checked = true
+
+[[edges]]
+from = "yard"
+to = "cave"
+by = "entrance"
+at = [2224, 2800]
+frames = 100
+
+[[edges]]
+from = "cave"
+to = "vault"
+by = "door"
+side = "up"
+needs = ["small_key", ["lamp", "fire_rod"]]
+frames = 100
+
+[[edges]]
+from = "yard"
+to = "far"
+by = "edge"
+side = "right"
+needs = ["cave_seen"]
+frames = 50
+
+[[edges]]
+from = "yard"
+to = "far"
+by = "edge"
+side = "down"
+needs = ["sword"]
+frames = 20
+
+[[edges]]
+from = "cave"
+to = "yard"
+by = "door"
+side = "down"
+frames = 100
+"""
+
+
+def plan(result: Plan | Blocked) -> Plan:
+    assert isinstance(result, Plan), str(result)
+    return result
+
+
+def blocked(result: Plan | Blocked) -> Blocked:
+    assert isinstance(result, Blocked)
+    return result
+
+
+def test_a_graph_is_read_from_toml() -> None:
+    graph = parse_graph(SMALL)
+    assert list(graph.regions) == ["home", "yard", "cave", "vault", "far"]
+    home = graph.region("home")
+    assert (home.name, home.place, home.anchor, home.layer) == (
+        "home",
+        "room 0104",
+        (2104, 8240),
+        0,
+    )
+    assert graph.region("yard").name == "yard"  # a region with no name goes by its key
+    door, entrance, locked, *_ = graph.edges
+    assert (door.kind, door.slot, door.checked) == (ExitKind.DOOR, 0, True)
+    assert (entrance.kind, entrance.at, entrance.checked) == (
+        ExitKind.ENTRANCE,
+        (2224, 2800),
+        False,
+    )
+    assert locked.side is Button.UP and locked.needs == ("small_key", ("lamp", "fire_rod"))
+    assert str(locked) == "cave -> vault by door up"
+    assert [edge.target for edge in graph.out_of("yard")] == ["cave", "far", "far"]
+    assert graph.problems() == []
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (("alttp-bot graph 1", "something else"), "must say format"),
+        (('to = "cave"', 'to = "nowhere"'), "region that does not exist: nowhere"),
+        (('by = "entrance"', 'by = "magic"'), "not a way to go"),
+        (('side = "up"', 'side = "north"'), "side must be one of"),
+        (("at = [2224, 2800]", "at = [2224]"), "two whole numbers"),
+        (("slot = 0", "slot = 0\ncolour = 3"), "fields that are not known: colour"),
+        (('place = "room 00E1"', "layer = 1"), "needs a place"),
+        (('by = "entrance"', 'by = "walk"'), "both ends must be in one place"),
+        (("[regions.home]", "[regions.home"), "not valid TOML"),
+    ],
+)
+def test_a_graph_that_is_wrong_says_how(change: tuple[str, str], message: str) -> None:
+    with pytest.raises(GraphError, match=message):
+        parse_graph(SMALL.replace(*change, 1))
+
+
+def test_a_route_is_the_cheapest_edges_that_what_link_has_allows() -> None:
+    graph = parse_graph(SMALL)
+    cheap = plan(graph.route("home", "far", ["sword"]))
+    assert [str(edge) for edge in cheap.edges] == [
+        "home -> yard by door 0",
+        "yard -> far by edge down",
+    ]
+    assert cheap.frames == 120 and cheap.regions == ("home", "yard", "far")
+    assert cheap.unchecked == (cheap.edges[1],)
+    # Without the sword the only way is round by the cave, which sets an event.
+    round_about = plan(graph.route("home", "far"))
+    assert round_about.regions == ("home", "yard", "cave", "yard", "far")
+    assert round_about.frames == 350 and "cave_seen" in round_about.have
+    assert plan(graph.route("home", "home")).edges == ()
+
+
+def test_needs_are_all_of_the_list_and_any_of_a_list_within_it() -> None:
+    graph = parse_graph(SMALL)
+    locked = graph.edges[2]
+    assert locked.missing([]) == ("small_key", ("lamp", "fire_rod"))
+    assert locked.missing(["lamp"]) == ("small_key",)
+    assert locked.missing(["small_key"]) == (("lamp", "fire_rod"),)
+    assert locked.allowed(["small_key", "fire_rod"]) and not locked.allowed(["sword", "lamp"])
+    assert isinstance(graph.route("home", "vault", ["small_key"]), Blocked)
+    assert plan(graph.route("home", "vault", ["small_key", "lamp"])).frames == 300
+
+
+def test_no_route_says_what_would_open_one() -> None:
+    graph = parse_graph(SMALL)
+    stuck = blocked(graph.route("home", "vault", ["lamp"]))
+    assert stuck.reached == {"home", "yard", "cave", "far"}
+    assert str(stuck) == "no route from home to vault without: small_key"
+    assert str(blocked(graph.route("far", "home"))) == "no edges lead from far to home"
+    with pytest.raises(GraphError, match="no region called 'moon'"):
+        graph.route("home", "moon")
+
+
+def test_what_the_unrandomized_game_gives_is_counted_only_when_asked() -> None:
+    graph = parse_graph(SMALL)
+    # The yard gives a sword in the unrandomized game. A route does not count on it...
+    assert plan(graph.route("home", "far")).frames == 350
+    assert "sword" not in plan(graph.route("home", "far")).have
+    # ...unless it is told to.
+    counting = plan(graph.route("home", "far", vanilla=True))
+    assert counting.frames == 120 and "sword" in counting.have
+    assert graph.arrive("cave", ["lamp"]) == {"lamp", "cave_seen"}  # an event always counts
+
+
+def test_a_plan_reads_as_steps() -> None:
+    graph = parse_graph(SMALL.replace("frames = 20", "frames = 20\nfirst = [{ cut = [8, 16] }]"))
+    text = plan(graph.route("home", "far", ["sword"])).describe(graph)
+    assert text.splitlines() == [
+        "From home:",
+        "   1. take the door 0 to yard",
+        "      cut the bush at (8,16)",
+        "   2. take the edge down to far  (not checked)",
+        "About 120 frames, 2 edges.",
+    ]
+
+
+def test_an_edge_picks_its_exit_from_those_of_the_place() -> None:
+    graph = parse_graph(SMALL)
+
+    def exit_(kind: ExitKind, button: Button, at: tuple[int, int], slot: int | None = None) -> Exit:
+        return Exit(kind, (0, 0), 0, button, 0, at, None, slot)
+
+    exits = [
+        exit_(ExitKind.DOOR, Button.DOWN, (1, 1), 1),
+        exit_(ExitKind.DOOR, Button.UP, (2, 2), 0),
+        exit_(ExitKind.ENTRANCE, Button.UP, (5, 5)),
+        exit_(ExitKind.ENTRANCE, Button.UP, (2224, 2800)),
+        exit_(ExitKind.EDGE, Button.RIGHT, (9, 9)),
+    ]
+    door, entrance, locked, right, down, _ = graph.edges
+    assert door.choose(exits) is exits[1]  # by its number
+    assert entrance.choose(exits) is exits[3]  # by where it is
+    assert locked.choose(exits) is exits[1]  # by the way Link walks through it
+    assert right.choose(exits) is exits[4]
+    assert down.choose(exits) is None
+
+
+def test_what_link_has_is_read_from_the_game() -> None:
+    assert having(state()) == frozenset()
+    assert having(state(lamp=1, sword=2, keys=1)) == {"lamp", "sword", "small_key"}
+    assert "small_key" not in having(state(keys=0))
+
+
+# --- telling regions apart ---
+
+
+def split_room() -> TileGrid:
+    """A room with a wall down the middle: two parts with no way between."""
+    tiles = bytearray([0x01]) * (ROOM_TILES * ROOM_TILES)
+    for row in range(2, 12):
+        for column in (*range(2, 10), *range(12, 20)):
+            tiles[row * ROOM_TILES + column] = 0x00
+    return room_grid(0x0104, bytes(tiles), bytes([0x1C]) * len(tiles))
+
+
+TWO_PARTS = """
+format = "alttp-bot graph 1"
+[regions.west]
+place = "room 0104"
+anchor = [2080, 8224]
+[regions.east]
+place = "room 0104"
+anchor = [2160, 8224]
+[regions.yard]
+place = "overworld 2C"
+[[edges]]
+from = "west"
+to = "east"
+by = "walk"
+"""
+
+
+def test_link_is_in_the_region_whose_anchor_he_can_walk_to() -> None:
+    graph, grid = parse_graph(TWO_PARTS), split_room()
+    west = graph.locate(state(link_x=2072, link_y=8250), grid)
+    east = graph.locate(state(link_x=2180, link_y=8250), grid)
+    assert west is not None and east is not None
+    assert (west.key, east.key) == ("west", "east")
+    # A place with one region needs no grid, and a place with none has no region.
+    yard = graph.locate(state(OUTSIDE_VALUES))
+    assert yard is not None and yard.key == "yard"
+    assert graph.locate(state(room=0x0055), grid) is None
+    assert graph.locate(state(link_x=2072, link_y=8250)) is None  # two regions and no grid
+
+
+def test_with_no_wall_between_two_anchors_the_nearer_region_is_the_one() -> None:
+    graph = parse_graph(TWO_PARTS)
+    tiles = bytearray(split_room().layers[0])
+    for column in (10, 11):
+        for row in range(2, 12):
+            tiles[row * ROOM_TILES + column] = 0x00
+    grid = room_grid(0x0104, bytes(tiles), bytes([0x1C]) * len(tiles))
+    near_east = graph.locate(state(link_x=2150, link_y=8250), grid)
+    assert near_east is not None and near_east.key == "east"
+
+
+def test_a_region_reached_one_way_only_is_not_mistaken_for_where_link_came_from() -> None:
+    # Outdoors, a ledge to jump down: from the top both anchors can be walked
+    # to, and from the bottom only the lower one.
+    tiles = bytearray([0x01]) * (64 * 64)
+    for row in range(2, 20):
+        for column in range(2, 12):
+            tiles[row * 64 + column] = 0x29 if row in (9, 10) else 0x00
+    grid = TileGrid(Plane.LIGHT_WORLD, 2048, 2560, 64, 64, (bytes(tiles),))
+    graph = parse_graph(
+        TWO_PARTS.replace("room 0104", "overworld 2C")
+        .replace('[regions.yard]\nplace = "overworld 2C"', '[regions.yard]\nplace = "room 0001"')
+        .replace("[2080, 8224]", "[2080, 2592]")  # above the ledge
+        .replace("[2160, 8224]", "[2080, 2672]")  # below it
+    )
+    nav = NavGrid(grid)
+    assert nav.reach((2080, 2592, 0)).can_reach(2080, 2672, 0)
+    assert not nav.reach((2080, 2672, 0)).can_reach(2080, 2592, 0)
+    above = graph.locate(state(OUTSIDE_VALUES, link_x=2100, link_y=2592), grid)
+    below = graph.locate(state(OUTSIDE_VALUES, link_x=2100, link_y=2680), grid)
+    assert above is not None and below is not None
+    assert (above.key, below.key) == ("west", "east")
+
+
+# --- the graph that comes with the bot ---
+
+
+def test_the_bots_own_graph_is_sound() -> None:
+    graph = load_graph()
+    assert graph.problems() == []
+    assert len(graph.regions) >= 40 and len(graph.edges) >= 70
+    known = {
+        LINKS_HOUSE,
+        *(point.name for name in ROUTES for point in load_route(name).checkpoints),
+    }
+    for region in graph.regions.values():
+        assert set(region.states) <= known, f"{region.key} names a savestate that is not a fixture"
+        assert region.name != region.key, f"{region.key} has no name"
+    # An edge is marked checked only where a savestate can start the validator off.
+    startable = {region.key for region in graph.regions.values() if region.states}
+    assert startable and all(
+        isinstance(graph.route(edge.source, edge.source), Plan) for edge in graph.edges
+    )
+    for edge in graph.edges:
+        if edge.checked:
+            assert any(
+                isinstance(graph.route(start, edge.source, vanilla=True), Plan)
+                for start in startable
+            ), f"{edge} is marked checked and no savestate can reach it"
+
+
+def test_there_is_a_route_from_links_bed_to_the_eastern_palace_boss_door() -> None:
+    graph = load_graph()
+    route = plan(graph.route("links_house", "palace_boss_door", vanilla=True))
+    places = [graph.region(key).place for key in route.regions]
+    assert places[0] == "room 0104" and places[-1] == "room 00D8"
+    for wanted in ("room 0055", "room 0080", "room 0012", "overworld 1E", "room 00C9"):
+        assert wanted in places  # the passage, Zelda's cell, the sanctuary, the palace
+    assert places.index("room 0080") < places.index("room 0012") < places.index("room 00C9")
+    assert {"zelda_rescued", "big_key", "lamp", "sword"} <= route.have
+    # Every edge on it could be taken with what Link had by then.
+    held = graph.arrive("links_house", (), vanilla=True)
+    for edge in route.edges:
+        assert edge.allowed(held), str(edge)
+        held = graph.arrive(edge.target, held, vanilla=True)
+    # Counting on nothing, it stops where the first thing is needed.
+    stuck = blocked(graph.route("links_house", "palace_boss_door"))
+    assert "castle_garden" in stuck.reached and "castle_hall" not in stuck.reached
+    assert "sword" in str(stuck)
+
+
+# --- acting on it, on the made-up game ---
+
+
+def test_clearing_walks_beside_the_block_faces_it_and_lifts() -> None:
+    tiles = bytearray([0x01]) * (ROOM_TILES * ROOM_TILES)
+    for row in range(1, 12):
+        for column in range(1, 12):
+            tiles[row * ROOM_TILES + column] = 0x00
+    bush = (X0 + 48, Y0 + 48, 16, 16)
+    for row in (6, 7):
+        for column in (6, 7):
+            tiles[row * ROOM_TILES + column] = 0x50
+    grid = room_grid(0x0104, bytes(tiles), bytes([0x1C]) * len(tiles))
+    walls = [
+        (X0 + 8 * (index % ROOM_TILES), Y0 + 8 * (index // ROOM_TILES), 8, 8)
+        for index, tile in enumerate(tiles)
+        if tile != 0x00 and index // ROOM_TILES < 14 and index % ROOM_TILES < 14
+    ]
+    game = WalkGame(walls, start=(X0 + 48, Y0 + 8 * 10 - 8))  # below the bush, two tiles off
+    reach = NavGrid(grid).reach((game.px, game.py, 0))
+    clearing = Clearing(Clear((bush[0], bush[1])), reach)
+    held: list[Button] = []
+    for _ in range(300):
+        buttons = clearing.update(GameState.read(game), grid)
+        if clearing.done:
+            break
+        held.append(buttons)
+        game.step(buttons)
+    assert clearing.done and clearing.problem is None
+    assert game.px == X0 + 48 and abs(game.py - (Y0 + 56)) <= 1  # touching its lower side
+    pressed = [index for index, buttons in enumerate(held) if buttons is Button.A]
+    assert len(pressed) == 4 and pressed[2] - pressed[1] == 41  # lift, wait, throw
+
+    walled_in = NavGrid(grid).reach((X0 + 8, Y0 + 8, 0))
+    out_of_reach = Clearing(Clear((X0 + 400, Y0 + 400)), walled_in)
+    assert (
+        out_of_reach.done
+        and out_of_reach.problem == f"no way to the bush at ({X0 + 400},{Y0 + 400})"
+    )
+
+
+def test_a_traveller_with_nothing_to_do_is_done() -> None:
+    traveller = Traveller(parse_graph(SMALL), [], TileReader())
+    assert traveller.done and traveller.problem is None and traveller.edge is None
+
+
+# --- the command line ---
+
+
+def test_the_command_line_lists_the_graph_and_plans_across_it(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["graph", "list"]) == 0
+    listing = capsys.readouterr().out
+    assert "links_house          room 0104     Link's house" in listing
+    assert "    ok -> house_yard           by door 0" in listing
+    assert "       -> castle_bridge        by edge right  needs zelda_rescued" in listing
+    assert "45 regions, 77 edges, 33 of them checked" in listing and "problem" not in listing
+
+    assert main(["graph", "route", "links_house", "throne_room", "--have", "sword, lamp"]) == 0
+    steps = capsys.readouterr().out
+    assert steps.startswith("From Link's house:") and "(not checked)" not in steps
+    assert (
+        "lift the bush at (2432,1696)" in steps and "7. take the stairs to the throne room" in steps
+    )
+
+    assert main(["graph", "route", "links_house", "throne_room"]) == 1
+    assert "without: sword" in capsys.readouterr().out
+    assert main(["graph", "route", "links_house", "the_moon"]) == 1
+    assert "no region called 'the_moon'" in capsys.readouterr().err

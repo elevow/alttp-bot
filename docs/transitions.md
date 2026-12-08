@@ -150,7 +150,7 @@ Run by hand, 20 attempts each from varied start frames:
 
 - **Ten different rooms.** The issue's "done when" asks for a tour through 10 connected rooms. `tour` makes twelve crossings, but through eight different places. More rooms are in reach only through guarded ones.
 - **Guards.** Nothing here fights or dodges. A crossing through a guarded room can end with `Link died`, and in `tour_castle` it often does.
-- **Where a door leads** is a guess from the grid of rooms, and one castle door is known to break it. Nothing yet remembers what was learned on arrival: there is no map of which exit led where. That belongs with the planner.
+- **Where a door leads** is a guess from the grid of rooms, and one castle door is known to break it. Nothing yet remembers what was learned on arrival. The [world graph](world.md) is a map of which exit leads where, but it is written by hand and checked against the game, not learned.
 - **Doors that are not open.** Locked, shuttered and bombable doors are not exits until they open. Opening them is later work.
 - **Holes indoors.** Pits inside a room are listed as exits, but none has been dropped through. The first hours of the game have none.
 - **Holes under bushes** are not known beforehand, since the ROM's list of holes could not be decoded reliably.

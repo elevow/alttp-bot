@@ -1,0 +1,786 @@
+# The world graph: regions Link can walk about in, and the edges between them.
+# docs/world.md explains every field.
+#
+# An edge with checked = true has been walked in the game by
+# `alttp-bot graph validate`. The rest were written from the game's room data
+# and from memory of the game, and are not to be trusted until they are walked.
+# The file is in two parts for that reason.
+
+format = "alttp-bot graph 1"
+
+# =====================================================================================
+# Part 1. Walked by the validator.
+# =====================================================================================
+
+[regions.links_house]
+name = "Link's house"
+place = "room 0104"
+anchor = [2424, 8640]
+states = ["links_house"]
+
+[regions.house_yard]
+name = "the yard of Link's house"
+place = "overworld 2C"
+anchor = [2232, 2816]
+states = ["house_door"]
+
+[regions.field_west]
+name = "the field west of Link's house"
+place = "overworld 2B"
+anchor = [2016, 2872]
+
+[regions.castle_approach]
+name = "the ground outside the castle walls"
+place = "overworld 1B"
+anchor = [2272, 2528]
+states = ["castle_gate", "secret_bush"]
+
+[regions.castle_garden]
+name = "the castle's walled garden"
+place = "overworld 1B"
+anchor = [2248, 1768]
+states = ["castle_courtyard"]
+
+[regions.castle_steps]
+name = "the courtyard at the castle's front door"
+place = "overworld 1B"
+anchor = [2040, 1800]
+states = ["castle_door"]
+
+[regions.castle_wall_west]
+name = "the castle's outer wall, west side"
+place = "overworld 1B"
+anchor = [1832, 1579]
+states = ["castle_rampart"]
+
+[regions.secret_passage]
+name = "the castle's secret passage"
+place = "room 0055"
+anchor = [2975, 2710]
+states = ["secret_passage", "castle_uncle"]
+vanilla = ["sword", "shield"]  # from Link's uncle, who is in the way to the door
+
+[regions.castle_hall]
+name = "the castle's entrance hall"
+place = "room 0061"
+anchor = [760, 3496]
+states = ["castle_hall"]
+
+[regions.castle_west]
+name = "the room west of the hall"
+place = "room 0060"
+anchor = [456, 3192]
+states = ["castle_west"]
+
+[regions.castle_east]
+name = "the room east of the hall"
+place = "room 0062"
+anchor = [1072, 3320]
+layer = 1
+
+[regions.castle_northwest]
+name = "the castle's north-west room"
+place = "room 0050"
+anchor = [448, 2680]
+layer = 1
+
+[regions.castle_northeast]
+name = "the castle's north-east room"
+place = "room 0052"
+anchor = [1144, 3008]
+layer = 1
+
+[regions.castle_upper]
+name = "the castle's upper floor"
+place = "room 0001"
+anchor = [960, 120]
+layer = 1
+
+[regions.throne_room]
+name = "the throne room"
+place = "room 0051"
+anchor = [760, 2992]
+layer = 1
+states = ["castle_throne"]
+
+# --- Link's house and the fields ---
+
+[[edges]]
+from = "links_house"
+to = "house_yard"
+by = "door"
+slot = 0
+frames = 250
+checked = true
+
+[[edges]]
+from = "house_yard"
+to = "links_house"
+by = "entrance"
+frames = 140
+checked = true
+
+[[edges]]
+from = "house_yard"
+to = "field_west"
+by = "edge"
+side = "left"
+frames = 230
+checked = true
+
+[[edges]]
+from = "field_west"
+to = "house_yard"
+by = "edge"
+side = "right"
+frames = 100
+checked = true
+
+[[edges]]
+from = "house_yard"
+to = "castle_approach"
+by = "edge"
+side = "up"
+frames = 380
+checked = true
+
+[[edges]]
+from = "castle_approach"
+to = "house_yard"
+by = "edge"
+side = "down"
+frames = 350
+checked = true
+
+# --- Round the castle ---
+
+[[edges]]
+from = "castle_approach"
+to = "secret_passage"
+by = "hole"
+at = [2432, 1696]
+first = [{ lift = [2432, 1696] }]
+frames = 1300
+note = "The hole is under a bush east of the castle."
+checked = true
+
+[[edges]]
+from = "secret_passage"
+to = "castle_garden"
+by = "door"
+slot = 1
+frames = 800
+checked = true
+
+[[edges]]
+from = "castle_garden"
+to = "secret_passage"
+by = "entrance"
+at = [2240, 1744]
+frames = 150
+checked = true
+
+[[edges]]
+from = "castle_garden"
+to = "castle_steps"
+by = "walk"
+first = [{ cut = [2256, 1808] }]
+needs = ["sword"]
+frames = 400
+note = "The garden is shut in by a hedge of bushes."
+checked = true
+
+[[edges]]
+from = "castle_steps"
+to = "castle_hall"
+by = "entrance"
+at = [2032, 1776]
+frames = 240
+checked = true
+
+[[edges]]
+from = "castle_hall"
+to = "castle_steps"
+by = "door"
+slot = 2
+frames = 270
+checked = true
+
+[[edges]]
+from = "castle_wall_west"
+to = "castle_west"
+by = "entrance"
+at = [1824, 1568]
+frames = 160
+checked = true
+
+[[edges]]
+from = "castle_west"
+to = "castle_wall_west"
+by = "door"
+slot = 3
+frames = 630
+checked = true
+
+[[edges]]
+from = "castle_steps"
+to = "castle_garden"
+by = "walk"
+first = [{ cut = [2256, 1808] }]
+needs = ["sword"]
+frames = 400
+checked = true
+
+[[edges]]
+from = "castle_wall_west"
+to = "castle_steps"
+by = "walk"
+frames = 400
+note = "Down off the wall. There is no way back up but through the castle."
+checked = true
+
+[[edges]]
+from = "castle_wall_west"
+to = "castle_approach"
+by = "walk"
+needs = ["zelda_rescued"]
+frames = 1200
+note = "Down off the wall and out at the gate. Until Zelda is safe the guards at the gate stop Link. Not walked."
+
+# --- Inside the castle ---
+
+[[edges]]
+from = "castle_hall"
+to = "throne_room"
+by = "stairs"
+frames = 560
+checked = true
+
+[[edges]]
+from = "throne_room"
+to = "castle_hall"
+by = "stairs"
+frames = 240
+checked = true
+
+[[edges]]
+from = "castle_hall"
+to = "castle_west"
+by = "door"
+slot = 0
+frames = 370
+checked = true
+
+[[edges]]
+from = "castle_hall"
+to = "castle_west"
+by = "door"
+slot = 3
+frames = 470
+note = "Off the landing up the hall's west staircase."
+checked = true
+
+[[edges]]
+from = "castle_west"
+to = "castle_hall"
+by = "door"
+slot = 2
+frames = 140
+checked = true
+
+[[edges]]
+from = "castle_hall"
+to = "castle_east"
+by = "door"
+slot = 1
+frames = 380
+checked = true
+
+[[edges]]
+from = "castle_east"
+to = "castle_hall"
+by = "door"
+slot = 0
+frames = 100
+checked = true
+
+[[edges]]
+from = "castle_west"
+to = "castle_northwest"
+by = "door"
+slot = 0
+frames = 720
+checked = true
+
+[[edges]]
+from = "castle_northwest"
+to = "castle_west"
+by = "door"
+slot = 1
+frames = 410
+checked = true
+
+[[edges]]
+from = "castle_east"
+to = "castle_northeast"
+by = "door"
+slot = 1
+frames = 290
+checked = true
+
+[[edges]]
+from = "castle_northeast"
+to = "castle_east"
+by = "door"
+slot = 1
+frames = 100
+checked = true
+
+[[edges]]
+from = "castle_northeast"
+to = "castle_upper"
+by = "door"
+slot = 0
+frames = 440
+note = "A door with a staircase behind it. The room beside it on the grid is the throne room, and this does not lead there."
+checked = true
+
+[[edges]]
+from = "castle_upper"
+to = "castle_northeast"
+by = "door"
+slot = 1
+frames = 100
+checked = true
+
+[[edges]]
+from = "castle_upper"
+to = "castle_northwest"
+by = "door"
+slot = 0
+frames = 400
+checked = true
+
+[[edges]]
+from = "castle_northwest"
+to = "castle_upper"
+by = "door"
+slot = 0
+frames = 100
+checked = true
+
+# =====================================================================================
+# Part 2. Not walked, but for the staircase down from the castle's upper floor.
+# No savestate reaches the rest yet.
+# Staircase destinations are from the game's room headers. Door directions are
+# from the grid of rooms. What each edge needs is from memory of the game.
+# =====================================================================================
+
+[regions.castle_cells_1]
+name = "the castle dungeon, first floor down"
+place = "room 0072"
+anchor = [1272, 3656]  # the part by the stairs; a locked door shuts off the rest
+vanilla = ["small_key"]  # dropped by a guard here
+
+[regions.castle_cells_2]
+name = "the castle dungeon, south room"
+place = "room 0082"
+
+[regions.castle_cells_3]
+name = "the castle dungeon, south-west room"
+place = "room 0081"
+
+[regions.castle_cells_4]
+name = "the castle dungeon, room above the stairs down"
+place = "room 0071"
+
+[regions.castle_cells_5]
+name = "the castle dungeon, second floor down"
+place = "room 0070"
+
+[regions.zelda_cell]
+name = "Zelda's cell"
+place = "room 0080"
+sets = ["zelda_following"]
+vanilla = ["lamp"]  # from the chest in the cell block
+
+[regions.sewer_entry]
+name = "the room behind the throne"
+place = "room 0041"
+
+[regions.sewer_dark]
+name = "the dark sewer crossroads"
+place = "room 0042"
+
+[regions.sewer_key]
+name = "the sewer's key room"
+place = "room 0032"
+
+[regions.sewer_water_1]
+name = "the flooded sewer, east"
+place = "room 0022"
+
+[regions.sewer_water_2]
+name = "the flooded sewer, west"
+place = "room 0021"
+
+[regions.sewer_levers]
+name = "the room with the two levers"
+place = "room 0011"
+
+[regions.sanctuary_back]
+name = "the passage behind the sanctuary"
+place = "room 0002"
+
+[regions.sanctuary]
+name = "the sanctuary"
+place = "room 0012"
+sets = ["zelda_rescued"]
+
+[regions.sanctuary_yard]
+name = "outside the sanctuary"
+place = "overworld 13"
+
+[regions.graveyard]
+name = "the graveyard"
+place = "overworld 14"
+
+[regions.river_bend]
+name = "the ground north-east of the castle"
+place = "overworld 15"
+
+[regions.castle_bridge]
+name = "the bridge east of the castle"
+place = "overworld 1D"
+
+[regions.palace_grounds]
+name = "the grounds of the Eastern Palace"
+place = "overworld 1E"
+
+[regions.palace_lobby]
+name = "the Eastern Palace's entrance"
+place = "room 00C9"
+
+[regions.palace_hall]
+name = "the palace's cannonball hall"
+place = "room 00B9"
+
+[regions.palace_centre]
+name = "the palace's central room"
+place = "room 00A9"
+
+[regions.palace_east]
+name = "the palace's north-east room"
+place = "room 00AA"
+
+[regions.palace_dark_east]
+name = "the palace's dark east room"
+place = "room 00BA"
+vanilla = ["small_key"]
+
+[regions.palace_west]
+name = "the palace's north-west room"
+place = "room 00A8"
+
+[regions.palace_big_key]
+name = "the palace's big key room"
+place = "room 00B8"
+vanilla = ["big_key"]
+
+[regions.palace_north]
+name = "the palace's north room"
+place = "room 0099"
+
+[regions.palace_upper_east]
+name = "the palace's upper floor, east"
+place = "room 00DA"
+
+[regions.palace_upper_dark]
+name = "the palace's upper floor, dark room"
+place = "room 00D9"
+
+[regions.palace_boss_door]
+name = "the room before the Eastern Palace's boss"
+place = "room 00D8"
+
+# --- Down to Zelda ---
+
+[[edges]]
+from = "castle_upper"
+to = "castle_cells_1"
+by = "stairs"
+checked = true
+
+[[edges]]
+from = "castle_cells_1"
+to = "castle_upper"
+by = "stairs"
+checked = true
+
+[[edges]]
+from = "castle_cells_1"
+to = "castle_cells_2"
+by = "door"
+side = "down"
+needs = ["small_key"]
+note = "The key is dropped by a guard in this room."
+
+[[edges]]
+from = "castle_cells_2"
+to = "castle_cells_3"
+by = "door"
+side = "left"
+
+[[edges]]
+from = "castle_cells_3"
+to = "castle_cells_4"
+by = "door"
+side = "up"
+needs = ["small_key"]
+
+[[edges]]
+from = "castle_cells_4"
+to = "castle_cells_5"
+by = "stairs"
+
+[[edges]]
+from = "castle_cells_5"
+to = "zelda_cell"
+by = "stairs"
+
+[[edges]]
+from = "zelda_cell"
+to = "castle_cells_5"
+by = "stairs"
+
+[[edges]]
+from = "castle_cells_5"
+to = "castle_cells_4"
+by = "stairs"
+
+[[edges]]
+from = "castle_cells_4"
+to = "castle_cells_3"
+by = "door"
+side = "down"
+
+[[edges]]
+from = "castle_cells_3"
+to = "castle_cells_2"
+by = "door"
+side = "right"
+
+[[edges]]
+from = "castle_cells_2"
+to = "castle_cells_1"
+by = "door"
+side = "up"
+
+# --- Out through the sewers ---
+
+[[edges]]
+from = "throne_room"
+to = "sewer_entry"
+by = "door"
+slot = 0
+needs = ["zelda_following"]
+note = "The mantle stands in front of this door until Zelda helps push it."
+
+[[edges]]
+from = "sewer_entry"
+to = "sewer_dark"
+by = "stairs"
+
+[[edges]]
+from = "sewer_dark"
+to = "sewer_key"
+by = "stairs"
+needs = [["lamp", "fire_rod"]]
+note = "The room is dark. It can be crossed blind, but not by this bot."
+
+[[edges]]
+from = "sewer_key"
+to = "sewer_water_1"
+by = "door"
+side = "up"
+needs = ["small_key"]
+
+[[edges]]
+from = "sewer_water_1"
+to = "sewer_water_2"
+by = "door"
+side = "left"
+
+[[edges]]
+from = "sewer_water_2"
+to = "sewer_levers"
+by = "door"
+side = "up"
+needs = ["small_key"]
+
+[[edges]]
+from = "sewer_levers"
+to = "sanctuary_back"
+by = "stairs"
+
+[[edges]]
+from = "sanctuary_back"
+to = "sanctuary"
+by = "door"
+side = "down"
+
+[[edges]]
+from = "sanctuary"
+to = "sanctuary_yard"
+by = "door"
+side = "down"
+
+[[edges]]
+from = "sanctuary_yard"
+to = "sanctuary"
+by = "entrance"
+
+# --- East to the palace ---
+
+[[edges]]
+from = "sanctuary_yard"
+to = "graveyard"
+by = "edge"
+side = "right"
+
+[[edges]]
+from = "graveyard"
+to = "river_bend"
+by = "edge"
+side = "right"
+
+[[edges]]
+from = "river_bend"
+to = "castle_bridge"
+by = "edge"
+side = "down"
+
+[[edges]]
+from = "castle_approach"
+to = "castle_bridge"
+by = "edge"
+side = "right"
+needs = ["zelda_rescued"]
+note = "Guards turn Link back here until Zelda is safe."
+
+[[edges]]
+from = "castle_bridge"
+to = "castle_approach"
+by = "edge"
+side = "left"
+
+[[edges]]
+from = "castle_bridge"
+to = "palace_grounds"
+by = "edge"
+side = "right"
+
+[[edges]]
+from = "palace_grounds"
+to = "castle_bridge"
+by = "edge"
+side = "left"
+
+[[edges]]
+from = "palace_grounds"
+to = "palace_lobby"
+by = "entrance"
+
+[[edges]]
+from = "palace_lobby"
+to = "palace_grounds"
+by = "door"
+side = "down"
+
+# --- Inside the Eastern Palace ---
+
+[[edges]]
+from = "palace_lobby"
+to = "palace_hall"
+by = "door"
+side = "up"
+
+[[edges]]
+from = "palace_hall"
+to = "palace_centre"
+by = "door"
+side = "up"
+
+[[edges]]
+from = "palace_centre"
+to = "palace_east"
+by = "door"
+side = "right"
+
+[[edges]]
+from = "palace_east"
+to = "palace_dark_east"
+by = "door"
+side = "down"
+
+[[edges]]
+from = "palace_dark_east"
+to = "palace_east"
+by = "door"
+side = "up"
+
+[[edges]]
+from = "palace_east"
+to = "palace_centre"
+by = "door"
+side = "left"
+
+[[edges]]
+from = "palace_centre"
+to = "palace_west"
+by = "door"
+side = "left"
+
+[[edges]]
+from = "palace_west"
+to = "palace_big_key"
+by = "door"
+side = "down"
+needs = ["small_key"]
+
+[[edges]]
+from = "palace_big_key"
+to = "palace_west"
+by = "door"
+side = "up"
+
+[[edges]]
+from = "palace_west"
+to = "palace_centre"
+by = "door"
+side = "right"
+
+[[edges]]
+from = "palace_centre"
+to = "palace_north"
+by = "door"
+side = "up"
+needs = ["big_key"]
+
+[[edges]]
+from = "palace_north"
+to = "palace_upper_east"
+by = "stairs"
+
+[[edges]]
+from = "palace_upper_east"
+to = "palace_upper_dark"
+by = "door"
+side = "left"
+
+[[edges]]
+from = "palace_upper_dark"
+to = "palace_boss_door"
+by = "door"
+side = "left"
+needs = ["small_key", ["lamp", "fire_rod"]]

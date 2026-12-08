@@ -7,7 +7,7 @@ from alttp_bot.emulator import Button
 from alttp_bot.gamestate import GameState, Plane, Position
 from alttp_bot.pathfinding import NavGrid, Reach
 from alttp_bot.rooms import Door, RoomFlags, RoomObjects, Side
-from alttp_bot.scenarios import CASTLE_TOUR, SCENARIOS, TOUR, Clear, Through
+from alttp_bot.scenarios import CASTLE_TOUR, SCENARIOS, TOUR, Through
 from alttp_bot.tiles import ROOM_TILES, TileGrid, room_grid
 from alttp_bot.transitions import (
     Arrival,
@@ -18,6 +18,7 @@ from alttp_bot.transitions import (
     find_exits,
     way_back,
 )
+from alttp_bot.world import Clear
 from dumps import OUTSIDE_VALUES, state
 from walkgame import WalkGame
 
