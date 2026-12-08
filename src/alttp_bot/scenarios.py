@@ -4,20 +4,32 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
+from alttp_bot.catalogue import Category
 from alttp_bot.combat import Fighter
 from alttp_bot.config import load_config
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import Facing, GameState
 from alttp_bot.harness import Controller, Scenario
+from alttp_bot.interact import (
+    Action,
+    Collect,
+    Drops,
+    Lift,
+    OpenChest,
+    Talk,
+    Unlock,
+    liftables,
+    pickups,
+)
 from alttp_bot.journey import Clearing, Traveller
 from alttp_bot.memory_map import MODE_OVERWORLD, ROOM_ITEMS_TAKEN
 from alttp_bot.movement import Mover, Outcome, Point, Turner
 from alttp_bot.newgame import LINKS_HOUSE, game_mode
 from alttp_bot.pathfinding import NavGrid, Navigator, Reach, Spot, sprite_boxes
-from alttp_bot.rooms import RoomObjects, read_room
+from alttp_bot.rooms import DoorKind, RoomObjects, read_room
 from alttp_bot.runlog import Trace
 from alttp_bot.survival import HEART, Careful, Persistent
-from alttp_bot.tiles import OverworldTables, TileReader
+from alttp_bot.tiles import OverworldTables, TileGrid, TileReader
 from alttp_bot.transitions import Crossing, Entrances, Exit, ExitKind, find_exits
 from alttp_bot.world import Blocked, Clear, WorldGraph, having, load_graph
 
@@ -403,6 +415,93 @@ def persisting(trace: Trace, goal: str, *, die_first: bool = False) -> Controlle
     return controller
 
 
+type Doing = Action | Fighter
+type Chooser = Callable[[GameState, TileGrid, RoomObjects | None], Doing | None]
+
+
+class Errand:
+    """A scenario made of actions done in turn, with the test of whether they all worked.
+
+    `steps` makes the steps afresh for each attempt. Each of them is asked for
+    an action when its turn comes, and looks at the room as it is by then. One
+    that gives None has nothing left to do, and the next is asked. A step
+    named in `again` is asked over and over until it gives None. An action
+    that ends with a problem fails the attempt. Each one done is in the log
+    as a `did` event, with what Link gained by it.
+
+    `check` is a second opinion read from the game's memory once they are all
+    done: a chest's flag, a key in hand.
+    """
+
+    def __init__(
+        self,
+        goal: str,
+        steps: Callable[[], Sequence[Chooser]],
+        check: Callable[[GameState], bool] | None = None,
+        again: Sequence[int] = (),
+    ) -> None:
+        self.goal = goal
+        self.steps = steps
+        self.check = check
+        self.again = frozenset(again)
+        self.finished = False
+
+    def behaviour(self, trace: Trace) -> Controller:
+        self.finished = False
+        reader = TileReader(OverworldTables.load(load_config().rom_path))
+        steps = tuple(self.steps())
+        turn = 0
+        doing: Doing | None = None
+
+        def controller(emulator: Emulator) -> Button:
+            nonlocal turn, doing
+            state = GameState.read(emulator)
+            grid = reader.update(emulator, state)
+            trace.set_goals(self.goal)
+            while doing is None and turn < len(steps):
+                if grid is None or not state.can_act:
+                    trace.decide("waiting to look round")
+                    return Button.NONE
+                room = read_room(emulator, state, grid) if state.is_indoors else None
+                doing = steps[turn](state, grid, room)
+                if doing is None:
+                    turn += 1
+            if doing is None:
+                self.finished = True
+                trace.decide("all done")
+                return Button.NONE
+            buttons = doing.update(state, grid)
+            trace.decide(doing.reason)
+            if isinstance(doing, Action) and doing.reread:
+                reader.invalidate()
+            if doing.problem:
+                raise RuntimeError(doing.problem)
+            if doing.done:
+                if isinstance(doing, Action):
+                    got = {name: list(pair) for name, pair in doing.got.items()}
+                    under = getattr(doing, "under", None)
+                    trace.event(
+                        "did",
+                        what=doing.reason,
+                        got=got,
+                        frames=doing.frames,
+                        **({"under": str(under)} if under is not None else {}),
+                    )
+                reader.invalidate()
+                doing = None
+                if turn not in self.again:
+                    turn += 1
+            return buttons
+
+        return controller
+
+    def success(self, emulator: Emulator) -> bool:
+        if not self.finished:
+            return False
+        state = GameState.read(emulator)
+        return state.can_act and (self.check is None or self.check(state))
+
+
 def _recovered(emulator: Emulator) -> bool:
     state = GameState.read(emulator)
     return state.location.name == _CASTLE and state.can_act and state.link.health >= 2 * HEART
@@ -725,6 +824,172 @@ register(
         frame_budget=900,
     )
 )
+
+
+def _chest(state: GameState, grid: TileGrid, room: RoomObjects | None) -> Doing | None:
+    assert room is not None
+    closed = room.unopened_chests
+    return OpenChest(closed[0]) if closed else None
+
+
+def _pot(state: GameState, grid: TileGrid, room: RoomObjects | None) -> Doing | None:
+    """The quickest standing pot to get to. Pots in a row come free one at a time."""
+    assert room is not None
+    link = state.link
+    reach = NavGrid(grid).reach((link.x, link.y, link.layer))
+    spots = [(reach.object_spot(pot), pot) for pot in room.pots]
+    found = [(spot.frames, pot.slot, pot) for spot, pot in spots if spot is not None]
+    if not found:
+        if room.pots:
+            raise RuntimeError(f"{len(room.pots)} pots cannot be got to")
+        return None
+    pot = min(found)[2]
+    return Lift((pot.position.x, pot.position.y), pot.layer, name="the pot")
+
+
+def _nearest(count: int, *, cut: bool = False, signs: bool = False) -> Chooser:
+    """Lift or cut the bushes or signs nearest where Link stood at the start, one at a time."""
+    wanted: list[Point] | None = None
+
+    def choose(state: GameState, grid: TileGrid, room: RoomObjects | None) -> Doing | None:
+        nonlocal wanted
+        if wanted is None:
+            link = state.link
+            found = liftables(grid, signs=signs)
+            found.sort(key=lambda at: (abs(at[0] - link.x) + abs(at[1] - link.y - 8), at))
+            wanted = found[:count]
+            if len(wanted) < count:
+                raise RuntimeError(f"only {len(wanted)} to lift here, not {count}")
+        if not wanted:
+            return None
+        name = "the sign" if signs else "the bush"
+        return Lift(wanted.pop(0), cut=cut, name=name)
+
+    return choose
+
+
+def _drop(state: GameState, grid: TileGrid, room: RoomObjects | None) -> Doing | None:
+    found = pickups(state)
+    if not found:
+        raise RuntimeError("there is nothing lying here to pick up")
+    return Collect(found[0].slot)
+
+
+def _fight(state: GameState, grid: TileGrid, room: RoomObjects | None) -> Doing | None:
+    return Fighter()
+
+
+def _drops(state: GameState, grid: TileGrid, room: RoomObjects | None) -> Doing | None:
+    return Drops()
+
+
+def _locked(state: GameState, grid: TileGrid, room: RoomObjects | None) -> Doing | None:
+    assert room is not None
+    doors = [door for door in room.closed_doors if door.kind is DoorKind.SMALL_KEY]
+    if not doors:
+        raise RuntimeError("there is no locked door here")
+    return Unlock(doors[0])
+
+
+def _person(state: GameState, grid: TileGrid, room: RoomObjects | None) -> Doing | None:
+    people = [sprite for sprite in state.sprites if sprite.category is Category.NEUTRAL]
+    if not people:
+        raise RuntimeError("there is nobody here to talk to")
+    return Talk(people[0].slot)
+
+
+def _chest_taken(state: GameState) -> bool:
+    return state.room.chest_opened(0)
+
+
+ERRANDS: dict[str, tuple[str, str, Errand, int]] = {
+    "chest_in_house": (
+        "Open the chest in Link's house with the chest action, and wait out what it gives",
+        LINKS_HOUSE,
+        Errand("open the chest", lambda: [_chest], _chest_taken),
+        600,
+    ),
+    "chest_in_cells": (
+        "Open the chest in the castle's first cell room",
+        "castle_cells_key",
+        Errand("open the chest", lambda: [_chest], _chest_taken),
+        900,
+    ),
+    "lift_house_pots": (
+        "Lift and throw the three pots in Link's house, which stand in a row against a wall "
+        "and come free one at a time",
+        LINKS_HOUSE,
+        Errand("lift every pot", lambda: [_pot], again=[0]),
+        1500,
+    ),
+    "lift_bushes": (
+        "Lift and throw the four bushes nearest Link's front door",
+        "house_door",
+        Errand("lift four bushes", lambda: [_nearest(4)], again=[0]),
+        1500,
+    ),
+    "cut_bushes": (
+        "Cut the two bushes nearest Link in the castle's garden with the sword",
+        "castle_courtyard",
+        Errand("cut two bushes", lambda: [_nearest(2, cut=True)], again=[0]),
+        1200,
+    ),
+    "lift_sign": (
+        "Walk to the sign south of the castle gate, lift it and throw it",
+        "castle_gate",
+        Errand("lift the sign", lambda: [_nearest(1, signs=True)], again=[0]),
+        1200,
+    ),
+    "collect_heart": (
+        "Pick up the heart a guard dropped in the castle's passage",
+        "castle_heart",
+        Errand("pick up the heart", lambda: [_drop]),
+        600,
+    ),
+    "key_from_guard": (
+        "Kill the guard in the first cell room and pick up the key it drops",
+        "castle_cells",
+        Errand(
+            "get the guard's key",
+            lambda: [_fight, _drops],
+            lambda state: bool(state.inventory.keys),
+        ),
+        2400,
+    ),
+    "unlock_cells_door": (
+        "Open the locked door of the first cell room with the small key",
+        "castle_cells_key",
+        Errand("unlock the door", lambda: [_locked], lambda state: state.room.doors_opened != 0),
+        900,
+    ),
+    "talk_to_uncle": (
+        "Talk to Link's uncle in the passage under the castle, to the end of what he says",
+        "secret_passage",
+        Errand("talk to the uncle", lambda: [_person]),
+        1500,
+    ),
+    "cell_room": (
+        "In the first cell room: kill the guard, take its key, open the chest and unlock the door",
+        "castle_cells",
+        Errand(
+            "clear the cell room",
+            lambda: [_fight, _drops, _chest, _locked],
+            lambda state: state.room.chest_opened(0) and state.room.doors_opened != 0,
+        ),
+        3600,
+    ),
+}
+for _name, (_what, _state, _errand, _budget) in ERRANDS.items():
+    register(
+        Scenario(
+            name=_name,
+            description=_what,
+            state=_state,
+            behaviour=_errand.behaviour,
+            success=_errand.success,
+            frame_budget=_budget,
+        )
+    )
 
 # These two need no intelligence. They exist to exercise the harness against the
 # real game until real behaviours do.

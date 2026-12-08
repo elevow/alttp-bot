@@ -135,9 +135,9 @@ Under `pytest --emulator`, in the eight indoor [savestates](tiles.md#how-it-was-
 
 This is the issue's "done when", and it is not met: **there is no Eastern Palace savestate**, so nothing here has been run in that dungeon.
 
-- **A closed door of any kind.** Every door in the five rooms is a plain doorway. How `open` is worked out follows the game's own code for building a room, and so does the list of kinds, but no locked door, shutter or bombable wall has been read, and none has been watched opening.
+- **A closed door of any kind.** Every door in the five rooms is a plain doorway. How `open` is worked out follows the game's own code for building a room, and so does the list of kinds, but no shutter or bombable wall has been read, and none has been watched opening. One locked door has since: the small-key door of the castle's first cell room reads shut, and reads open after it is [unlocked](interact.md). The room's list has that door from one side of its wall only.
 - **Big chests, push blocks, switches, heavy pots, lit torches.** None is in these rooms. They are covered only by tests on memory built by hand.
-- **Keys, the big key, the map and the compass.** Link holds none in any savestate.
+- **The big key, the map and the compass.** Link holds none in any savestate. He holds a small key in `castle_cells_key`.
 - **`key_taken` and `boss_dead`.**
 - **Whether a pushed block reads as gone from its old place and nothing more.** The reader does not say where it went.
 - **Rooms that are caves or houses other than Link's.**

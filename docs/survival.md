@@ -127,7 +127,7 @@ All 120 crossings arrived.
 - **No thrown thing has been dodged in the game.** None of the savestates has an enemy that shoots. Dodging arrows is tested on the made-up game only, and so is the list of which sprites count as thrown.
 - **Getting clear loses health.** Against two guards that charge in a closed room, it cost most of a heart in 15 seconds, and 6 of 20 died. It buys time. It is not a way to wait for ever.
 - **Low health was set by the test, not earned.** Poking memory is for tests only. The one scenario with naturally low health, `recover_on_the_way`, starts from a savestate with a heart and a half.
-- **Bushes are not searched for hearts.** Only hearts on the floor and pots. Enemies' drops are picked up if they happen to lie there.
+- **Bushes are not searched for hearts.** Only hearts on the floor and pots. Lifting and cutting bushes is now a [single action](interact.md), but the forager does not use it. Enemies' drops are picked up if they happen to lie there.
 - **Pots on the room's other layer are left.** A walk to one in the west room, down its staircase, went wrong: after the stairs the navigator leant on them again and walked Link out of the door. That is a path-finding fault found here and not fixed.
 - **A fight is not broken off.** Once begun it goes on to the end, however low Link's health gets.
 - **While fighting one enemy, the others are not avoided.** The fighter steps back only from the one it is fighting.

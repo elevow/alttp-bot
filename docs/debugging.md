@@ -77,6 +77,7 @@ Events the runner detects from memory:
 | `stuck`, `retry`, `reroute`, `watchdog` | | What the bot did about [being stuck](recovery.md#in-the-log). These come from the behaviour, not from memory |
 | `swing`, `spin`, `hurt` | `total` | A [fight](combat.md) swung the sword, let go a spin attack, or cost Link health. `total` is the count so far, and for `hurt` the health lost in eighths of a heart |
 | `choice`, `recovered`, `dodge`, `continued` | | What was done to [stay alive](survival.md#scenarios): the policy's choice, health got back, a step out of an enemy's way, and being back after a death |
+| `did` | `what`, `got`, `frames`, `under` | A [single action](interact.md#scenarios) was carried out. `got` is what Link gained or lost by it, each as before and after; `under` is what was beneath something lifted |
 | `key`, `key_used` | `keys` | A small key was picked up or spent; `keys` is how many are held now |
 | `enemy_killed` | `sprite`, `slot` | A hostile [sprite](sprites.md) began to die |
 | `drop` | `sprite`, `slot`, `x`, `y` | A pickup appeared in the room |

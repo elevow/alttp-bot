@@ -75,8 +75,9 @@ def load_route(name: str) -> Route:
 
 CASTLE = "castle"
 THRONE = "throne"
+CELLS = "cells"
 # In the order they are built: a route may start from a savestate an earlier one makes.
-ROUTES = (CASTLE, THRONE)
+ROUTES = (CASTLE, THRONE, CELLS)
 
 
 def _check_end(route: Route, state: GameState) -> None:

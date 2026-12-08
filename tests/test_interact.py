@@ -1,0 +1,506 @@
+"""The single actions on the made-up game: open, lift, cut, push, unlock, pull, collect, talk."""
+
+from typing import cast
+
+import pytest
+
+from alttp_bot import memory_map as mm
+from alttp_bot.combat import Fighter
+from alttp_bot.emulator import Button
+from alttp_bot.gamestate import Facing, GameState, Screen
+from alttp_bot.interact import (
+    Action,
+    Collect,
+    Drops,
+    Lift,
+    OpenChest,
+    Pull,
+    Push,
+    StepOn,
+    Talk,
+    Under,
+    Unlock,
+    changes,
+    do,
+    liftables,
+    pickups,
+)
+from alttp_bot.rooms import Side
+from alttp_bot.tiles import Terrain, TileGrid, TileReader, terrain
+from dumps import HOUSE_VALUES, state
+from fightgame import Enemy
+from test_combat import ARENA
+from test_pathfinding import X0, Y0, at
+from thinggame import BLOCK, BUSH, DOORWAY, FLOOR, ThingGame
+
+START = at(19, 14)
+# Two rooms with a wall between them, and a gap in the wall for a door two tiles wide.
+HALVES = "\n".join(
+    ["#" * 40]
+    + ["#" + "." * 38 + "#"] * 12
+    + ["#" * 18 + ".." + "#" * 20] * 4
+    + ["#" + "." * 38 + "#"] * 12
+    + ["#" * 40]
+)
+
+
+def play(game: ThingGame, action: Action | Fighter, frames: int = 2000) -> list[str]:
+    """Carry an action out on the made-up game. Gives each of its reasons once."""
+    reasons: list[str] = []
+    current = GameState.read(game)
+    for _ in range(frames):
+        buttons = action.update(current, game.grid)
+        if not reasons or reasons[-1] != action.reason:
+            reasons.append(action.reason)
+        if action.done:
+            break
+        game.step(buttons)
+        current = GameState.read(game)
+    return reasons
+
+
+def tile(game: ThingGame, column: int, row: int) -> int:
+    return game.tiles[row * 64 + column]
+
+
+def corner(column: int, row: int) -> tuple[int, int]:
+    return X0 + 8 * column, Y0 + 8 * row
+
+
+# --- what changed ---
+
+
+def test_changes_lists_what_link_gained_and_lost() -> None:
+    before = state(keys=1, health=16, rupees=5)
+    after = state(keys=0, health=24, rupees=5, lamp=1, magic=32)
+    assert changes(before, after) == {
+        "lamp": (0, 1),
+        "keys": (1, 0),
+        "magic": (0, 32),
+        "health": (16, 24),
+    }
+    assert changes(before, before) == {}
+    assert HOUSE_VALUES[mm.KEYS] == 0xFF  # outside a dungeon there are no keys to count
+    assert changes(state(), state(keys=1)) == {"keys": (0, 1)}
+
+
+# --- chests ---
+
+
+def test_a_chest_is_opened_from_below_and_what_it_gave_is_read_afterwards() -> None:
+    game = ThingGame(ARENA, START)
+    chest = game.chest(game.put("chest", 10, 6, gives=mm.LAMP))
+    action = OpenChest(chest)
+    reasons = play(game, action)
+    assert action.problem is None and action.opened
+    assert action.got == {"lamp": (0, 1)}  # read from the game, not assumed
+    assert game.opened == 1 and game.text == 0 and game.busy == 0
+    assert GameState.read(game).can_act
+    assert abs(game.px - X0 - 80) <= 1 and abs(game.py - Y0 - 56) <= 1  # just below it
+    assert game.facing == mm.FACING_UP
+    assert "pressing past what the chest gave" in reasons
+    assert "waiting for the chest to finish" in reasons
+
+
+def test_a_chest_already_open_or_one_that_will_not_open_is_a_problem() -> None:
+    game = ThingGame(ARENA, START)
+    thing = game.put("chest", 10, 6)
+    game.opened = 1
+    game.step()
+    action = OpenChest(game.chest(thing))
+    play(game, action)
+    assert action.problem == "the chest is already open" and action.frames == 1
+
+    game = ThingGame(ARENA, START)
+    big = game.chest(game.put("chest", 10, 6, big=True, gives=mm.ENTRIES["bow"]))
+    action = OpenChest(big, tries=2)
+    play(game, action)
+    assert action.problem == "the big chest did not open" and not action.opened
+    assert game.opened == 0
+
+    game.big_key = True
+    action = OpenChest(big)
+    play(game, action)
+    assert action.problem is None and action.got == {"bow": (0, 1)}
+    assert abs(game.px - X0 - 88) <= 1  # under the middle of it
+
+
+def test_a_chest_that_cannot_be_got_to_is_a_problem() -> None:
+    game = ThingGame(HALVES, at(10, 5))
+    game.put("door", 18, 13)
+    chest = game.chest(game.put("chest", 10, 22))
+    action = OpenChest(chest)
+    play(game, action)
+    assert action.problem == "no way to the chest"
+
+
+# --- lifting and cutting ---
+
+
+def test_a_pot_is_lifted_and_thrown_and_what_was_under_it_is_seen() -> None:
+    game = ThingGame(ARENA, START, health=8)
+    game.put("pot", 10, 10, under="heart")
+    action = Lift(corner(10, 10), name="the pot")
+    reasons = play(game, action)
+    assert action.problem is None and action.lifted
+    assert action.under == Under(("heart",), Terrain.FLOOR)
+    assert str(action.under) == "heart, on floor"
+    assert game.lifted == ["pot"] and not game.carrying
+    assert tile(game, 10, 10) == FLOOR
+    assert reasons[-3:-1] == ["throwing the pot", "seeing what was underneath"]
+
+
+def test_what_was_under_is_seen_even_if_link_picks_it_up_at_once() -> None:
+    game = ThingGame(ARENA, at(10, 12), health=8)
+    game.put("pot", 10, 10, under="heart")
+    action = Lift(corner(10, 10), facing=Facing.UP)
+    play(game, action)
+    # He stood against it, so the heart went straight to him. It is still what was underneath.
+    assert action.under is not None and action.under.sprites == ("heart",)
+
+
+def test_a_pot_with_nothing_under_it_and_one_kept_in_hand() -> None:
+    game = ThingGame(ARENA, START)
+    game.put("pot", 10, 10)
+    action = Lift(corner(10, 10), throw=False)
+    play(game, action)
+    assert action.under == Under((), Terrain.FLOOR) and str(action.under) == "nothing, on floor"
+    assert game.carrying
+
+
+def test_only_what_can_be_lifted_comes_up() -> None:
+    game = ThingGame(ARENA, START)
+    action = Lift(corner(10, 10))
+    play(game, action)
+    assert action.problem is not None and "nothing to lift" in action.problem
+    assert action.frames == 1
+
+    game.put("block", 10, 10)
+    action = Lift(corner(10, 10), name="the block")
+    play(game, action)
+    assert action.problem == "the block did not come up" and not action.lifted
+    assert tile(game, 10, 10) == BLOCK
+
+
+def test_a_sign_is_lifted_from_a_side_and_never_read() -> None:
+    game = ThingGame(ARENA, at(10, 16))  # straight below it, where A would read it
+    game.put("sign", 10, 10)
+    action = Lift(corner(10, 10), name="the sign")
+    play(game, action)
+    assert action.problem is None and game.lifted == ["sign"]
+    assert game.facing != mm.FACING_UP
+
+    game = ThingGame(ARENA, at(10, 16))
+    game.put("sign", 10, 10)
+    action = Lift(corner(10, 10), facing=Facing.UP, name="the sign")  # made to try from below
+    reasons = play(game, action)
+    assert action.problem == "the sign did not come up" and game.text == 0
+    assert reasons and game.lifted == []
+
+
+def test_a_bush_is_cut_with_the_sword_and_not_without_one() -> None:
+    game = ThingGame(ARENA, START)
+    game.put("bush", 10, 10, under="key")
+    action = Lift(corner(10, 10), cut=True, name="the bush")
+    play(game, action)
+    assert action.problem is None and game.cut == ["bush"] and game.lifted == []
+    assert action.under == Under(("small key",), Terrain.FLOOR)
+
+    game = ThingGame(ARENA, START, sword=False)
+    game.put("bush", 10, 10)
+    action = Lift(corner(10, 10), cut=True)
+    play(game, action)
+    assert action.problem == "Link has no sword to cut with" and tile(game, 10, 10) == BUSH
+
+
+def test_liftables_finds_bushes_and_signs() -> None:
+    game = ThingGame(ARENA, START)
+    game.put("bush", 10, 10)
+    game.put("bush", 20, 4)
+    game.put("sign", 30, 20)
+    game.put("pot", 4, 4)
+    grid = game.grid
+    assert liftables(grid) == [corner(20, 4), corner(10, 10), corner(30, 20)]
+    assert liftables(grid, signs=True) == [corner(30, 20)]
+    assert liftables(grid, signs=False) == [corner(20, 4), corner(10, 10)]
+
+
+# --- pushing ---
+
+
+@pytest.mark.parametrize("way", list(Facing))
+def test_a_block_is_pushed_one_step_each_way(way: Facing) -> None:
+    game = ThingGame(ARENA, START)
+    block = game.put("block", 10, 10)
+    action = Push(corner(10, 10), way)
+    play(game, action)
+    dx, dy = {Facing.UP: (0, -2), Facing.DOWN: (0, 2), Facing.LEFT: (-2, 0), Facing.RIGHT: (2, 0)}[
+        way
+    ]
+    assert action.problem is None and action.pushed and game.pushes == [way]
+    assert (block.column, block.row) == (10 + dx, 10 + dy)
+    assert tile(game, 10 + dx, 10 + dy) == BLOCK
+    assert terrain(tile(game, 10 - dx, 10 - dy)) is Terrain.FLOOR
+
+
+def test_a_block_that_will_not_go_that_way_is_given_up() -> None:
+    game = ThingGame(ARENA, START)
+    game.put("block", 10, 10, ways=frozenset({Facing.LEFT}))
+    action = Push(corner(10, 10), Facing.RIGHT)
+    play(game, action)
+    assert action.problem == f"the block at {corner(10, 10)} did not move right".replace(", ", ",")
+    assert not action.pushed and game.pushes == []
+    assert action.frames < 400
+
+
+def test_a_block_with_no_way_to_its_far_side_is_a_problem() -> None:
+    game = ThingGame(ARENA, START)
+    game.put("block", 1, 10)  # against the west wall, so there is nowhere to push it east from
+    action = Push(corner(1, 10), Facing.RIGHT)
+    play(game, action)
+    assert action.problem is not None and action.problem.startswith("no way to the block")
+
+
+# --- locked doors ---
+
+
+def test_a_locked_door_is_opened_with_a_key_and_the_key_is_spent() -> None:
+    game = ThingGame(HALVES, at(10, 5), keys=1)
+    near = game.put("door", 18, 13)
+    action = Unlock(game.door(near, Side.SOUTH))
+    play(game, action)
+    assert action.problem is None and action.opened
+    assert action.got == {"keys": (1, 0)} and game.keys == 0 and game.unlocked == 1
+    assert tile(game, 18, 13) == DOORWAY
+    assert game.py < Y0 + 8 * 13  # he stopped in front of it and did not go through
+    assert GameState.read(game).can_act
+
+
+def test_a_door_is_opened_from_its_other_face() -> None:
+    # The room's list has the door from the far room's side. Link is on this side of it.
+    game = ThingGame(HALVES, at(10, 5), keys=2)
+    game.put("door", 18, 13)
+    far = game.put("door", 18, 15)
+    action = Unlock(game.door(far, Side.NORTH))
+    play(game, action)
+    assert action.problem is None and game.keys == 1
+    assert tile(game, 18, 13) == DOORWAY and tile(game, 18, 15) == DOORWAY
+
+
+def test_without_the_key_link_does_not_move() -> None:
+    game = ThingGame(HALVES, at(10, 5))
+    door = game.door(game.put("door", 18, 13), Side.SOUTH)
+    action = Unlock(door)
+    play(game, action)
+    assert action.problem == "the door needs a small key, and Link has none"
+    assert (game.px, game.py) == at(10, 5) and action.frames == 1
+
+    big = game.door(game.things[0], Side.SOUTH, big=True)
+    game.things[0].big = True
+    action = Unlock(big)
+    play(game, action)
+    assert action.problem == "the door needs the big key, and Link does not have it"
+
+    game.big_key = True
+    action = Unlock(big, big_key=True)
+    play(game, action)
+    assert action.problem is None and action.opened and action.got == {}
+
+
+def test_a_key_the_door_does_not_take_is_a_problem() -> None:
+    game = ThingGame(HALVES, at(10, 5), keys=1)
+    thing = game.put("door", 18, 13)
+    thing.big = True  # it wants the big key whatever the room's list says
+    action = Unlock(game.door(thing, Side.SOUTH))
+    play(game, action)
+    assert action.problem == "the small key door did not open" and game.keys == 1
+
+
+# --- levers and switches ---
+
+
+def test_a_lever_is_pulled_from_below() -> None:
+    game = ThingGame(ARENA, START)
+    slot = game.add_lever(10, 6)
+    action = Pull(slot)
+    reasons = play(game, action)
+    assert action.problem is None and action.pulled and game.pulled
+    assert "pulling the lever" in reasons and GameState.read(game).can_act
+
+    action = Pull(3)
+    play(game, action)
+    assert action.problem == "no way to the lever"
+
+
+def test_a_floor_switch_is_stood_on() -> None:
+    game = ThingGame(ARENA, START)
+    switch = game.floor_switch(10, 10)
+    action = StepOn(switch)
+    play(game, action)
+    assert action.problem is None and game.pressed_switch
+    assert not game.held[-1] & (Button.UP | Button.DOWN | Button.LEFT | Button.RIGHT)
+
+
+# --- pickups ---
+
+
+def test_a_heart_is_picked_up_and_what_it_gave_is_read() -> None:
+    game = ThingGame(ARENA, START, health=8)
+    heart = game.drop("heart", 10, 10)
+    action = Collect(heart.slot)
+    play(game, action)
+    assert action.problem is None and action.taken
+    assert action.got == {"health": (8, 16)} and action.reason == "picked up the heart"
+    assert game.loot == []
+
+
+def test_a_key_still_falling_is_waited_for() -> None:
+    game = ThingGame(ARENA, START)
+    key = game.drop("key", 21, 14, z=40)
+    action = Collect(key.slot)
+    reasons = play(game, action)
+    assert reasons[0] == "waiting for the small key to land"
+    assert action.problem is None and action.got == {"keys": (0, 1)}
+    assert not any(game.held[:35])  # he did not set off until it was nearly down
+
+
+def test_what_cannot_be_collected_is_a_problem() -> None:
+    game = ThingGame(HALVES, at(10, 5))
+    game.put("door", 18, 13)
+    far = game.drop("heart", 10, 22)
+    action = Collect(far.slot)
+    play(game, action)
+    assert action.problem == "no way to the heart"
+
+    action = Collect(5)
+    play(game, action)
+    assert action.problem == "there is nothing to pick up in slot 5"
+
+
+def test_pickups_are_listed_nearest_first() -> None:
+    game = ThingGame(ARENA, START)
+    far, near = game.drop("heart", 4, 4), game.drop("key", 22, 14)
+    found = pickups(GameState.read(game))
+    assert [sprite.slot for sprite in found] == [near.slot, far.slot]
+    assert [sprite.name for sprite in found] == ["small key", "heart"]
+
+
+def test_what_a_killed_enemy_leaves_is_waited_for_and_picked_up() -> None:
+    game = ThingGame(ARENA, START, [Enemy(0, START[0] + 60, START[1])])
+    game.carried[0] = "key"
+    fighter = Fighter()
+    play(game, fighter)
+    assert fighter.problem is None and game.enemies == [] and game.keys == 0
+    assert pickups(GameState.read(game)) == []  # it has not been left yet
+
+    action = Drops()
+    reasons = play(game, action)
+    assert action.problem is None and action.taken == ["small key"] and action.left == []
+    assert action.got.get("keys") == (0, 1) and game.keys == 1
+    assert reasons[0] == "waiting to see what is dropped"
+    assert action.reason == "picked up small key"
+
+
+def test_drops_takes_everything_it_can_and_says_what_it_left() -> None:
+    game = ThingGame(HALVES, at(10, 5), health=8)
+    game.put("door", 18, 13)
+    game.drop("heart", 6, 6)
+    game.drop("key", 30, 8)
+    game.drop("heart", 10, 22)  # in the other half, behind the wall
+    action = Drops()
+    play(game, action)
+    assert action.problem is None
+    assert sorted(action.taken) == ["heart", "small key"] and action.left == ["heart"]
+    assert game.keys == 1 and game.health == 16
+
+    empty = ThingGame(ARENA, START)
+    action = Drops(wait=10)
+    play(empty, action)
+    assert action.problem is None and action.reason == "picked up nothing" and action.frames < 20
+
+
+# --- talking ---
+
+
+def test_talking_goes_on_to_the_end_of_what_is_said() -> None:
+    game = ThingGame(ARENA, START)
+    person = game.person(10, 10, boxes=3)
+    action = Talk(person.slot)
+    reasons = play(game, action)
+    assert action.problem is None and action.spoke and action.times == 1
+    assert person.spoken == 1 and game.text == 0  # every box dismissed, and not begun again
+    assert GameState.read(game).screen is Screen.PLAY
+    assert any(reason.startswith("listening to") for reason in reasons)
+
+
+def test_someone_who_speaks_only_when_touched_is_walked_into() -> None:
+    game = ThingGame(ARENA, START)
+    person = game.person(10, 10, boxes=1, touch=True)
+    action = Talk(person.slot)
+    play(game, action)
+    assert action.problem is None and action.spoke and person.spoken == 1
+
+
+def test_someone_with_nothing_to_say_and_nobody_at_all() -> None:
+    game = ThingGame(ARENA, START)
+    person = game.person(10, 10, boxes=0)
+    action = Talk(person.slot, tries=2)
+    play(game, action)
+    assert action.problem is not None and action.problem.endswith("had nothing to say")
+    assert not action.spoke
+
+    action = Talk(6)
+    play(game, action)
+    assert action.problem == "no way to them"
+
+
+# --- the rest ---
+
+
+def test_an_action_gives_up_when_link_dies_or_time_runs_out() -> None:
+    game = ThingGame(ARENA, START)
+    game.put("pot", 10, 10)
+    game.health = 0
+    game.step()
+    lift = Lift(corner(10, 10))
+    play(game, lift)
+    assert lift.problem == "Link died"
+
+    game = ThingGame(ARENA, START)
+    person = game.person(10, 10, boxes=500)
+    action = Talk(person.slot)
+    action.timeout = 300
+    play(game, action)
+    assert action.problem is not None and action.problem.endswith("not done after 300 frames")
+    assert action.update(GameState.read(game), game.grid) == Button.NONE  # done is done
+
+
+class Tiles:
+    """What `do` wants of a tile reader, for the made-up game."""
+
+    def __init__(self, game: ThingGame) -> None:
+        self.game = game
+        self.invalidated = 0
+
+    def update(self, emulator: object, state: GameState) -> TileGrid:
+        return self.game.grid
+
+    def invalidate(self) -> None:
+        self.invalidated += 1
+
+
+def test_do_steps_the_game_until_the_action_is_done() -> None:
+    game = ThingGame(ARENA, START)
+    game.put("pot", 10, 10, under="key")
+    tiles = Tiles(game)
+    seen: list[str] = []
+    action = do(
+        game,
+        Lift(corner(10, 10)),
+        cast(TileReader, tiles),
+        lambda state, buttons, action: seen.append(action.reason),
+    )
+    assert isinstance(action, Lift) and action.problem is None and action.under is not None
+    assert action.under.sprites == ("small key",)
+    assert tiles.invalidated >= 1  # the room changed, so the tiles are read again
+    assert "seeing what was underneath" in seen
