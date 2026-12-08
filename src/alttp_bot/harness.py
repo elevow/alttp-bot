@@ -13,8 +13,9 @@ from pathlib import Path
 from alttp_bot.bridge import BridgeError
 from alttp_bot.emulator import Button, Emulator, EmulatorError
 from alttp_bot.gamestate import STATE_RANGES, GameState
-from alttp_bot.overlay import Overlay, draw_tiles, draw_world
+from alttp_bot.overlay import Overlay, draw_room, draw_tiles, draw_world
 from alttp_bot.replay import InputRecorder, Replay
+from alttp_bot.rooms import read_room
 from alttp_bot.runlog import Entry, RunLog, Trace, button_names, log_path_for, write_log
 from alttp_bot.states import StateLibrary, file_sha256
 from alttp_bot.tiles import TileReader
@@ -88,6 +89,18 @@ class ScenarioReport:
         return line
 
 
+def draw_surroundings(
+    overlay: Overlay, emulator: Emulator, state: GameState, tiles: TileReader | None
+) -> None:
+    """Shade the tiles on the collision layer and mark the room's objects on hitboxes."""
+    if tiles is None:
+        return
+    grid = tiles.update(emulator, state)
+    draw_tiles(overlay, state, grid)
+    if grid is not None and state.is_indoors and "hitboxes" in overlay.layers:
+        draw_room(overlay, state, read_room(emulator, state, grid))
+
+
 def _draw(
     overlay: Overlay,
     trace: Trace,
@@ -99,8 +112,7 @@ def _draw(
     if not overlay.active:
         return
     overlay.hud(trace.goals, trace.decision, button_names(buttons))
-    if tiles and "collision" in overlay.layers:
-        draw_tiles(overlay, state, tiles.update(emulator, state))
+    draw_surroundings(overlay, emulator, state, tiles)
     draw_world(overlay, state)
     overlay.flush()
 

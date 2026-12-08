@@ -38,7 +38,7 @@ class Terrain(enum.Enum):
     LEDGE = "ledge"
     STAIRS = "stairs"
     DOOR = "door"
-    SHUTTER = "shutter door"
+    CLOSED_DOOR = "closed door"  # locked, shut or not yet bombed open
     GRASS = "thick grass"
     DIGGABLE = "diggable ground"
     LIFTABLE = "liftable"  # bushes, rocks and signs
@@ -83,7 +83,7 @@ _SOLID = frozenset(
         Terrain.CHEST,
         Terrain.PEG_UP,
         Terrain.TORCH,
-        Terrain.SHUTTER,
+        Terrain.CLOSED_DOOR,
     }
 )
 _SAFE = frozenset(
@@ -111,7 +111,7 @@ _SYMBOLS = {
     Terrain.LEDGE: "L",
     Terrain.STAIRS: "=",
     Terrain.DOOR: "D",
-    Terrain.SHUTTER: "S",
+    Terrain.CLOSED_DOOR: "X",
     Terrain.GRASS: '"',
     Terrain.DIGGABLE: ":",
     Terrain.LIFTABLE: "b",
@@ -166,9 +166,10 @@ def _terrain_table() -> tuple[Terrain, ...]:
     mark(Terrain.CONVEYOR, range(0x68, 0x6C))
     mark(Terrain.OTHER, range(0x6C, 0x70), 0xBE)
     mark(Terrain.MOVABLE, range(0x70, 0x80))
-    mark(Terrain.DOOR, range(0x80, 0x90), range(0xA0, 0xA6))
-    mark(Terrain.SHUTTER, 0x82, 0x83, 0x86, 0x87, range(0x90, 0xA0), range(0xA8, 0xB0))
-    mark(Terrain.SHUTTER, range(0xF0, 0x100))
+    # Doorways of every kind, including those that change Link's layer or the dungeon.
+    mark(Terrain.DOOR, range(0x80, 0xA6), range(0xA8, 0xB0))
+    # A door that is not open is made of these, one type for each door of the room.
+    mark(Terrain.CLOSED_DOOR, range(0xF0, 0x100))
     mark(Terrain.RAIL, range(0xB0, 0xBE))
     mark(Terrain.TORCH, range(0xC0, 0xD0))
     return tuple(table)

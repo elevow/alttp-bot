@@ -15,7 +15,7 @@ from alttp_bot.config import Config, ConfigError, load_config
 from alttp_bot.emulator import BizHawkEmulator, Button, EmulatorError, Recording
 from alttp_bot.fixtures import FixtureError, build_fixtures
 from alttp_bot.gamestate import GameState
-from alttp_bot.harness import RunResult, run_scenario
+from alttp_bot.harness import RunResult, draw_surroundings, run_scenario
 from alttp_bot.launcher import SNES_CORE, LaunchError, connect
 from alttp_bot.memory_map import ENTRIES, markdown_table
 from alttp_bot.newgame import LINKS_HOUSE, LINKS_HOUSE_DESCRIPTION, start_new_game
@@ -23,12 +23,12 @@ from alttp_bot.overlay import (
     SCREEN_HEIGHT,
     SCREEN_WIDTH,
     Overlay,
-    draw_tiles,
     draw_world,
     parse_layers,
 )
 from alttp_bot.replay import Replay, ReplayError, start_replay, wram_sha256
 from alttp_bot.rom import TARGET_NAME, RomError, verify_rom
+from alttp_bot.rooms import read_dungeon_items, read_room
 from alttp_bot.runlog import (
     Entry,
     LogError,
@@ -97,6 +97,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     show.add_argument(
         "--tiles", action="store_true", help="also print the tiles in the picture as text"
+    )
+    show.add_argument(
+        "--room", action="store_true", help="also list the room's doors, chests and pots"
     )
     build = state_commands.add_parser(
         "build", help="make the fixture savestates by replaying the recorded routes"
@@ -216,8 +219,10 @@ def _overlay(emulator: BizHawkEmulator, layers: frozenset[str]) -> Overlay:
 
 
 def _tile_reader(config: Config, layers: frozenset[str]) -> TileReader | None:
-    """A reader of the ground, if the collision layer is going to be drawn."""
-    return TileReader(OverworldTables.load(config.rom_path)) if "collision" in layers else None
+    """A reader of the ground, if the tiles or the room's objects are going to be drawn."""
+    if not layers & {"collision", "hitboxes"}:
+        return None
+    return TileReader(OverworldTables.load(config.rom_path))
 
 
 def _tile_picture(emulator: BizHawkEmulator, config: Config, state: GameState) -> str:
@@ -229,6 +234,28 @@ def _tile_picture(emulator: BizHawkEmulator, config: Config, state: GameState) -
     name = "lower" if layer == LOWER else "upper"
     title = f"tiles    the {name} layer" if state.is_indoors else "tiles"
     return f"{title}, 8 pixels a character:\n{grid.render(layer, view)}"
+
+
+def _room_listing(emulator: BizHawkEmulator, state: GameState) -> str:
+    if not (state.in_play and state.is_indoors):
+        return "room     none: Link is not in an indoor room"
+    room = read_room(emulator, state, read_grid(emulator, state))
+    lines = [room.describe()]
+    if state.location.dungeon is not None:
+        held = read_dungeon_items(emulator, state.location.dungeon)
+        owned = [
+            name
+            for name, has in (
+                ("big key", held.big_key),
+                ("map", held.map),
+                ("compass", held.compass),
+            )
+            if has
+        ]
+        lines.append(
+            f"dungeon  {held.small_keys} small keys, " + (", ".join(owned) or "nothing else")
+        )
+    return "\n".join(lines)
 
 
 def _state(args: argparse.Namespace) -> int:
@@ -254,6 +281,8 @@ def _state(args: argparse.Namespace) -> int:
                 print(shown.describe())
                 if args.tiles:
                     print(_tile_picture(emulator, config, shown))
+                if args.room:
+                    print(_room_listing(emulator, shown))
                 return 0
             if args.action == "build":
                 made = build_fixtures(emulator, library, args.force)
@@ -393,8 +422,7 @@ def _replay(args: argparse.Namespace) -> int:
             if entry:
                 overlay.hud(entry["goals"], entry["decision"], entry["buttons"])
             now = GameState.read(emulator)
-            if tiles:
-                draw_tiles(overlay, now, tiles.update(emulator, now))
+            draw_surroundings(overlay, emulator, now, tiles)
             draw_world(overlay, now)
             overlay.flush()
 

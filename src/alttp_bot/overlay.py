@@ -13,6 +13,7 @@ from typing import Protocol
 from alttp_bot.bridge import Command
 from alttp_bot.catalogue import Category
 from alttp_bot.gamestate import GameState
+from alttp_bot.rooms import RoomObjects
 from alttp_bot.tiles import LOWER, UPPER, Terrain, TileGrid
 
 SCREEN_WIDTH = 256
@@ -234,3 +235,28 @@ def draw_tiles(overlay: Overlay, state: GameState, grid: TileGrid | None) -> Non
 
         for x, y, width, height in grid.runs(wanted, layer, view):
             overlay.shade(x, y, width, height, fill)
+
+
+def draw_room(overlay: Overlay, state: GameState, room: RoomObjects | None) -> None:
+    """Mark the room's doors, chests, pots, blocks and torches, on the hitboxes layer.
+
+    Things still to be dealt with are yellow: a closed door, an unopened chest, a
+    pot. Open doors are cyan. Opened chests and unlit torches are white.
+    """
+    if room is None or "hitboxes" not in overlay.layers:
+        return
+    overlay.set_camera(*state.camera)
+    for door in room.doors:
+        colour = CYAN if door.open else YELLOW
+        x, y = door.position.xy
+        overlay.box(x - 16, y - 16, 32, 32, colour)
+        overlay.label(x - 16, y - 4, f"door {door.slot} {door.kind.value}", colour)
+    for chest in room.chests:
+        colour = WHITE if chest.opened else YELLOW
+        overlay.box(*chest.box, colour=colour)
+        overlay.label(chest.position.x, chest.position.y - 8, f"chest {chest.slot}", colour)
+    for thing in room.objects:
+        if thing.present:
+            overlay.box(*thing.box, colour=YELLOW)
+    for torch in room.torches:
+        overlay.box(*torch.box, colour=YELLOW if torch.lit else WHITE)

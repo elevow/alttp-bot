@@ -27,7 +27,7 @@ The module also names the values that code compares against, such as `MODE_OVERW
 
 Each entry cites the [public disassembly](https://github.com/spannerisms/jpdasm) of the Japan 1.0 ROM, which is the revision this project targets. Its files `symbols_wram.asm` and `symbols_sram.asm` name and describe work RAM and the save data. The "Disassembly name" column below is the name to search for in those files.
 
-The module also names three blocks of memory that are read whole, for the [tile grid](tiles.md): `UPPER_TILES` and `LOWER_TILES`, the two layers of an indoor room, and `OVERWORLD_MAP`, the overworld area Link is in. It names two tables in the ROM file as well, `ROM_BLOCK_TILES` and `ROM_TILE_TYPES`, which are read from your own copy of the ROM and are the only things the bot reads from it.
+The module also names three blocks of memory that are read whole, for the [tile grid](tiles.md): `UPPER_TILES` and `LOWER_TILES`, the two layers of an indoor room, and `OVERWORLD_MAP`, the overworld area Link is in. It names two tables in the ROM file as well, `ROM_BLOCK_TILES` and `ROM_TILE_TYPES`, which are read from your own copy of the ROM and are the only things the bot reads from it. `ROOM_TORCHES` is the game's list of every room's torches, read whole for the [room objects](rooms.md).
 
 A citation is not proof, so each entry is also marked verified or not. Verified means the check described next saw the entry hold the documented value on the real game. Unverified entries are transcribed from the disassembly and have not been confirmed here yet, mostly because no savestate reaches a moment where they change. Treat them with suspicion, and add a check when a savestate that exercises one exists.
 
@@ -81,6 +81,14 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `room_doors_opened` | `$7E0401` | 1 | Doors opened in this room, door 0 in bit 7 | `UNLOCKED` | no |
 | `room_items_taken` | `$7E0403` | 1 | Things taken in this room: chests 0 to 4 in bits 0 to 4, keys and boss in bits 5 to 7 | `TAKEN` | yes |
 | `dungeon` | `$7E040C` | 1 | Dungeon number, always even, or FF when not in a dungeon. See the DUNGEON_ values | `DUNGEON` | yes |
+| `object_count` | `$7E042C` | 2 | Twice the number of pots, blocks and torches in this room | `MANIPINDEX` | yes |
+| `door_count` | `$7E0460` | 2 | Twice the number of doors in this room | `DOORX` | yes |
+| `chest_count` | `$7E0496` | 2 | Twice the number of chests in this room | `CHESTX` | yes |
+| `torch_timers` | `$7E04F0` | 16 x 1 | Not 0 while a torch Link lit is burning | `TORCHTM0` | no |
+| `object_values` | `$7E0500` | 16 x 2 | What each pot or block is: 1111 a pot, 0 to 5 a push block and what it is doing | `MANIPTYPE` | yes |
+| `object_tilemaps` | `$7E0540` | 16 x 2 | Where each pot, block or torch is, as for doors | `MANIPTMAPX` | yes |
+| `doors_open` | `$7E068C` | 2 | Doors that are open now, door 0 in the top bit. Plain doorways need no bit here | `OPENED` | no |
+| `chest_tilemaps` | `$7E06E0` | 6 x 2 | Where each chest is, as for doors; the top bit marks a big chest | `CHAT0` | yes |
 | `area_top` | `$7E0708` | 2 | World Y of the top of the overworld area Link is in | `OWBGSY` | yes |
 | `area_y_mask` | `$7E070A` | 2 | Mask for a Y within the area: 1F0 for a 512-pixel area, 3F0 for a 1024-pixel one | `OWBGSYO` | yes |
 | `area_left` | `$7E070C` | 2 | World X of the left of the area, in 8-pixel tiles | `OWBGSX` | yes |
@@ -103,6 +111,9 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `sprite_collision` | `$7E0F60` | 16 x 1 | Collision settings; the low five bits pick the sprite's hitbox shape | `SPR0COLPROP` | yes |
 | `sprite_z` | `$7E0F70` | 16 x 1 | Each sprite's height off the ground; 80 or more is out of reach | `SPR0Z` | no |
 | `world` | `$7E0FFF` | 1 | 0 in the Light World, 1 in the Dark World | `WORLDFLAG` | no |
+| `door_types` | `$7E1980` | 16 x 2 | Each door's type in the low byte. See DOORTYPE in the disassembly's values.asm | `DOOR0ATYPE` | yes |
+| `door_tilemaps` | `$7E19A0` | 16 x 2 | Where each door is: twice its tile number in the room, plus 2000 on the lower layer | `DOOR0ATMAPL` | yes |
+| `door_sides` | `$7E19C0` | 16 x 2 | The wall each door is in: north 0, south 1, west 2, east 3 | `DOOR0ADIR` | yes |
 | `room_flags` | `$7EF000` | 296 x 2 | One word per room, indexed by room number. See the ROOM_FLAG_ values | `RMFLG000 to RMFLG127` | yes |
 | `overworld_flags` | `$7EF280` | 128 x 1 | One byte per overworld screen. Bits: item taken 40, overlay 20, bomb wall 02 | `OWFLG00 to OWFLG7F` | no |
 | `inventory` | `$7EF340` | 28 x 1 | Every inventory slot in memory order. See ITEMS for each one | `BOW to ARMOR` | yes |

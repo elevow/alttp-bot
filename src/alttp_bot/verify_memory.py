@@ -91,6 +91,16 @@ def verify_memory(emulator: Emulator, library: StateLibrary) -> list[Check]:
         lambda v: v & mm.ROOM_FLAG_QUADRANTS != 0 and v & mm.chest_bit(0) == 0,
     )
     check.equal(mm.LAMP, 0)
+    # The room's tables: one door in the south wall, one chest, three pots.
+    check.equal(mm.DOOR_COUNT, 2)
+    check.equal(mm.DOOR_TYPES.at(0), 0x0000)
+    check.equal(mm.DOOR_TILEMAPS.at(0), 0x1D5C)
+    check.equal(mm.DOOR_SIDES.at(0), 1)
+    check.equal(mm.CHEST_COUNT, 2)
+    check.equal(mm.CHEST_TILEMAPS.at(0), 0x1B70)
+    check.equal(mm.OBJECT_COUNT, 6)
+    check.equal(mm.OBJECT_VALUES.at(2), 0x1111)
+    check.equal(mm.OBJECT_TILEMAPS.at(2), 0x17CA)
     # The blanket on Link's bed is an ancilla, at (2360,8546).
     check.equal(mm.ANCILLA_KIND.at(0), 0x20)
     check.equal(mm.ANCILLA_X_LOW.at(0), 0x38)

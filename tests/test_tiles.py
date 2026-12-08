@@ -46,7 +46,8 @@ def test_every_tile_type_has_a_terrain() -> None:
     assert {terrain(tile) for tile in range(0x70, 0x80)} == {Terrain.MOVABLE}
     assert terrain(0x50) is Terrain.LIFTABLE and terrain(0x55) is Terrain.LIFTABLE
     assert terrain(0x80) is Terrain.DOOR and terrain(0x8E) is Terrain.DOOR
-    assert terrain(0x82) is Terrain.SHUTTER and terrain(0xF0) is Terrain.SHUTTER
+    assert terrain(0x82) is Terrain.DOOR and terrain(0x95) is Terrain.DOOR
+    assert terrain(0xF0) is Terrain.CLOSED_DOOR and terrain(0xFF).solid
     assert terrain(0x1D) is Terrain.STAIRS and terrain(0x5E) is Terrain.STAIRS
     assert terrain(0x1C) is Terrain.OVERLAY
     assert terrain(0x05) is Terrain.FLOOR  # a type the game does not use

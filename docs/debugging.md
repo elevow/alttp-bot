@@ -110,7 +110,7 @@ uv run alttp-bot scenario run leave_house --overlay goals,hitboxes
 | Layer | Shows | Drawn by |
 |---|---|---|
 | `goals` | The goal stack, the decision and the buttons, top left | The runner |
-| `hitboxes` | A box on the part of Link that touches things, and on every [sprite](sprites.md), with its name | The runner, and behaviours with `overlay.box` |
+| `hitboxes` | A box on the part of Link that touches things, on every [sprite](sprites.md) with its name, and on the room's [doors, chests and pots](rooms.md) | The runner, and behaviours with `overlay.box` |
 | `path` | The planned route | Behaviours, with `overlay.path(points)` |
 | `target` | A cross on the point being headed for | Behaviours, with `overlay.target(x, y)` |
 | `collision` | Shading over the [tiles](tiles.md) by what they are: walls, water, ledges, doors | The runner, and behaviours with `overlay.shade` |

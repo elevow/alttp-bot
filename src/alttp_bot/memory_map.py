@@ -111,6 +111,9 @@ SAVE_DATA: MemoryRange = (0x7EF000, 0x500)  # the copy of the save file the game
 UPPER_TILES: MemoryRange = (0x7F2000, 0x1000)  # COLMAPA, the layer Link is usually on
 LOWER_TILES: MemoryRange = (0x7F3000, 0x1000)  # COLMAPB
 COLLISION_MAPS: MemoryRange = (UPPER_TILES[0], UPPER_TILES[1] + LOWER_TILES[1])
+# Every room's torches: a room number, the tilemap position of each of its torches, then
+# FFFF, and so on (TORCHES). The top bit of a position marks a torch that starts lit.
+ROOM_TORCHES: MemoryRange = (0x7EFB40, 0x180)
 # The overworld area Link is in, a 16-bit block number for each 16 pixels.
 OVERWORLD_MAP: MemoryRange = (0x7E2000, 0x2000)
 OVERWORLD_MAP_STRIDE = 0x80  # bytes from one row of blocks to the next
@@ -581,6 +584,84 @@ SPAWN_POINT = _add(
     "spawn_point", 0x7EF3C8, 1, "SPAWNPT", "Where a loaded game starts: 0 house, 1 sanctuary"
 )
 SAVED_WORLD = _add("saved_world", 0x7EF3CA, 1, "SAVEWORLD", "40 in the Dark World, else 0")
+DOOR_COUNT = _add(
+    "door_count", 0x7E0460, 2, "DOORX", "Twice the number of doors in this room", verified=True
+)
+DOOR_TYPES = _add(
+    "door_types",
+    0x7E1980,
+    2,
+    "DOOR0ATYPE",
+    "Each door's type in the low byte. See DOORTYPE in the disassembly's values.asm",
+    verified=True,
+    count=16,
+)
+DOOR_TILEMAPS = _add(
+    "door_tilemaps",
+    0x7E19A0,
+    2,
+    "DOOR0ATMAPL",
+    "Where each door is: twice its tile number in the room, plus 2000 on the lower layer",
+    verified=True,
+    count=16,
+)
+DOOR_SIDES = _add(
+    "door_sides",
+    0x7E19C0,
+    2,
+    "DOOR0ADIR",
+    "The wall each door is in: north 0, south 1, west 2, east 3",
+    verified=True,
+    count=16,
+)
+DOORS_OPEN = _add(
+    "doors_open",
+    0x7E068C,
+    2,
+    "OPENED",
+    "Doors that are open now, door 0 in the top bit. Plain doorways need no bit here",
+)
+CHEST_COUNT = _add(
+    "chest_count", 0x7E0496, 2, "CHESTX", "Twice the number of chests in this room", verified=True
+)
+CHEST_TILEMAPS = _add(
+    "chest_tilemaps",
+    0x7E06E0,
+    2,
+    "CHAT0",
+    "Where each chest is, as for doors; the top bit marks a big chest",
+    verified=True,
+    count=6,
+)
+OBJECT_COUNT = _add(
+    "object_count",
+    0x7E042C,
+    2,
+    "MANIPINDEX",
+    "Twice the number of pots, blocks and torches in this room",
+    verified=True,
+)
+OBJECT_VALUES = _add(
+    "object_values",
+    0x7E0500,
+    2,
+    "MANIPTYPE",
+    "What each pot or block is: 1111 a pot, 0 to 5 a push block and what it is doing",
+    verified=True,
+    count=16,
+)
+OBJECT_TILEMAPS = _add(
+    "object_tilemaps",
+    0x7E0540,
+    2,
+    "MANIPTMAPX",
+    "Where each pot, block or torch is, as for doors",
+    verified=True,
+    count=16,
+)
+TORCH_TIMERS = _add(
+    "torch_timers", 0x7E04F0, 1, "TORCHTM0", "Not 0 while a torch Link lit is burning", count=16
+)
 FOLLOWER = _add("follower", 0x7EF3CC, 1, "FOLLOWER", "Who follows Link; 0 for nobody")
 
 # --- Save data: what has been done where ---

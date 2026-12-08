@@ -60,7 +60,7 @@ The game has about 150 tile types. `terrain(type)` sorts them into these:
 | `LEDGE` | `L` | | | Link jumps off it. See `direction` |
 | `STAIRS` | `=` | | | Stairs of every kind, between layers or between rooms |
 | `DOOR` | `D` | | | A doorway. Walking in leaves the room |
-| `SHUTTER` | `S` | yes | | A door that opens and shuts |
+| `CLOSED_DOOR` | `X` | yes | | A door that is locked, shut, or not yet bombed open. See [room objects](rooms.md) |
 | `GRASS` | `"` | | yes | Tall grass |
 | `DIGGABLE` | `:` | | yes | Ground the shovel works on. Most open ground outdoors |
 | `LIFTABLE` | `b` | yes | | Bushes, rocks and signs |
@@ -142,8 +142,8 @@ Three kinds of check were made.
 - **Most terrain.** The first hours of the game have no conveyors, spike floors, ice, pegs, switches, warps or cracked floors. Those rows of the table come from the [disassembly's](memory-map.md) list of tile types and have not been seen.
 - **Whether `safe` is right for every terrain.** It is this project's judgement, checked only for the terrain in the savestates above. Deep water was not walked into.
 - **Ledge directions.** Outdoors, the south-facing ledge below Link's house is the only one Link has jumped off. The diagonal ones are untested.
-- **Shutter doors** are called solid whether open or shut. The type does not say which; that needs the room's door state, which is later work.
-- **Pots, pegs and blocks** share their types. Telling them apart needs the room's object list, which is the next issue.
+- **Closed doors.** The game's code makes a door that is not open out of its own tile types, which the grid calls `CLOSED_DOOR`. No savestate has a closed door yet, so this has not been seen.
+- **Pots, pegs and blocks** share their types on the grid. The [room's object list](rooms.md) tells them apart.
 - **Sprites that block.** A guard standing in a gateway is not in the grid. Path-finding has to add sprites itself.
 - **The Dark World and the Eastern Palace.** No savestate reaches them yet.
 - **Sixteen tiles in the castle's hall have the type for a pit.** They are sealed inside four pedestals, where Link cannot reach, so it makes no difference, but it is not known why they are there.
