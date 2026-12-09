@@ -74,6 +74,8 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `room` | `$7E00A0` | 2 | Indoor room number. Only current while indoors | `ROOM` | yes |
 | `previous_room` | `$7E00A2` | 2 | The room Link was in before | `PREVROOM` | no |
 | `floor` | `$7E00A4` | 1 | Dungeon floor: 0 is the first floor, negative is a basement | `FLOOR` | yes |
+| `files_in_use` | `$7E00BF` | 3 x 2 | On the file select screen: not zero for each of the three files that holds a game | `TMPTRAL` | no |
+| `file_cursor` | `$7E00C8` | 1 | On the file select screen: the line the cursor is on. 0 to 2 are the files, 3 is copy and 4 is erase | `TMPTRDL` | no |
 | `camera_x` | `$7E00E2` | 2 | World X of the left edge of the picture | `BG2H` | yes |
 | `camera_y` | `$7E00E8` | 2 | World Y of the top edge of the picture | `BG2V` | yes |
 | `link_layer` | `$7E00EE` | 1 | The layer Link is on: 0 upper, 1 lower, 2 jumping, 3 lower spiral stairs | `LAYER` | no |

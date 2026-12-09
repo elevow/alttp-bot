@@ -74,6 +74,7 @@ Events the runner detects from memory:
 | `damage`, `heal` | `amount` | Health went down or up, in eighths of a heart |
 | `died` | | Health ran out |
 | `item` | `item`, `from`, `to` | An inventory slot changed. The value is what the game stores: 0 for none, higher for the item or its level |
+| `found` | `check`, `got` | What a [check](opening.md#looking-for-a-sword) gave, read from the game |
 | `goal`, `goal_done`, `goal_failed`, `interrupt`, `resume`, `replan`, `checkpoint` | `goal`, `how`, `problem`, `handling`, `why` | What the [goal executor](goals.md#seeing-it) did: a goal started, done or failed, something taking over and handing back, planning again |
 | `stuck`, `retry`, `reroute`, `watchdog` | | What the bot did about [being stuck](recovery.md#in-the-log). These come from the behaviour, not from memory |
 | `swing`, `spin`, `hurt` | `total` | A [fight](combat.md) swung the sword, let go a spin attack, or cost Link health. `total` is the count so far, and for `hurt` the health lost in eighths of a heart |

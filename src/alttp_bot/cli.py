@@ -15,11 +15,13 @@ from alttp_bot.config import Config, ConfigError, load_config
 from alttp_bot.emulator import BizHawkEmulator, Button, EmulatorError, Recording
 from alttp_bot.fixtures import FixtureError, build_fixtures
 from alttp_bot.gamestate import GameState
+from alttp_bot.goals import Kit
 from alttp_bot.harness import RunResult, draw_surroundings, run_scenario
 from alttp_bot.journey import EdgeCheck, Verdict, validate
 from alttp_bot.launcher import SNES_CORE, LaunchError, connect
 from alttp_bot.memory_map import ENTRIES, markdown_table
 from alttp_bot.newgame import LINKS_HOUSE, LINKS_HOUSE_DESCRIPTION, start_new_game
+from alttp_bot.opening import play_opening
 from alttp_bot.overlay import (
     SCREEN_HEIGHT,
     SCREEN_WIDTH,
@@ -133,6 +135,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_viewing_options(run)
 
+    opening = commands.add_parser(
+        "opening",
+        help="play from power-on to the first sword, in a new file",
+        description="Reset the console, make a new file in the first empty one, sit through "
+        "the opening and look for a sword. No file is erased: with all three in use it stops.",
+    )
+    opening.add_argument(
+        "--speed", type=int, default=6400, metavar="PERCENT", help="100 is real time"
+    )
+
     graph = commands.add_parser("graph", help="show, plan across or check the world graph")
     graph.add_argument(
         "--file", type=Path, metavar="PATH", help="a graph file other than the bot's"
@@ -237,6 +249,29 @@ def _fast_emulator(config: Config, speed: int = 6400) -> BizHawkEmulator:
     emulator = BizHawkEmulator.open(config)
     emulator.set_speed(speed)
     return emulator
+
+
+def _opening(args: argparse.Namespace) -> int:
+    config = load_config()
+    rom = config.rom_path
+    kit = Kit(TileReader(OverworldTables.load(rom)), load_graph(), Entrances.load(rom))
+    with _fast_emulator(config, args.speed) as emulator:
+        try:
+            print("Playing from power-on...")
+            played = play_opening(emulator, kit)
+        finally:
+            emulator.set_speed(100)
+    for frame, kind, text in played.executor.log:
+        print(f"{frame:>7}  {kind:<12} {text}")
+    for found in played.finds.made:
+        print(f"Found  {found}")
+    if played.problem is not None:
+        print(f"Failed: {played.problem}", file=sys.stderr)
+        return 1
+    slot = played.boot.slot
+    assert slot is not None
+    print(f"Done in {played.executor.frames} frames, in file {slot + 1}.")
+    return 0
 
 
 def _overlay(emulator: BizHawkEmulator, layers: frozenset[str]) -> Overlay:
@@ -585,6 +620,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _memory(args)
         if args.command == "scenario":
             return _scenario(args)
+        if args.command == "opening":
+            return _opening(args)
         if args.command == "graph":
             return _graph(args)
         if args.command == "replay":

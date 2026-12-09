@@ -131,6 +131,22 @@ MODE = _add("mode", 0x7E0010, 1, "MODE", "Main game mode. See the MODE_ values",
 SUBMODE = _add(
     "submode", 0x7E0011, 1, "SUBMODE", "Step within the main mode; 0 is normal play", verified=True
 )
+FILES_IN_USE = _add(
+    "files_in_use",
+    0x7E00BF,
+    2,
+    "TMPTRAL",
+    "On the file select screen: not zero for each of the three files that holds a game",
+    count=3,
+)
+FILE_CURSOR = _add(
+    "file_cursor",
+    0x7E00C8,
+    1,
+    "TMPTRDL",
+    "On the file select screen: the line the cursor is on. 0 to 2 are the files, "
+    "3 is copy and 4 is erase",
+)
 FRAME_COUNTER = _add(
     "frame_counter",
     0x7E001A,
@@ -194,6 +210,9 @@ MODE_GANON_EMERGES = 0x18
 MODE_TRIFORCE_ROOM = 0x19
 MODE_CREDITS = 0x1A
 MODE_SPAWN_SELECT = 0x1B  # choosing where to start after loading a file
+
+FILE_SELECT_CHOOSING = 0x04  # submode of MODE_FILE_SELECT: the cursor can be moved
+NAME_ENTRY_TYPING = 0x02  # submode of MODE_NAME_ENTRY: letters can be entered
 
 # Submodes of MODE_TEXT: what is drawn over the game.
 TEXT_ITEM_MENU = 0x01

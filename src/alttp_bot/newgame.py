@@ -1,16 +1,8 @@
 """Play from power-on to the first moment of the game where Link can be controlled."""
 
 from alttp_bot.emulator import Button, Emulator, EmulatorError
-from alttp_bot.memory_map import (
-    LINK_X,
-    LINK_Y,
-    MODE,
-    MODE_DUNGEON,
-    MODE_FILE_SELECT,
-    MODE_NAME_ENTRY,
-    SUBMODE,
-    read_values,
-)
+from alttp_bot.memory_map import LINK_X, LINK_Y, MODE, SUBMODE, read_values
+from alttp_bot.opening import Boot, CreateFile, GetUp, LeaveTitle, StartFile, run_step
 
 LINKS_HOUSE = "links_house"
 LINKS_HOUSE_DESCRIPTION = "New game: Link in his house at the start, free to move"
@@ -26,34 +18,17 @@ def link_xy(emulator: Emulator) -> tuple[int, int]:
     return x, y
 
 
-def _tap_until(emulator: Emulator, button: Button, *modes: int, limit: int = 400) -> int:
-    for _ in range(limit):
-        mode = game_mode(emulator)[0]
-        if mode in modes:
-            return mode
-        emulator.step(button, 2)
-        emulator.step(frames=10)
-    raise EmulatorError(f"never reached game mode {modes}; stuck in {game_mode(emulator)}")
-
-
 def start_new_game(emulator: Emulator) -> None:
-    """Reset the console and play to Link standing in his house, free to move."""
+    """Reset the console and play to Link standing by his bed, free to move.
+
+    A reset keeps the cartridge's save data. The game is started in a new file,
+    the first of the three that is empty, and this fails if none is.
+    """
     emulator.reset()
-    _tap_until(emulator, Button.START, MODE_FILE_SELECT)
-    # A reset keeps the cartridge's save data, so the first file may already exist
-    # from an earlier run. If it does not, picking it leads to name entry first.
-    if _tap_until(emulator, Button.A, MODE_NAME_ENTRY, MODE_DUNGEON) == MODE_NAME_ENTRY:
-        emulator.step(Button.A, 2)  # one letter is enough for a name
-        emulator.step(frames=20)
-        _tap_until(emulator, Button.START, MODE_FILE_SELECT)
-        _tap_until(emulator, Button.A, MODE_DUNGEON)
-    # Sit through the opening dialog until a direction press actually moves Link.
-    for _ in range(600):
-        emulator.step(Button.A, 2)
-        emulator.step(frames=20)
-        if game_mode(emulator) == (MODE_DUNGEON, 0):
-            before = link_xy(emulator)
-            emulator.step(Button.RIGHT, 30)
-            if link_xy(emulator) != before:
-                return
-    raise EmulatorError("Link never became controllable")
+    boot = Boot()
+    for doing in (LeaveTitle(), CreateFile(boot), StartFile(boot), GetUp()):
+        run_step(emulator, doing)
+    before = link_xy(emulator)
+    emulator.step(Button.RIGHT, 30)  # a step away from the bed
+    if link_xy(emulator) == before:
+        raise EmulatorError("Link never became controllable")

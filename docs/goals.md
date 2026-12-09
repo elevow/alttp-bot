@@ -34,6 +34,7 @@ What a behaviour tree does better is reacting on every frame, since it looks at 
 | `tries` | Times it may be tried in all. Default 2 |
 | `on_fail` | The failure handler |
 | `lasting` | Whether having done it once is enough for the rest of the run |
+| `anywhere` | Whether it can be started and tested while Link cannot be moved, as on the [title screen](opening.md#anywhere) |
 
 A goal has a task or parts, never both.
 
@@ -77,7 +78,7 @@ A `Task` is given a frame at a time and gives buttons back. These wrap what the 
 | `Revive` | Answers the game over menu and waits to be back in the game |
 | `Fault(task, after)` | Another task, made to fail after so many frames. It is there to test recovery |
 
-Three ready-made goals use them. `go_to(graph, region)` is met when Link is in the region. `open_chest(graph, region, slot)` needs Link to be in the region's room, is met when the room's chest flag is set, and lasts. `fetch(graph, region, back)` is the three in a row: go there, open the chest, come back. None of them says what the chest holds. That is read from the game by the [action](interact.md).
+Four ready-made goals use them. `go_to(graph, region)` is met when Link is in the region. `open_chest(graph, region, slot)` needs Link to be in the region's room, is met when the room's chest flag is set, and lasts. `talk_to(graph, region)` talks to whoever is in the region's room, and lasts. `fetch(graph, region, back)` is three in a row: go there, open the chest, come back. None of them says what the chest holds. That is read from the game by the [action](interact.md).
 
 ## Interrupts
 

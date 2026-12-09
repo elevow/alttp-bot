@@ -12,7 +12,7 @@ Savestates live in the `states` folder, with a `manifest.json` that describes ea
 
 ```sh
 uv run alttp-bot state list
-uv run alttp-bot state new-game                       # play from power-on; saves links_house
+uv run alttp-bot state new-game                       # play from power-on, in a new file; saves links_house
 uv run alttp-bot state save castle_entrance --description "Outside the castle, in the rain"
 uv run alttp-bot state load castle_entrance
 ```

@@ -10,7 +10,7 @@ Three things sit on top of the [game state](gamestate.md): knowing what kind of 
 |---|---|---|
 | `TITLE` | The title screen and the story that plays if it is left alone | yes |
 | `FILE_SELECT` | Choosing, copying or erasing a file, and choosing where to start | choosing a file only |
-| `NAME_ENTRY` | Naming a new file | no |
+| `NAME_ENTRY` | Naming a new file | yes |
 | `LOADING` | A saved game is being loaded | yes |
 | `PLAY` | Link is in a room or outside and the game is running him | yes |
 | `DIALOG` | A text box is up | yes |

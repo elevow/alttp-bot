@@ -27,11 +27,12 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 
+from alttp_bot.catalogue import Category
 from alttp_bot.combat import Fighter
 from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
-from alttp_bot.gamestate import GameState, Screen
-from alttp_bot.interact import Action, OpenChest
+from alttp_bot.gamestate import GameState, Screen, Sprite
+from alttp_bot.interact import Action, OpenChest, Talk
 from alttp_bot.journey import Traveller
 from alttp_bot.recovery import Watchdog
 from alttp_bot.rooms import RoomObjects, read_room
@@ -332,6 +333,9 @@ class Goal:
     """Whether having done it once is enough for the rest of the run: an opened
     chest stays opened. A goal that is not lasting is tested each time, and is
     taken to be there to set up the lasting ones after it."""
+    anywhere: bool = False
+    """Whether it can be started, and tested, while Link cannot be moved: on
+    the title screen, say. Any other goal waits until he can."""
 
     def __post_init__(self) -> None:
         if (self.task is None) == (self.parts is None):
@@ -384,6 +388,32 @@ def open_chest(graph: WorldGraph, region: str, slot: int = 0, *, fault: int | No
         met=lambda look: look.place == place and look.state.room.chest_opened(slot),
         needs=needs,
         budget=1200,
+        tries=3,
+        lasting=True,
+    )
+
+
+def _people(look: Look) -> list[Sprite]:
+    return [sprite for sprite in look.state.sprites if sprite.category is Category.NEUTRAL]
+
+
+def talk_to(graph: WorldGraph, region: str) -> Goal:
+    """Talk to whoever is in the room a region is in, to the end of what they say.
+
+    What they give, if anything, is read from the game.
+    """
+    place = graph.region(region).place
+
+    def needs(look: Look) -> str | None:
+        if look.place != place:
+            return f"Link is in {look.place}, not {place}"
+        return None if _people(look) else "there is nobody here to talk to"
+
+    return Goal(
+        f"talk to whoever is in {graph.region(region).name}",
+        task=lambda look: Act(Talk(_people(look)[0].slot)),
+        needs=needs,
+        budget=2400,
         tries=3,
         lasting=True,
     )
@@ -786,7 +816,7 @@ class Executor:
             frame = self._stack[depth]
             goal = frame.goal
             if not frame.started:
-                if not look.ready:
+                if not look.ready and not goal.anywhere:
                     self.reason = "waiting to look round"
                     return Button.NONE
                 if goal.lasting and goal.name in self.achieved:
@@ -816,7 +846,7 @@ class Executor:
                     self._failed(look, depth, task.problem)
                     continue
             if goal.met is not None:
-                if not look.ready:
+                if not look.ready and not goal.anywhere:
                     self.reason = f"waiting to see whether it is so: {goal.name}"
                     return Button.NONE
                 if not goal.met(look):

@@ -1,0 +1,286 @@
+"""The screens before the game, on a made-up console, and choosing what to check next."""
+
+from types import SimpleNamespace
+from typing import cast
+
+import pytest
+
+from alttp_bot import memory_map as mm
+from alttp_bot.emulator import Button, EmulatorError
+from alttp_bot.gamestate import GameState, Screen
+from alttp_bot.goals import Act, Executor, Fault, Goal, Kit, Look
+from alttp_bot.interact import OpenChest
+from alttp_bot.newgame import start_new_game
+from alttp_bot.opening import (
+    OPENING_CHECKS,
+    Boot,
+    Check,
+    CreateFile,
+    Find,
+    Finds,
+    GetUp,
+    LeaveTitle,
+    StartFile,
+    Step,
+    boot_goals,
+    find,
+    first_sword,
+    in_game,
+    noted,
+    run_step,
+)
+from alttp_bot.tiles import TileReader
+from alttp_bot.world import Blocked, load_graph
+from bootgame import BootGame
+from goalgame import GoalGame
+from test_combat import ARENA
+from test_goals import START, kinds, run
+from test_goals import kit as game_kit
+
+GRAPH = load_graph()
+
+
+class NoTiles:
+    """A tile reader for screens with no tiles to read."""
+
+    def update(self, emulator: object, state: GameState) -> None:
+        return None
+
+    def invalidate(self) -> None:
+        pass
+
+
+def boot(game: BootGame) -> Boot:
+    """Carry the steps before the game out, one after another."""
+    made = Boot()
+    for doing in (LeaveTitle(), CreateFile(made), StartFile(made), GetUp()):
+        run_step(game, doing, limit=600)
+    return made
+
+
+# --- the steps ---
+
+
+def test_a_new_file_is_made_named_and_started() -> None:
+    game = BootGame()
+    made = boot(game)
+    assert (made.slot, made.made) == (0, True)
+    assert game.pressed == [("name", 0), ("start", 0)]
+    assert game.letters >= 1
+    assert GameState.read(game).can_act
+
+
+def test_the_first_empty_file_is_the_one_made() -> None:
+    game = BootGame(used=[0, 1])
+    made = boot(game)
+    assert made.slot == 2
+    assert game.pressed == [("name", 2), ("start", 2)]
+    assert game.started == 2
+
+
+def test_a_file_in_use_is_never_started_or_erased() -> None:
+    game = BootGame(used=[1])
+    boot(game)
+    assert game.pressed == [("name", 0), ("start", 0)]
+    assert game.used == {0, 1}
+
+
+def test_with_every_file_in_use_it_stops_and_says_so() -> None:
+    game = BootGame(used=[0, 1, 2])
+    run_step(game, LeaveTitle(), limit=600)
+    with pytest.raises(EmulatorError, match=r"all three files are in use.*does not erase"):
+        run_step(game, CreateFile(Boot()), limit=600)
+    assert game.pressed == []
+    assert game.used == {0, 1, 2}
+
+
+def test_the_new_file_is_not_named_twice() -> None:
+    """The game says a file is in use a few frames late. It is waited for."""
+    game = BootGame()
+    made = Boot()
+    run_step(game, LeaveTitle(), limit=600)
+    run_step(game, CreateFile(made), limit=600)
+    assert game.pressed == [("name", 0)]
+    assert game.screen == "files"
+
+
+def test_time_can_be_let_go_by_before_a_file_is_chosen() -> None:
+    frames = []
+    for idle in (0, 90):
+        game = BootGame()
+        run_step(game, LeaveTitle(), limit=600)
+        run_step(game, CreateFile(Boot(idle=idle)), limit=600)
+        frames.append(game.frame)
+    assert frames[1] - frames[0] == 90
+
+
+def test_starting_fails_without_a_file_made() -> None:
+    game = BootGame()
+    run_step(game, LeaveTitle(), limit=600)
+    with pytest.raises(EmulatorError, match="no file has been made"):
+        run_step(game, StartFile(Boot()), limit=600)
+    assert game.pressed == []
+
+
+def test_a_step_that_never_ends_is_given_up() -> None:
+    class Never(Step):
+        def update(self, emulator: object, state: GameState) -> Button:
+            return self._wait("waiting for nothing")
+
+    with pytest.raises(EmulatorError, match="not done in 50 frames: waiting for nothing"):
+        run_step(BootGame(), Never(), limit=50)
+
+
+def test_in_game_tells_the_screens_before_the_game_from_it() -> None:
+    game = BootGame()
+    assert GameState.read(game).screen is Screen.TITLE
+    assert not in_game(GameState.read(game))
+    boot(game)
+    assert in_game(GameState.read(game))
+
+
+def test_start_new_game_makes_a_file_and_gets_link_up() -> None:
+    game = BootGame()
+    with pytest.raises(EmulatorError, match="never became controllable"):
+        start_new_game(game)  # the made-up console has no walking in it
+    assert game.pressed == [("name", 0), ("start", 0)]
+    assert not game.asleep
+
+
+# --- as goals ---
+
+
+def test_the_steps_are_goals_the_executor_carries_out_from_the_title_screen() -> None:
+    game = BootGame(used=[0])
+    made = Boot()
+    goal = Goal("start", parts=boot_goals(made), budget=3000, anywhere=True)
+    executor = Executor(goal, Kit(cast(TileReader, NoTiles())), interrupts=())
+    for _ in range(1500):
+        buttons = executor.update(game)
+        if executor.done:
+            break
+        game.step(buttons)
+    assert executor.done and executor.problem is None
+    assert made.slot == 1
+    assert kinds(executor, "goal_done") == [
+        "leave the title screen: done",
+        "make a new file and name it: done",
+        "start the new file: done",
+        "sit through the opening and get up: done",
+        "start: done",
+    ]
+
+
+def test_a_goal_that_is_not_for_anywhere_waits_for_the_game() -> None:
+    game = BootGame()
+    goal = Goal("start", parts=boot_goals(Boot()), budget=3000)
+    executor = Executor(goal, Kit(cast(TileReader, NoTiles())), interrupts=())
+    for _ in range(100):
+        game.step(executor.update(game))
+    assert executor.log == []
+    assert executor.reason == "waiting to look round"
+    assert game.screen == "title"
+
+
+def test_the_whole_errand_fails_when_no_file_is_free() -> None:
+    game = BootGame(used=[0, 1, 2])
+    executor = Executor(first_sword(GRAPH), Kit(cast(TileReader, NoTiles())), interrupts=())
+    for _ in range(1500):
+        buttons = executor.update(game)
+        if executor.done:
+            break
+        game.step(buttons)
+    assert executor.problem is not None and "all three files are in use" in executor.problem
+    assert game.pressed == []
+
+
+# --- choosing what to check ---
+
+
+def looking(region: str | None, *owned: str) -> Look:
+    state = SimpleNamespace(inventory=SimpleNamespace(owned=dict.fromkeys(owned, 1), keys=0))
+    return cast(Look, SimpleNamespace(region=region, state=state, have=frozenset(), place="x"))
+
+
+def names(goal: Goal, look: Look) -> list[str]:
+    assert callable(goal.parts)
+    return [part.name for part in goal.parts(look)]
+
+
+def test_the_first_check_is_gone_to_made_and_then_it_looks_again() -> None:
+    goal = find(GRAPH, "sword", OPENING_CHECKS, Finds())
+    look = looking("links_house")
+    assert goal.name == "find a sword"
+    assert goal.needs is not None and goal.needs(look) is None
+    assert names(goal, look) == [
+        "go to Link's house",
+        "open chest 0 in Link's house",
+        "go on looking for a sword",
+    ]
+
+
+def test_a_check_already_made_is_not_made_again() -> None:
+    finds = Finds([Find("open chest 0 in Link's house", "room 0104", {"lamp": (0, 1)})])
+    goal = find(GRAPH, "sword", OPENING_CHECKS, finds)
+    assert names(goal, looking("links_house", "lamp")) == [
+        "go to the castle's secret passage",
+        "talk to whoever is in the castle's secret passage",
+        "go on looking for a sword",
+    ]
+    assert finds.got == {"lamp"}
+
+
+def test_it_is_met_by_what_link_has_wherever_it_came_from() -> None:
+    goal = find(GRAPH, "sword", OPENING_CHECKS, Finds())
+    assert goal.met is not None
+    assert not goal.met(looking("links_house", "lamp"))
+    assert goal.met(looking("links_house", "sword"))
+
+
+def test_with_no_check_left_it_cannot_be_started() -> None:
+    made = [Find(check.goal(GRAPH).name, "x", {}) for check in OPENING_CHECKS]
+    goal = find(GRAPH, "sword", OPENING_CHECKS, Finds(made))
+    assert goal.needs is not None
+    assert goal.needs(looking("links_house")) == (
+        "no check is left that can be reached, and Link has no sword"
+    )
+    assert goal.needs(looking(None)) == "x is in no region of the graph"
+
+
+def test_a_check_that_cannot_be_reached_is_passed_over() -> None:
+    blocked = next(
+        key
+        for key in GRAPH.regions
+        if isinstance(GRAPH.route("links_house", key, frozenset()), Blocked)
+    )
+    checks = (Check(blocked, chest=0), Check("links_house", chest=0))
+    goal = find(GRAPH, "sword", checks, Finds())
+    assert names(goal, looking("links_house"))[1] == "open chest 0 in Link's house"
+
+
+def test_what_a_check_gave_is_read_from_the_game() -> None:
+    game = GoalGame(ARENA, START)
+    thing = game.put("chest", 30, 3, gives=mm.LAMP)
+    finds = Finds()
+    opening = Goal("open the chest", task=lambda look: Act(OpenChest(game.chest(thing))))
+    executor = Executor(noted(opening, finds), game_kit(game), interrupts=())
+    run(game, executor)
+    assert executor.problem is None
+    assert [str(each) for each in finds.made] == ["open the chest: lamp"]
+    assert finds.made[0].got == {"lamp": (0, 1)}
+    assert finds.checked == {"open the chest"}
+
+
+def test_a_check_that_failed_is_not_written_down() -> None:
+    game = GoalGame(ARENA, START)
+    thing = game.put("chest", 30, 3)
+    finds = Finds()
+    opening = Goal(
+        "open the chest",
+        task=lambda look: Fault(Act(OpenChest(game.chest(thing))), 2),
+        tries=1,
+    )
+    executor = Executor(noted(opening, finds), game_kit(game), interrupts=())
+    run(game, executor)
+    assert executor.problem is not None
+    assert finds.made == []
