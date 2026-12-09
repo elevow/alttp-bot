@@ -26,7 +26,7 @@ if arrival.arrived:
 | `DOOR` | A door in a room's wall | The [room's](rooms.md) open doors that are within 128 pixels of the room's edge. A door further in joins two parts of the same room and is not an exit |
 | `STAIRS` | A staircase to another room | The staircase [tiles](tiles.md), with somewhere to stand at one end |
 | `HOLE` | A pit, indoors or out | Pit tiles with somewhere to stand beside them |
-| `EDGE` | The edge of an overworld area | Each unbroken stretch of an area's edge that Link can walk to. Rock or water that splits an edge makes two exits |
+| `EDGE` | The edge of an overworld area, or of a room where a passage runs on into the next with no door | Each unbroken stretch of an area's edge that Link can walk to. Rock or water that splits an edge makes two exits. Indoors only the outermost line counts, and not where a doorway's tiles are, since the room's doors cover those |
 | `ENTRANCE` | A doorway outdoors, into a building or cave | A table in the ROM. See [below](#doorways-outdoors) |
 
 An `Exit` has:

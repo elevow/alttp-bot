@@ -26,11 +26,13 @@ from alttp_bot.recovery import Recovery
 from alttp_bot.rom import RomError, read_rom
 from alttp_bot.rooms import DoorKind, RoomObjects, read_room
 from alttp_bot.threat import Wary
-from alttp_bot.tiles import TILE, TileGrid, TileReader
+from alttp_bot.tiles import TILE, Terrain, TileGrid, TileReader
 
 BLOCK = 16  # outdoors the game places things on 16-pixel blocks
 _DOOR_TO_EDGE = 128  # a door this near the room's edge leads out of the room
 _ROOM_STAIRS = frozenset({*range(0x30, 0x3A), 0x5E, 0x5F})  # staircases to another room
+_DOOR_NEAR = 32  # pixels round a room's edge looked over for a doorway
+_ROOM_SLACK = 8  # pixels short of a room's bottom edge that Link's reach stops
 _PIT = 0x20
 _WAY_OUT = frozenset({0x8E, 0x8F})  # the floor of a doorway that leads outdoors
 _LEAN = 300  # frames to push at an exit before giving up
@@ -219,11 +221,15 @@ def _tile_exits(
                 yield Exit(kind, spot, layer, button, frames, (box[0], box[1]))
 
 
-def _edge_exits(reach: Reach, grid: TileGrid) -> Iterator[Exit]:
-    """One exit for each stretch of an area's edge that Link can walk off."""
-    right, bottom = grid.x + grid.width * TILE - 16, grid.y + grid.height * TILE - 24
+def _edge_exits(reach: Reach, grid: TileGrid, layer: int = 0, slack: int = 0) -> Iterator[Exit]:
+    """One exit for each stretch of an area's edge that Link can walk off.
+
+    Indoors it is the edge of the room, where a passage runs on into the next
+    one with no door. Link's reach stops `slack` pixels short of the bottom there.
+    """
+    right, bottom = grid.x + grid.width * TILE - 16, grid.y + grid.height * TILE - 24 - slack
     lines: dict[Button, list[Point]] = {button: [] for button in BUTTON.values()}
-    for x, y in reach.points(0):
+    for x, y in reach.points(layer):
         if y <= grid.y - 8:
             lines[Button.UP].append((x, y))
         if y >= bottom:
@@ -233,6 +239,12 @@ def _edge_exits(reach: Reach, grid: TileGrid) -> Iterator[Exit]:
         if x >= right:
             lines[Button.RIGHT].append((x, y))
     for button, points in lines.items():
+        if points:
+            # Only the outermost line of positions: one exit for a passage, not one a row.
+            far = {Button.UP: min, Button.LEFT: min}.get(button, max)
+            along = 1 if button in (Button.UP, Button.DOWN) else 0
+            edge = far(point[along] for point in points)
+            points = [point for point in points if point[along] == edge]
         points.sort()
         run: list[Point] = []
         for point in [*points, None]:
@@ -242,13 +254,24 @@ def _edge_exits(reach: Reach, grid: TileGrid) -> Iterator[Exit]:
                 and abs(point[0] - run[-1][0]) + abs(point[1] - run[-1][1]) == TILE
             )
             if run and not joined:
-                found = _nearest(reach, 0, run)
+                found = _nearest(reach, layer, run)
                 assert found is not None
                 middle = run[len(run) // 2]
-                yield Exit(ExitKind.EDGE, found[0], 0, button, found[1], middle)
+                if not (slack and _by_a_door(grid, layer, middle)):
+                    yield Exit(ExitKind.EDGE, found[0], layer, button, found[1], middle)
                 run = []
             if point is not None:
                 run.append(point)
+
+
+def _by_a_door(grid: TileGrid, layer: int, point: Point) -> bool:
+    """Whether a room's edge is a doorway there, which the room's doors already cover."""
+    x, y = point
+    return any(
+        grid.covers(x + dx, y + dy) and grid.terrain_at(x + dx, y + dy, layer) is Terrain.DOOR
+        for dx in range(-_DOOR_NEAR, _DOOR_NEAR + 1, TILE)
+        for dy in range(-_DOOR_NEAR, _DOOR_NEAR + 1, TILE)
+    )
 
 
 def _entrance_exits(reach: Reach, doors: Sequence[Point]) -> Iterator[Exit]:
@@ -282,6 +305,8 @@ def find_exits(
         found.extend(
             _tile_exits(reach, grid, ExitKind.STAIRS, lambda tile: tile in _ROOM_STAIRS, 0)
         )
+        for layer in range(len(grid.layers)):
+            found.extend(_edge_exits(reach, grid, layer, _ROOM_SLACK))
     else:
         found.extend(_edge_exits(reach, grid))
         if entrances is not None:

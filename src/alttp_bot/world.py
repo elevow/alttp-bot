@@ -20,6 +20,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
+from alttp_bot import memory_map as mm
 from alttp_bot.emulator import Button
 from alttp_bot.gamestate import GameState
 from alttp_bot.movement import Point
@@ -38,6 +39,12 @@ type Need = str | tuple[str, ...]
 """One thing an edge needs: a name, or several names of which any one will do."""
 
 
+def unlocking_text(unlocking: "Unlocking") -> str:
+    if unlocking.gate is not None:
+        return f"open the gate at ({unlocking.gate[0]},{unlocking.gate[1]})"
+    return f"unlock door {unlocking.slot}"
+
+
 def need_text(need: Need) -> str:
     return need if isinstance(need, str) else " or ".join(need)
 
@@ -53,6 +60,18 @@ class Clear:
     block: Point
     cut: bool = False
     """Cut it with the sword. Otherwise it is lifted and thrown."""
+
+
+@dataclass(frozen=True)
+class Unlocking:
+    """A locked door to open before an edge can be taken: a door of the room by
+    its number, or a big-key gate that is not a door, by where it is."""
+
+    slot: int | None = None
+    gate: Point | None = None
+
+
+_KEYS = ("small_key", "big_key")
 
 
 @dataclass(frozen=True)
@@ -86,7 +105,8 @@ class Edge:
     """The direction Link walks to go through, when that picks the exit out."""
     at: Point | None = None
     """Where the exit is, when there are several of a kind."""
-    first: tuple[Clear, ...] = ()
+    first: tuple[Clear | Unlocking, ...] = ()
+    """What to do before it can be taken: bushes to clear, doors to unlock."""
     needs: tuple[Need, ...] = ()
     frames: int = DEFAULT_FRAMES
     checked: bool = False
@@ -98,16 +118,27 @@ class Edge:
         """The kind of exit, or None for a walk within one place."""
         return _KINDS.get(self.by)
 
+    @property
+    def unlocks(self) -> bool:
+        return any(isinstance(step, Unlocking) for step in self.first)
+
+    @property
+    def unlocked(self) -> str:
+        """The event of its doors having been opened. After that it needs no key."""
+        return f"opened: {self}"
+
     def allowed(self, have: Iterable[str]) -> bool:
         return not self.missing(have)
 
     def missing(self, have: Iterable[str]) -> tuple[Need, ...]:
         """The needs that what Link has does not meet."""
         held = set(have)
+        opened = self.unlocks and self.unlocked in held
         return tuple(
             need
             for need in self.needs
-            if not (need in held if isinstance(need, str) else held.intersection(need))
+            if not (opened and need in _KEYS)
+            and not (need in held if isinstance(need, str) else held.intersection(need))
         )
 
     def choose(self, exits: Sequence[Exit]) -> Exit | None:
@@ -158,6 +189,9 @@ class Plan:
         lines = [f"From {graph.region(self.start).name}:"]
         for number, edge in enumerate(self.edges, 1):
             for clear in edge.first:
+                if isinstance(clear, Unlocking):
+                    lines.append(f"      {unlocking_text(clear)}")
+                    continue
                 x, y = clear.block
                 lines.append(f"      {'cut' if clear.cut else 'lift'} the bush at ({x},{y})")
             how = "walk" if edge.kind is None else f"take the {str(edge).split(' by ')[1]}"
@@ -324,13 +358,19 @@ class WorldGraph:
 
 
 def having(state: GameState) -> frozenset[str]:
-    """The names of what Link has, read from the game: his items, and whether he holds a key.
+    """The names of what Link has, read from the game: his items, and the keys he holds.
 
-    Events are not read. Pass those to `route` yourself.
+    `small_key` is any small key of the dungeon he is in, `big_key` its big key.
+    `zelda_following` is read too, from who follows him. Other events are not
+    read: pass those to `route` yourself.
     """
     names = set(state.inventory.owned)
     if state.inventory.keys:
         names.add("small_key")
+    if state.inventory.big_key:
+        names.add("big_key")
+    if state.follower == mm.FOLLOWER_ZELDA:
+        names.add("zelda_following")
     return frozenset(names)
 
 
@@ -405,18 +445,26 @@ def _edge(raw: Mapping[str, Any]) -> Edge:
         raise GraphError(f"{where} has fields that are not known: {', '.join(sorted(unknown))}")
     if "side" in raw and raw["side"] not in _SIDES:
         raise GraphError(f"{where}: side must be one of {', '.join(_SIDES)}")
-    first = []
+    first: list[Clear | Unlocking] = []
     for clear in raw.get("first", []):
         if (
             not isinstance(clear, dict)
             or len(clear) != 1
-            or next(iter(clear)) not in ("lift", "cut")
+            or next(iter(clear)) not in ("lift", "cut", "unlock", "gate")
         ):
             raise GraphError(
-                f"{where}: each thing to do first is {{lift = [x, y]}} or {{cut = ...}}"
+                f"{where}: each thing to do first is {{lift = [x, y]}}, {{cut = ...}}, "
+                "{unlock = door number} or {gate = [x, y]}"
             )
         ((verb, block),) = clear.items()
-        first.append(Clear(_point(block, f"{where}'s {verb}"), cut=verb == "cut"))
+        if verb == "unlock":
+            if not isinstance(block, int):
+                raise GraphError(f"{where}: unlock takes the number of a door of the room")
+            first.append(Unlocking(slot=block))
+        elif verb == "gate":
+            first.append(Unlocking(gate=_point(block, f"{where}'s gate")))
+        else:
+            first.append(Clear(_point(block, f"{where}'s {verb}"), cut=verb == "cut"))
     return Edge(
         source=source,
         target=target,

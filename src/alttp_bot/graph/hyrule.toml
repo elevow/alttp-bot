@@ -370,39 +370,65 @@ frames = 100
 checked = true
 
 # =====================================================================================
-# Part 2. Not walked, but for the staircase down from the castle's upper floor.
-# No savestate reaches the rest yet.
-# Staircase destinations are from the game's room headers. Door directions are
-# from the grid of rooms. What each edge needs is from memory of the game.
+# Part 1, continued. The castle dungeon down to Zelda's cell, walked by the
+# validator from the savestates of the first cell room.
 # =====================================================================================
 
 [regions.castle_cells_1]
 name = "the castle dungeon, first floor down"
 place = "room 0072"
 anchor = [1272, 3656]  # the part by the stairs; a locked door shuts off the rest
+states = ["castle_cells", "castle_cells_key"]
 vanilla = ["small_key"]  # dropped by a guard here
 
+[regions.castle_cells_1_lower]
+name = "the castle dungeon, first floor down, below the locked door"
+place = "room 0072"
+anchor = [1232, 3976]
+layer = 1
+
 [regions.castle_cells_2]
-name = "the castle dungeon, south room"
+name = "the castle dungeon, the room of pits"
 place = "room 0082"
+anchor = [1192, 4108]
+layer = 1
 
 [regions.castle_cells_3]
-name = "the castle dungeon, south-west room"
+name = "the castle dungeon, the corridor west"
 place = "room 0081"
+anchor = [996, 4487]
+layer = 1
 
 [regions.castle_cells_4]
-name = "the castle dungeon, room above the stairs down"
+name = "the castle dungeon, the north-west room"
 place = "room 0071"
+anchor = [632, 4008]
+layer = 1
+vanilla = ["small_key", "boomerang"]  # from a guard behind a shutter, and a chest
 
 [regions.castle_cells_5]
-name = "the castle dungeon, second floor down"
+name = "the castle dungeon, the stair room two floors down"
 place = "room 0070"
+anchor = [161, 3640]
+
+[regions.castle_cells_6]
+name = "the castle dungeon, the cell block"
+place = "room 0080"
+anchor = [81, 4150]
+vanilla = ["big_key"]  # dropped by the ball-and-chain trooper
 
 [regions.zelda_cell]
 name = "Zelda's cell"
 place = "room 0080"
-sets = ["zelda_following"]
-vanilla = ["lamp"]  # from the chest in the cell block
+anchor = [352, 4173]
+sets = ["zelda_following"]  # for planning; the game says she follows once she is spoken to
+vanilla = ["lamp"]  # from the chest in the cell
+
+# =====================================================================================
+# Part 2. Not walked. Staircase destinations are from the game's room headers.
+# Door directions are from the grid of rooms. What each edge needs is from
+# memory of the game.
+# =====================================================================================
 
 [regions.sewer_entry]
 name = "the room behind the throne"
@@ -519,62 +545,121 @@ checked = true
 
 [[edges]]
 from = "castle_cells_1"
-to = "castle_cells_2"
-by = "door"
-side = "down"
+to = "castle_cells_1_lower"
+by = "walk"
+first = [{ unlock = 0 }]
 needs = ["small_key"]
-note = "The key is dropped by a guard in this room."
+frames = 250
+note = "Through the locked door onto a ledge, and down the stairs on its left. Straight off the ledge is a pit."
+checked = true
+
+[[edges]]
+from = "castle_cells_1_lower"
+to = "castle_cells_1"
+by = "walk"
+frames = 250
+checked = true
+
+[[edges]]
+from = "castle_cells_1_lower"
+to = "castle_cells_2"
+by = "edge"
+side = "down"
+frames = 250
+note = "A passage with no door runs on into the room below."
+checked = true
+
+[[edges]]
+from = "castle_cells_2"
+to = "castle_cells_1_lower"
+by = "edge"
+side = "up"
+frames = 250
+checked = true
 
 [[edges]]
 from = "castle_cells_2"
 to = "castle_cells_3"
-by = "door"
+by = "edge"
 side = "left"
+frames = 350
+note = "Down the bridge between the pits, then west along the bottom."
+checked = true
+
+[[edges]]
+from = "castle_cells_3"
+to = "castle_cells_2"
+by = "edge"
+side = "right"
+frames = 350
+checked = true
 
 [[edges]]
 from = "castle_cells_3"
 to = "castle_cells_4"
 by = "door"
-side = "up"
-needs = ["small_key"]
+slot = 0
+frames = 300
+checked = true
+
+[[edges]]
+from = "castle_cells_4"
+to = "castle_cells_3"
+by = "door"
+slot = 1
+frames = 300
+note = "A shutter, shut while the room's guards live."
+checked = true
 
 [[edges]]
 from = "castle_cells_4"
 to = "castle_cells_5"
 by = "stairs"
+first = [{ unlock = 0 }]
+needs = ["small_key"]
+frames = 400
+note = "Through the locked door in the north wall, to the stairs behind it."
+checked = true
 
 [[edges]]
 from = "castle_cells_5"
-to = "zelda_cell"
+to = "castle_cells_4"
 by = "stairs"
+at = [160, 3608]
+frames = 100
+checked = true
+
+[[edges]]
+from = "castle_cells_5"
+to = "castle_cells_6"
+by = "stairs"
+at = [80, 3608]
+frames = 150
+checked = true
+
+[[edges]]
+from = "castle_cells_6"
+to = "castle_cells_5"
+by = "stairs"
+frames = 100
+checked = true
+
+[[edges]]
+from = "castle_cells_6"
+to = "zelda_cell"
+by = "walk"
+first = [{ gate = [352, 4208] }]
+needs = ["big_key"]
+frames = 400
+note = "The cell's gate is a big-key lock drawn with a chest's tiles."
+checked = true
 
 [[edges]]
 from = "zelda_cell"
-to = "castle_cells_5"
-by = "stairs"
-
-[[edges]]
-from = "castle_cells_5"
-to = "castle_cells_4"
-by = "stairs"
-
-[[edges]]
-from = "castle_cells_4"
-to = "castle_cells_3"
-by = "door"
-side = "down"
-
-[[edges]]
-from = "castle_cells_3"
-to = "castle_cells_2"
-by = "door"
-side = "right"
-
-[[edges]]
-from = "castle_cells_2"
-to = "castle_cells_1"
-by = "door"
-side = "up"
+to = "castle_cells_6"
+by = "walk"
+frames = 150
+checked = true
 
 # --- Out through the sewers ---
 

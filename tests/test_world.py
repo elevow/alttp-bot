@@ -2,6 +2,7 @@
 
 import pytest
 
+from alttp_bot import memory_map as mm
 from alttp_bot.cli import main
 from alttp_bot.emulator import Button
 from alttp_bot.fixtures import ROUTES, load_route
@@ -16,6 +17,7 @@ from alttp_bot.world import (
     Clear,
     GraphError,
     Plan,
+    Unlocking,
     having,
     load_graph,
     parse_graph,
@@ -235,6 +237,41 @@ def test_what_link_has_is_read_from_the_game() -> None:
     assert "small_key" not in having(state(keys=0))
 
 
+def test_the_big_key_of_the_dungeon_link_is_in_and_zelda_following_are_read_too() -> None:
+    castle = mm.DUNGEON_HYRULE_CASTLE
+    assert "big_key" in having(state(dungeon=castle, big_keys=mm.dungeon_bit(castle)))
+    assert "big_key" not in having(state(dungeon=castle, big_keys=mm.dungeon_bit(castle + 2)))
+    assert "big_key" not in having(state(big_keys=mm.dungeon_bit(castle)))  # not in a dungeon
+    assert having(state(follower=mm.FOLLOWER_ZELDA)) == {"zelda_following"}
+
+
+LOCKED = SMALL.replace(
+    'needs = ["small_key", ["lamp", "fire_rod"]]',
+    'first = [{ unlock = 2 }]\nneeds = ["small_key"]',
+)
+
+
+def test_an_edge_can_unlock_a_door_or_open_a_gate_first() -> None:
+    graph = parse_graph(LOCKED)
+    locked = graph.edges[2]
+    assert locked.first == (Unlocking(slot=2),) and locked.unlocks
+    gated = parse_graph(LOCKED.replace("{ unlock = 2 }", "{ gate = [352, 4208] }")).edges[2]
+    assert gated.first == (Unlocking(gate=(352, 4208)),)
+    text = plan(graph.route("cave", "vault", ["small_key"])).describe(graph)
+    assert "      unlock door 2" in text.splitlines()
+    with pytest.raises(GraphError, match="unlock takes the number of a door"):
+        parse_graph(LOCKED.replace("{ unlock = 2 }", '{ unlock = "two" }'))
+
+
+def test_a_door_once_opened_needs_no_key() -> None:
+    graph = parse_graph(LOCKED)
+    locked = graph.edges[2]
+    assert locked.missing([]) == ("small_key",)
+    assert locked.missing([locked.unlocked]) == ()
+    assert isinstance(graph.route("cave", "vault", []), Blocked)
+    plan(graph.route("cave", "vault", [locked.unlocked]))
+
+
 # --- telling regions apart ---
 
 
@@ -415,7 +452,7 @@ def test_the_command_line_lists_the_graph_and_plans_across_it(
     assert "links_house          room 0104     Link's house" in listing
     assert "    ok -> house_yard           by door 0" in listing
     assert "       -> castle_bridge        by edge right  needs zelda_rescued" in listing
-    assert "45 regions, 77 edges, 33 of them checked" in listing and "problem" not in listing
+    assert "47 regions, 81 edges, 47 of them checked" in listing and "problem" not in listing
 
     assert main(["graph", "route", "links_house", "throne_room", "--have", "sword, lamp"]) == 0
     steps = capsys.readouterr().out

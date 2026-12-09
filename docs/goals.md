@@ -77,8 +77,9 @@ A `Task` is given a frame at a time and gives buttons back. These wrap what the 
 | `Forage` | Gets health back from the room's hearts and pots |
 | `Revive` | Answers the game over menu and waits to be back in the game |
 | `Fault(task, after)` | Another task, made to fail after so many frames. It is there to test recovery |
+| `Chain(*tasks)` | Several tasks, one after another. It fails with the first that fails |
 
-Four ready-made goals use them. `go_to(graph, region)` is met when Link is in the region. `open_chest(graph, region, slot)` needs Link to be in the region's room, is met when the room's chest flag is set, and lasts. `talk_to(graph, region)` talks to whoever is in the region's room, and lasts. `fetch(graph, region, back)` is three in a row: go there, open the chest, come back. None of them says what the chest holds. That is read from the game by the [action](interact.md).
+Five ready-made goals use them. `go_to(graph, region)` is met when Link is in the region. `open_chest(graph, region, slot)` needs Link to be in the region's room, is met when the room's chest flag is set, and lasts. `talk_to(graph, region)` talks to whoever is in the region's room, and lasts. `clear_room(graph, region)` fights what is in the region's room by the [tactics table](tactics.md) and picks up what it leaves, and lasts. `fetch(graph, region, back)` is three in a row: go there, open the chest, come back. None of them says what the chest holds. That is read from the game by the [action](interact.md).
 
 ## Interrupts
 

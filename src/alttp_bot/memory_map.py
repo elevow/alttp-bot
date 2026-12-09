@@ -812,6 +812,7 @@ TORCH_TIMERS = _add(
 )
 TORCHES_LIT = _add("torches_lit", 0x7E045A, 1, "LIGHT", "How many torches are lit in the room")
 FOLLOWER = _add("follower", 0x7EF3CC, 1, "FOLLOWER", "Who follows Link; 0 for nobody")
+FOLLOWER_ZELDA = 0x01  # seen on the real game once she was spoken to in her cell
 
 # --- Save data: what has been done where ---
 

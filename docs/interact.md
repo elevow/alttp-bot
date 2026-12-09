@@ -17,7 +17,7 @@ print(action.got)  # {'lamp': (0, 1)}
 
 A randomizer puts any item in any chest, under any pot and in any guard's pocket. So no action is told what it will get, and none guesses.
 
-- **`action.got`** is what Link gained or lost, worked out by `changes(before, after)` from his inventory, rupees, keys, arrows, magic and health. Each entry is the value before and after.
+- **`action.got`** is what Link gained or lost, worked out by `changes(before, after)` from his inventory, rupees, keys, the big key of the dungeon he is in, arrows, magic and health. Each entry is the value before and after.
 - **`lift.under`** is what was under something lifted: the names of the pickups that appeared, and what the ground there is now.
 
 ## The actions
@@ -29,10 +29,11 @@ A randomizer puts any item in any chest, under any pot and in any guard's pocket
 | `Lift(cut=True)` | The same, for a bush | Cuts it with the sword | `under` |
 | `Push` | A block's corner and a direction | Goes to the far side and walks into it until he has followed it 8 pixels | `pushed` |
 | `Unlock` | A small-key or big-key [door](rooms.md) | Walks into it and stops when it has opened. He does not go through | `opened` |
+| `Gate` | The top left of a big-key lock that is not a door, such as Zelda's cell's | Walks into it until its tiles, which are a chest's, are gone | `opened` |
 | `Pull` | A lever's sprite slot | Stands below it, takes hold with A and walks backwards | `pulled` |
 | `StepOn` | A floor switch, or a tile | Walks onto it and stands there | |
 | `Collect` | A pickup's sprite slot | Waits for it to land if it is falling, and walks onto it | `taken` |
-| `Drops` | Nothing | Picks up everything lying on Link's layer, nearest first | `taken`, `left` |
+| `Drops` | Nothing | Picks up everything lying on Link's layer, nearest first, and presses past a text box that comes with one, as the big key's does | `taken`, `left` |
 | `Talk` | A person's sprite slot | Stands beside them, presses A, and presses past the text to the end | `spoke`, `times` |
 
 `liftables(grid)` lists the bushes, rocks and signs in a grid; `signs=True` gives the signs only. Pots indoors come from the room's list. `pickups(state)` lists what is lying on Link's layer, nearest first.
@@ -102,7 +103,7 @@ Two new savestates come from a third recorded route, [`routes/cells.json`](../sr
 - **`Talk` cannot answer a question.** It presses A at every text box, which takes the first choice wherever the game offers one.
 - **`Collect` cannot tell taken from vanished.** If a pickup times out and disappears as Link gets there, it counts as picked up. `got` will be empty, but so it is for a heart at full health.
 - **`Unlock` does not know about the big key.** The caller says whether Link holds it. Reading that is later work.
-- **A chest's map, compass or big key does not show in `got`.** `changes` covers the inventory, not the dungeon items. The chest in the cell room opened, and `got` was empty.
+- **A chest's map or compass does not show in `got`.** `changes` covers the inventory and the big key, not the other dungeon items. The chest in the cell room opened, and `got` was empty.
 - **Nothing here looks out for enemies.** An action walks to its spot and does its work whatever is near. The cell room scenarios fight first for that reason.
 - **Thrown things are not aimed.** `Lift` throws the way Link faces, at nothing. [Items](items.md) are aimed; pots are not.
 - **Heavy pots and rocks that need the glove are not told apart** from those that do not. One would end with "did not come up"; none has been tried.

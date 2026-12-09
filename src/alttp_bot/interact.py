@@ -36,7 +36,7 @@ _SIGN = 0x54  # the tile type of a sign; the other liftable types are bushes and
 def changes(before: GameState, after: GameState) -> dict[str, tuple[int, int]]:
     """What Link has that he did not, or has more or less of: each as (before, after).
 
-    It covers every item slot by name, and `rupees`, `keys`, `arrows`, `magic`,
+    It covers every item slot by name, and `rupees`, `keys`, `big_key`, `arrows`, `magic`,
     `health` and `max_health`. This is how to find out what a chest or a
     pickup gave: nothing is taken on trust from where it was.
     """
@@ -48,6 +48,7 @@ def changes(before: GameState, after: GameState) -> dict[str, tuple[int, int]]:
     pairs = (
         ("rupees", old.rupees, new.rupees),
         ("keys", old.keys or 0, new.keys or 0),
+        ("big_key", int(old.big_key), int(new.big_key)),
         ("arrows", old.arrows, new.arrows),
         ("magic", old.magic, new.magic),
         ("health", before.link.health, after.link.health),
@@ -456,6 +457,7 @@ class Push(Action):
 # --- locked doors ---
 
 _LEAN = 90  # frames of walking into a locked door before it is given up
+_LOOK_AGAIN = 8  # frames between reading the tiles again while walking into a gate
 
 
 class Unlock(Action):
@@ -518,6 +520,50 @@ class Unlock(Action):
         self._leaning += 1
         if self._leaning > _LEAN:
             return self._fail(f"{self.what} did not open")
+        self.reason = f"walking into {self.what}"
+        return BUTTON[self._spot.facing]
+
+
+class Gate(Action):
+    """Opens a big-key lock that is not a door of the room, such as a cell's gate, by walking in.
+
+    `at` is the top left of the lock's 16-pixel block. The game draws it with
+    the tiles of a chest. It is open once those tiles are gone. Whether Link
+    holds the big key is the caller's to read and give as `big_key`.
+    """
+
+    def __init__(self, at: Point, layer: int = 0, big_key: bool = False) -> None:
+        super().__init__()
+        self.at = at
+        self.layer = layer
+        self.big_key = big_key
+        self.what = f"the locked gate at ({at[0]},{at[1]})"
+        self.opened = False
+        self._leaning = 0
+
+    def _shut(self, grid: TileGrid) -> bool:
+        x, y = self.at
+        return grid.terrain_at(x + 4, y + 4, self.layer) is Terrain.CHEST
+
+    def _choose(self, reach: Reach, state: GameState) -> Spot | None:
+        return _sides((*self.at, 16, 16), reach, self.layer)
+
+    def _act(self, state: GameState, grid: TileGrid | None) -> Button:
+        if not self.big_key:
+            return self._fail("the gate needs the big key, and Link does not have it")
+        if grid is not None and self._spot is None and not self._shut(grid):
+            return self._fail("the gate is already open")
+        walking = self._arrive(state, grid)
+        if walking is not None or self.done:
+            return walking or Button.NONE
+        assert self._spot is not None
+        if grid is not None and not self._shut(grid):
+            self.opened = True
+            return self._finish(state, f"opened {self.what}")
+        self._leaning += 1
+        if self._leaning > _LEAN:
+            return self._fail(f"{self.what} did not open")
+        self.reread = self._leaning % _LOOK_AGAIN == 0  # the tiles change as it opens
         self.reason = f"walking into {self.what}"
         return BUTTON[self._spot.facing]
 
@@ -759,6 +805,11 @@ class Drops(Action):
                 assert self._one._kind is not None
                 self._skip.add((self._one.slot, self._one._kind))
             self._one = None
+        if state.screen is Screen.DIALOG:
+            # Some things come with a text box, such as a big key. Press past it.
+            self._quiet = 0
+            self.reason = "pressing past a text box"
+            return self._tap()
         found = [
             sprite for sprite in pickups(state) if (sprite.slot, sprite.kind) not in self._skip
         ]

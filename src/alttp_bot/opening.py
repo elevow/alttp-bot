@@ -21,7 +21,18 @@ from dataclasses import dataclass, field, replace
 from alttp_bot import memory_map as mm
 from alttp_bot.emulator import Button, Emulator, EmulatorError
 from alttp_bot.gamestate import GameState, Screen
-from alttp_bot.goals import Executor, Goal, Kit, Look, Task, go_to, open_chest, pursue, talk_to
+from alttp_bot.goals import (
+    Executor,
+    Goal,
+    Kit,
+    Look,
+    Task,
+    clear_room,
+    go_to,
+    open_chest,
+    pursue,
+    talk_to,
+)
 from alttp_bot.interact import changes
 from alttp_bot.runlog import Trace
 from alttp_bot.world import Blocked, WorldGraph, having
@@ -313,12 +324,17 @@ class Check:
     region: str
     """The region of the world graph it is in."""
     chest: int | None = None
-    """The chest to open, by its slot in the room. None means there is someone to talk to."""
+    """The chest to open, by its slot in the room."""
+    fight: bool = False
+    """Fight what is in the room and pick up what it leaves. With neither this
+    nor a chest, there is someone to talk to."""
 
     def goal(self, graph: WorldGraph) -> Goal:
-        if self.chest is None:
-            return talk_to(graph, self.region)
-        return open_chest(graph, self.region, self.chest)
+        if self.chest is not None:
+            return open_chest(graph, self.region, self.chest)
+        if self.fight:
+            return clear_room(graph, self.region)
+        return talk_to(graph, self.region)
 
 
 OPENING_CHECKS = (Check("links_house", chest=0), Check("secret_passage"))
@@ -409,13 +425,17 @@ def find(
     finds: Finds,
     *,
     budget: int = 30000,
+    name: str | None = None,
+    every_chest: bool = False,
     trace: Trace | None = None,
 ) -> Goal:
     """Have something, by making checks until one has given it.
 
     The next check is chosen when its turn comes, from what Link has by then:
-    the first in `checks` not yet made that can be reached. `want` is a name
-    from the inventory, as `world.having` gives them.
+    the first in `checks` not yet made that can be reached. Chests come last:
+    one is opened only when no fight or talk is left that can be reached,
+    unless `every_chest` is set. `want` is a name as `world.having` gives
+    them: an item, a key, or `zelda_following`.
     """
 
     def held(look: Look) -> bool:
@@ -425,13 +445,15 @@ def find(
         if look.region is None:
             return None
         have = having(look.state) | look.have
-        for check in checks:
-            goal = check.goal(graph)
-            if goal.name in finds.checked:
-                continue
-            if not isinstance(graph.route(look.region, check.region, have), Blocked):
-                return noted(goal, finds, trace)
-        return None
+        open_ = [
+            check
+            for check in checks
+            if check.goal(graph).name not in finds.checked
+            and not isinstance(graph.route(look.region, check.region, have), Blocked)
+        ]
+        if not every_chest:
+            open_.sort(key=lambda check: check.chest is not None)  # stable: order kept otherwise
+        return noted(open_[0].goal(graph), finds, trace) if open_ else None
 
     def needs(look: Look) -> str | None:
         if look.region is None:
@@ -444,12 +466,13 @@ def find(
         check = coming(look)
         assert check is not None
         region = next(each.region for each in checks if each.goal(graph).name == check.name)
-        return (go_to(graph, region), check, look_for(f"go on looking for a {want}"))
+        again = f"{name}: go on" if name else f"go on looking for a {want}"
+        return (go_to(graph, region), check, look_for(again))
 
-    def look_for(name: str) -> Goal:
-        return Goal(name, parts=parts, met=held, needs=needs, budget=budget, tries=3)
+    def look_for(called: str) -> Goal:
+        return Goal(called, parts=parts, met=held, needs=needs, budget=budget, tries=3)
 
-    return look_for(f"find a {want}")
+    return look_for(name or f"find a {want}")
 
 
 def first_sword(
@@ -465,7 +488,10 @@ def first_sword(
     finds = finds if finds is not None else Finds()
     return Goal(
         "start a new game and find a sword",
-        parts=(*boot_goals(boot), find(graph, "sword", checks, finds, trace=trace)),
+        parts=(
+            *boot_goals(boot),
+            find(graph, "sword", checks, finds, every_chest=True, trace=trace),
+        ),
         budget=60000,
         tries=1,
         anywhere=True,

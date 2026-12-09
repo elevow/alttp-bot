@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import GameState, Screen
+from alttp_bot.interact import Action, Gate, Unlock
 from alttp_bot.movement import BUTTON, Outcome, Turner
 from alttp_bot.pathfinding import NavGrid, Navigator, Reach, sprite_boxes
 from alttp_bot.recovery import Recovery, Watchdog
@@ -24,7 +25,18 @@ from alttp_bot.runlog import Trace
 from alttp_bot.states import StateLibrary
 from alttp_bot.tiles import TileGrid, TileReader
 from alttp_bot.transitions import Crosser, Crossing, Entrances, Exit, beside, find_exits
-from alttp_bot.world import Blocked, Clear, Edge, Need, Plan, WorldGraph, having, need_text
+from alttp_bot.world import (
+    Blocked,
+    Clear,
+    Edge,
+    Need,
+    Plan,
+    Unlocking,
+    WorldGraph,
+    having,
+    need_text,
+    unlocking_text,
+)
 
 _LIFT = ((Button.A, 2), (Button.NONE, 40), (Button.A, 2), (Button.NONE, 40))  # lift, then throw
 _CUT = ((Button.B, 2), (Button.NONE, 40))
@@ -94,6 +106,55 @@ class Clearing:
         return buttons
 
 
+class Opening:
+    """Opens a locked door or gate that an edge names, as `Clearing` clears a bush.
+
+    It is done at once, with nothing pressed, if the door is open already.
+    `opened` says whether the door is open at the end.
+    """
+
+    def __init__(self, unlocking: Unlocking, state: GameState, room: RoomObjects | None) -> None:
+        self.unlocking = unlocking
+        self.problem: str | None = None
+        self.reason = unlocking_text(unlocking)
+        self.reread = False
+        self.opened = False
+        self.action: Action | None = None
+        if unlocking.gate is not None:
+            self.action = Gate(unlocking.gate, big_key=state.inventory.big_key)
+            return
+        if room is None:
+            self.problem = "there is no room to unlock a door of"
+            return
+        door = next((door for door in room.doors if door.slot == unlocking.slot), None)
+        if door is None:
+            self.problem = f"the room has no door {unlocking.slot}"
+        elif door.open:
+            self.opened = True
+        else:
+            self.action = Unlock(door, big_key=state.inventory.big_key)
+
+    @property
+    def done(self) -> bool:
+        return self.problem is not None or self.opened
+
+    def update(self, state: GameState, grid: TileGrid | None) -> Button:
+        self.reread = False
+        if self.done or self.action is None:
+            return Button.NONE
+        buttons = self.action.update(state, grid)
+        self.reread, self.reason = self.action.reread, self.action.reason
+        if self.action.done:
+            if self.action.problem == "the gate is already open":
+                self.opened = True
+            elif self.action.problem:
+                self.problem = self.action.problem
+            else:
+                self.opened = True
+                self.reread = True
+        return buttons
+
+
 class Traveller:
     """Follows a plan, one frame at a time.
 
@@ -143,8 +204,8 @@ class Traveller:
         """What was done about being stuck, in order."""
         self.watchdog: Watchdog | None = None
         """The budget of the edge being taken."""
-        self._clears: list[Clear] | None = None
-        self._clearing: Clearing | None = None
+        self._clears: list[Clear | Unlocking] | None = None
+        self._clearing: Clearing | Opening | None = None
         self._crossing: Crosser | None = None
         self._navigator: Navigator | None = None
         self._waited = 0
@@ -244,6 +305,24 @@ class Traveller:
         self.reason = f"in {region.name}"
         return Button.NONE
 
+    def _already_open(
+        self, emulator: Emulator, state: GameState, grid: TileGrid, edge: Edge
+    ) -> bool:
+        """Whether every door the edge unlocks is open now, as the game shows it."""
+        room = read_room(emulator, state, grid) if state.is_indoors else None
+        for each in edge.first:
+            if not isinstance(each, Unlocking):
+                continue
+            if each.gate is not None:
+                gate = Gate(each.gate)
+                if gate._shut(grid):
+                    return False
+            elif room is None or not any(
+                door.slot == each.slot and door.open for door in room.doors
+            ):
+                return False
+        return True
+
     def update(self, emulator: Emulator) -> Button:
         if self.done:
             return Button.NONE
@@ -293,6 +372,12 @@ class Traveller:
         target = self.graph.region(edge.target)
 
         if self._clears is None:
+            if (
+                edge.unlocks
+                and edge.unlocked not in self.have
+                and self._already_open(emulator, state, grid, edge)
+            ):
+                self.have = self.have | {edge.unlocked}
             # What the edge needs is checked against the game, not against the plan.
             self.lacking = edge.missing(having(state) | self.have)
             if self.lacking:
@@ -314,12 +399,22 @@ class Traveller:
                 return buttons
             if self._clearing.problem:
                 return self._give_up(self._clearing.problem)
+            if isinstance(self._clearing, Opening) and not any(
+                isinstance(each, Unlocking) for each in self._clears or ()
+            ):
+                self.have = self.have | {edge.unlocked}
             self._clearing = None
             self.tiles.invalidate()  # the tiles under the bush have changed
             return Button.NONE
         if self._clears:
+            first = self._clears.pop(0)
+            if isinstance(first, Unlocking):
+                room = read_room(emulator, state, grid) if state.is_indoors else None
+                self._clearing = Opening(first, state, room)
+                self.target = first.gate
+                return Button.NONE
             reach = NavGrid(grid).reach((link.x, link.y, link.layer))
-            self._clearing = Clearing(self._clears.pop(0), reach)
+            self._clearing = Clearing(first, reach)
             self.target = self._clearing.clear.block
             return Button.NONE
 

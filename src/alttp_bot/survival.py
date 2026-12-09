@@ -28,7 +28,7 @@ from alttp_bot.rooms import RoomObject, RoomObjects, read_room
 from alttp_bot.runlog import Trace
 from alttp_bot.tactics import SWORD_KINDS, swordsman
 from alttp_bot.threat import Threat, Wary, body, gap
-from alttp_bot.tiles import TileGrid, TileReader
+from alttp_bot.tiles import TILE, TileGrid, TileReader
 from alttp_bot.transitions import Arrival, Crossing, Entrances, Exit
 from alttp_bot.world import Blocked, Clear, WorldGraph, having
 
@@ -319,19 +319,29 @@ class Forager:
         return self._finish("no heart left to pick up and no pot left to lift")
 
 
+_EDGE = 24  # pixels from the edge of the room that getting clear keeps away from
+
+
 def safest(
     reach: Reach, link: Link, threats: Sequence[Threat], within: float = 240
 ) -> Point | None:
     """The place Link can walk to, in a few seconds, that is furthest from every enemy.
 
     Each place's worth is how far it is from the nearest enemy, less a little
-    for how long it takes to get to. None if there is no enemy, or nowhere to go.
+    for how long it takes to get to. Places near the edge of the room are left
+    out: walking to one can carry Link over it, into the next room. None if
+    there is no enemy, or nowhere to go.
     """
     if not threats:
         return None
     layer = min(link.layer, 1)
+    grid = reach.nav.grid
+    left, top = grid.x + _EDGE, grid.y + _EDGE
+    right, bottom = grid.x + grid.width * TILE - _EDGE, grid.y + grid.height * TILE - _EDGE
     best: tuple[float, Point] | None = None
     for x, y in reach.points(layer):
+        if not (left <= x and x + 16 <= right and top <= y + 8 and y + 24 <= bottom):
+            continue
         frames = reach.frames_to(x, y, layer)
         if frames is None or frames > within:
             continue

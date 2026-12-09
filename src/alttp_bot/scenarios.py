@@ -4,6 +4,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
+from alttp_bot import memory_map as mm
+from alttp_bot.castle import free_zelda
 from alttp_bot.catalogue import Category
 from alttp_bot.combat import Fighter
 from alttp_bot.config import load_config
@@ -1226,12 +1228,28 @@ def _fetched(state: GameState, executor: Executor) -> bool:
     return state.location.name == _YARD and len(executor.achieved) == 1
 
 
+def _zelda_follows(state: GameState, executor: Executor) -> bool:
+    return state.follower == mm.FOLLOWER_ZELDA
+
+
 GOAL_ERRANDS: dict[str, tuple[str, str, Pursuit, int]] = {
     "fetch_house_chest": (
         "Three goals in a row from outside Link's house: go in, open the chest, come back out",
         "house_door",
         Pursuit(lambda graph: fetch(graph, "links_house", "house_yard"), _fetched),
         3000,
+    ),
+    "free_zelda": (
+        "From the uncle's passage, sword in hand, down through the castle dungeon to free Zelda",
+        "castle_uncle",
+        Pursuit(lambda graph: free_zelda(graph), _zelda_follows, vanilla=False),
+        30000,
+    ),
+    "free_zelda_every_chest": (
+        "The same, opening every chest on the way as well",
+        "castle_uncle",
+        Pursuit(lambda graph: free_zelda(graph, every_chest=True), _zelda_follows, vanilla=False),
+        36000,
     ),
     "fetch_house_chest_fault": (
         "The same three goals, with the first try at the chest made to fail half way to it",

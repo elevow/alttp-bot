@@ -316,3 +316,20 @@ def test_the_tours_are_ten_exits_or_more_with_stairs_and_a_way_in_from_outdoors(
     assert len(CASTLE_TOUR) >= 10
     assert ExitKind.STAIRS in kinds and kinds[0] is ExitKind.ENTRANCE
     assert SCENARIOS["tour_castle"].state == "castle_door"
+
+
+def test_a_passage_off_the_edge_of_a_room_with_no_door_is_an_exit() -> None:
+    tiles = bytearray([WALL]) * (ROOM_TILES * ROOM_TILES)
+    carve(tiles, range(8, 44), range(40, 56), FLOOR)
+    carve(tiles, range(20, 24), range(56, 64), FLOOR)  # a corridor running off the bottom
+    grid = room_grid(ROOM, bytes(tiles), bytes([0x1C]) * len(tiles))
+    exits = find_exits(reach_from(grid, 30, 45), state())
+    edges = [exit_ for exit_ in exits if exit_.kind is ExitKind.EDGE]
+    assert len(edges) == 1 and edges[0].button is Button.DOWN
+    assert 20 * 8 <= edges[0].at[0] - X0 < 24 * 8
+
+
+def test_a_doorway_at_the_edge_of_a_room_is_not_taken_for_a_passage() -> None:
+    grid, room = the_room()
+    exits = find_exits(reach_from(grid, 30, 45), state(), room)
+    assert not [exit_ for exit_ in exits if exit_.kind is ExitKind.EDGE]

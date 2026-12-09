@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from types import SimpleNamespace
 from typing import cast
 
 import pytest
@@ -28,6 +29,7 @@ from alttp_bot.runlog import Trace
 from alttp_bot.states import StateLibrary
 from alttp_bot.tactics import Pass
 from alttp_bot.tiles import TileReader
+from alttp_bot.world import WorldGraph, load_graph
 from fightgame import Enemy
 from goalgame import CELLAR, HOUSE, GoalGame, Tiles
 from test_combat import ARENA
@@ -654,3 +656,37 @@ def test_checkpoints_are_savestates_that_say_what_was_done(tmp_path: Path) -> No
     executor = Executor(again, kit(game), achieved=checkpoints.achieved("errand_1"))
     run(game, executor)
     assert made == ["b"]
+
+
+# --- chains, and fighting a room ---
+
+
+def test_a_chain_runs_its_tasks_in_turn_and_stops_at_the_first_failure() -> None:
+    game = GoalGame(ARENA, START)
+    first, second = Wait(3), Wait(2)
+    chain = goals.Chain(first, second)
+    executor = Executor(Goal("both", task=lambda look: chain), kit(game), interrupts=())
+    run(game, executor)
+    assert executor.problem is None and first.done and second.done
+
+    broken = goals.Chain(Wait(2, problem="it broke"), Wait(2))
+    executor = Executor(Goal("both", task=lambda look: broken, tries=1), kit(game), interrupts=())
+    run(game, executor)
+    assert executor.problem == "both: it broke"
+
+
+def test_fighting_a_room_needs_link_to_be_in_it() -> None:
+    graph = goals_graph()
+    goal = goals.clear_room(graph, "castle_cells_1")
+    assert goal.lasting and goal.needs is not None
+    assert goal.name == (
+        "fight what is in the castle dungeon, first floor down and pick up what it leaves"
+    )
+    here = cast(Look, SimpleNamespace(place="room 0072"))
+    there = cast(Look, SimpleNamespace(place="room 0104"))
+    assert goal.needs(here) is None
+    assert goal.needs(there) == "Link is in room 0104, not room 0072"
+
+
+def goals_graph() -> WorldGraph:
+    return load_graph()

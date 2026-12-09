@@ -1,0 +1,100 @@
+"""Down through the castle's dungeon to Zelda, against the real game. Run with `pytest --emulator`.
+
+Every run starts from `castle_uncle`, the moment after Link's uncle has given
+him the sword. The death is brought about by the test. Everything else is the
+bot's own doing.
+"""
+
+from collections.abc import Callable
+
+import pytest
+
+from alttp_bot import memory_map as mm
+from alttp_bot.castle import free_zelda
+from alttp_bot.config import load_config
+from alttp_bot.emulator import BizHawkEmulator, Button
+from alttp_bot.gamestate import GameState
+from alttp_bot.goals import Executor, Kit, pursue
+from alttp_bot.harness import run_scenario
+from alttp_bot.opening import Finds
+from alttp_bot.scenarios import SCENARIOS
+from alttp_bot.states import StateLibrary
+from alttp_bot.tiles import OverworldTables, TileReader
+from alttp_bot.transitions import Entrances
+from alttp_bot.world import load_graph
+from test_goals_live import die
+
+pytestmark = pytest.mark.needs_emulator
+
+RUNS = 10
+WANTED = 9  # the issue's bar: Zelda freed in at least 9 runs of 10
+TALK = "talk to whoever is in Zelda's cell"
+
+
+def kit() -> Kit:
+    rom = load_config().rom_path
+    return Kit(TileReader(OverworldTables.load(rom)), load_graph(), Entrances.load(rom))
+
+
+def chests(executor: Executor) -> list[str]:
+    return [
+        text
+        for _, kind, text in executor.log
+        if kind == "goal_done" and text.startswith("open chest") and text.endswith(": done")
+    ]
+
+
+@pytest.mark.parametrize("name", ["free_zelda", "free_zelda_every_chest"])
+def test_zelda_is_freed_from_the_post_sword_checkpoint(
+    emulator: BizHawkEmulator, library: StateLibrary, name: str
+) -> None:
+    report = run_scenario(emulator, library, SCENARIOS[name], repeat=RUNS)
+    assert report.successes >= WANTED, [result.error for result in report.results]
+
+
+def test_the_keys_come_from_what_the_bot_did_and_chests_wait_unless_asked(
+    emulator_at: Callable[[str], BizHawkEmulator],
+) -> None:
+    emulator = emulator_at("castle_uncle")
+    finds = Finds()
+    executor = pursue(emulator, Executor(free_zelda(load_graph(), finds), kit()))
+    assert executor.problem is None
+    assert GameState.read(emulator).follower == mm.FOLLOWER_ZELDA
+    got = [set(find.got) for find in finds.made]
+    # What each fight left is read back from the game: two small keys and the big key.
+    assert {"keys"} in got and {"big_key"} in got
+    assert finds.made[-1].check == TALK
+    assert chests(executor) == []
+
+
+def test_with_every_chest_asked_for_each_chest_on_the_way_is_opened(
+    emulator_at: Callable[[str], BizHawkEmulator],
+) -> None:
+    emulator = emulator_at("castle_uncle")
+    finds = Finds()
+    goal = free_zelda(load_graph(), finds, every_chest=True)
+    executor = pursue(emulator, Executor(goal, kit()))
+    assert executor.problem is None
+    assert GameState.read(emulator).follower == mm.FOLLOWER_ZELDA
+    opened = {find.check for find in finds.made if find.check.startswith("open chest")}
+    assert len(opened) == 3, finds.made
+
+
+def test_after_dying_in_the_dungeon_it_goes_on_to_zelda(
+    emulator_at: Callable[[str], BizHawkEmulator],
+) -> None:
+    """The test kills Link in the room of pits, after the first key has been used."""
+    emulator = emulator_at("castle_uncle")
+    finds = Finds()
+    killed: list[int] = []
+
+    def kill(buttons: Button, executor: Executor) -> None:
+        state = GameState.read(emulator)
+        if not killed and state.location.name == "room 0082" and state.can_act:
+            killed.append(executor.frames)
+            die(emulator)
+
+    executor = pursue(emulator, Executor(free_zelda(load_graph(), finds), kit()), kill)
+    assert killed and executor.deaths == 1
+    assert executor.problem is None, executor.log
+    assert GameState.read(emulator).follower == mm.FOLLOWER_ZELDA

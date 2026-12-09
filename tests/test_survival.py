@@ -242,6 +242,18 @@ def test_the_safest_place_is_far_from_every_enemy() -> None:
     assert both is not None and abs(both[1] - Y) > 60  # between two, he goes up or down
 
 
+def test_the_safest_place_keeps_off_the_edge_of_the_room() -> None:
+    corner = "\n".join(["." * 14] * 14)  # floor right up to the room's top left corner
+    grid = room(corner)
+    x, y = at(8, 8)
+    link = state(GUARD_VALUES, link_x=x, link_y=y).link
+    reach = NavGrid(grid).reach((x, y, 0))
+    spot = safest(reach, link, [threat_at(x + 24, y + 24)])
+    assert spot is not None
+    assert spot[0] >= grid.x + 24 and spot[1] + 8 >= grid.y + 24  # not into the next room
+    assert spot[0] <= x and spot[1] < y  # still away from the enemy
+
+
 def test_a_retreat_keeps_link_from_an_enemy_that_walks_at_him() -> None:
     grid, walls = arena()
     results = {}

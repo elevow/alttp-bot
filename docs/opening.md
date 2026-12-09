@@ -42,7 +42,7 @@ A goal normally waits until Link can be moved before it is started or tested: no
 
 The rest is played without knowing what is where. In the game as it was sold the chest holds the lamp and the uncle gives the sword and shield. A randomizer puts something else in both. So neither is written down anywhere in the bot as a thing to collect.
 
-A `Check` is a place where something may be had, and what has to be done there: a region of the [world graph](world.md), and either a chest to open or someone to talk to. It says where and how, and never what.
+A `Check` is a place where something may be had, and what has to be done there: a region of the [world graph](world.md), and a chest to open, a room to fight through and pick up after (`fight=True`), or someone to talk to. It says where and how, and never what.
 
 ```python
 OPENING_CHECKS = (Check("links_house", chest=0), Check("secret_passage"))
@@ -50,7 +50,7 @@ OPENING_CHECKS = (Check("links_house", chest=0), Check("secret_passage"))
 
 `find(graph, "sword", checks, finds)` is a goal that is met when Link has a sword, read from his inventory. Its parts are worked out when its turn comes, from what he has by then:
 
-1. take the first check not yet made that the graph says can be reached with what Link has;
+1. take the first check not yet made that the graph says can be reached with what Link has. Chests come last, opened only when no fight or talk is left that can be reached, unless `every_chest=True`. The opening sets it, so the house chest is always opened;
 2. go to its region, with `go_to`;
 3. make it, with `open_chest` or `talk_to`;
 4. look again: a goal like this one, for the checks that are left.

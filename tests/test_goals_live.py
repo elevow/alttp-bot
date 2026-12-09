@@ -32,7 +32,7 @@ from alttp_bot.goals import (
     pursue,
 )
 from alttp_bot.harness import ScenarioReport, run_scenario
-from alttp_bot.scenarios import GOAL_ERRANDS, SCENARIOS
+from alttp_bot.scenarios import SCENARIOS
 from alttp_bot.states import StateLibrary
 from alttp_bot.survival import HEART
 from alttp_bot.tiles import OverworldTables, TileReader
@@ -69,7 +69,7 @@ def kinds(executor: Executor, kind: str) -> list[str]:
 # --- the three steps ---
 
 
-@pytest.mark.parametrize("name", sorted(GOAL_ERRANDS))
+@pytest.mark.parametrize("name", ["fetch_house_chest", "fetch_house_chest_fault"])
 def test_the_three_steps_run_end_to_end_every_time(
     emulator: BizHawkEmulator, library: StateLibrary, name: str
 ) -> None:

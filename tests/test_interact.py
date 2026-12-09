@@ -12,6 +12,7 @@ from alttp_bot.interact import (
     Action,
     Collect,
     Drops,
+    Gate,
     Lift,
     OpenChest,
     Pull,
@@ -504,3 +505,16 @@ def test_do_steps_the_game_until_the_action_is_done() -> None:
     assert action.under.sprites == ("small key",)
     assert tiles.invalidated >= 1  # the room changed, so the tiles are read again
     assert "seeing what was underneath" in seen
+
+
+def test_a_gate_is_not_walked_into_without_the_big_key() -> None:
+    gate = Gate((352, 4208))
+    gate.update(state(), None)
+    assert gate.done and gate.problem == "the gate needs the big key, and Link does not have it"
+
+
+def test_what_changed_counts_the_big_key() -> None:
+    castle = mm.DUNGEON_HYRULE_CASTLE
+    before = state(dungeon=castle)
+    after = state(dungeon=castle, big_keys=mm.dungeon_bit(castle))
+    assert changes(before, after) == {"big_key": (0, 1)}

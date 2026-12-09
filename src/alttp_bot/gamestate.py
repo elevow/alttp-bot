@@ -68,6 +68,8 @@ STATE_ENTRIES: tuple[mm.Entry, ...] = (
     mm.PENDANTS,
     mm.CRYSTALS,
     mm.PROGRESS,
+    mm.BIG_KEYS,
+    mm.FOLLOWER,
     mm.MENU_STEP,
     mm.MENU_CURSOR,
     mm.EQUIPPED,
@@ -342,6 +344,8 @@ class Inventory:
     magic: int
     pendants: int
     crystals: int
+    big_key: bool = False
+    """Whether Link holds the big key of the dungeon he is in."""
 
     def level(self, item: str) -> int:
         """What the game stores for an item: 0 for none, else its level or count."""
@@ -552,6 +556,8 @@ class GameState:
     camera: tuple[int, int]
     """World position of the top left of the picture."""
     progress: int
+    follower: int = 0
+    """Who follows Link: 0 for nobody, `memory_map.FOLLOWER_ZELDA` for Zelda."""
     equipped: str | None = None
     """The item Y uses, by its inventory name; None for nothing."""
     menu_cursor: str | None = None
@@ -623,6 +629,9 @@ class GameState:
                 magic=value(mm.MAGIC),
                 pendants=value(mm.PENDANTS),
                 crystals=value(mm.CRYSTALS),
+                big_key=dungeon != mm.NO_DUNGEON
+                and dungeon % 2 == 0
+                and value(mm.BIG_KEYS) & mm.dungeon_bit(dungeon) != 0,
             ),
             room=Room(
                 items_taken=value(mm.ROOM_ITEMS_TAKEN),
@@ -632,6 +641,7 @@ class GameState:
             ancillae=_ancillae(memory, plane),
             camera=(value(mm.CAMERA_X), value(mm.CAMERA_Y)),
             progress=value(mm.PROGRESS),
+            follower=value(mm.FOLLOWER),
             equipped=_EQUIPPED.get(value(mm.EQUIPPED)),
             carrying=value(mm.A_ACTION) & mm.A_CARRYING != 0,
             torches_lit=value(mm.TORCHES_LIT),

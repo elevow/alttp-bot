@@ -198,7 +198,10 @@ def test_the_whole_errand_fails_when_no_file_is_free() -> None:
 
 
 def looking(region: str | None, *owned: str) -> Look:
-    state = SimpleNamespace(inventory=SimpleNamespace(owned=dict.fromkeys(owned, 1), keys=0))
+    state = SimpleNamespace(
+        inventory=SimpleNamespace(owned=dict.fromkeys(owned, 1), keys=0, big_key=False),
+        follower=0,
+    )
     return cast(Look, SimpleNamespace(region=region, state=state, have=frozenset(), place="x"))
 
 
@@ -208,7 +211,7 @@ def names(goal: Goal, look: Look) -> list[str]:
 
 
 def test_the_first_check_is_gone_to_made_and_then_it_looks_again() -> None:
-    goal = find(GRAPH, "sword", OPENING_CHECKS, Finds())
+    goal = find(GRAPH, "sword", OPENING_CHECKS, Finds(), every_chest=True)
     look = looking("links_house")
     assert goal.name == "find a sword"
     assert goal.needs is not None and goal.needs(look) is None
@@ -217,6 +220,33 @@ def test_the_first_check_is_gone_to_made_and_then_it_looks_again() -> None:
         "open chest 0 in Link's house",
         "go on looking for a sword",
     ]
+
+
+def test_chests_come_after_fights_and_talks_unless_every_chest_is_asked_for() -> None:
+    checks = (
+        Check("castle_cells_1", chest=0),
+        Check("castle_cells_1", fight=True),
+        Check("secret_passage"),
+    )
+    goal = find(GRAPH, "zelda_following", checks, Finds(), name="free Zelda")
+    look = looking("castle_cells_1")
+    assert goal.name == "free Zelda"
+    assert names(goal, look) == [
+        "go to the castle dungeon, first floor down",
+        "fight what is in the castle dungeon, first floor down and pick up what it leaves",
+        "free Zelda: go on",
+    ]
+    every = find(GRAPH, "zelda_following", checks, Finds(), every_chest=True)
+    assert names(every, look)[1] == "open chest 0 in the castle dungeon, first floor down"
+
+
+def test_a_chest_is_opened_when_nothing_else_is_left() -> None:
+    checks = (Check("castle_cells_1", chest=0), Check("castle_cells_1", fight=True))
+    fought = checks[1].goal(GRAPH).name
+    goal = find(GRAPH, "zelda_following", checks, Finds([Find(fought, "room 0072", {})]))
+    assert names(goal, looking("castle_cells_1"))[1] == (
+        "open chest 0 in the castle dungeon, first floor down"
+    )
 
 
 def test_a_check_already_made_is_not_made_again() -> None:

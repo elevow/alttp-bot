@@ -32,6 +32,7 @@ HOUSE_VALUES: dict[mm.Entry, int] = {
     mm.MAX_HEALTH: 0x18,
     mm.HEALTH: 0x18,
     mm.KEYS: 0xFF,
+    mm.FOLLOWER: 0x05,  # the unseen follower that carries Zelda's messages
     mm.SWORD_OFFSET_Y: 0x80,
     mm.SWORD_OFFSET_X: 0x80,
 }

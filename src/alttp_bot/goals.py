@@ -32,7 +32,7 @@ from alttp_bot.combat import Fighter
 from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import GameState, Screen, Sprite
-from alttp_bot.interact import Action, OpenChest, Talk
+from alttp_bot.interact import Action, Drops, OpenChest, Talk
 from alttp_bot.journey import Traveller
 from alttp_bot.recovery import Watchdog
 from alttp_bot.rooms import RoomObjects, read_room
@@ -414,6 +414,54 @@ def talk_to(graph: WorldGraph, region: str) -> Goal:
         task=lambda look: Act(Talk(_people(look)[0].slot)),
         needs=needs,
         budget=2400,
+        tries=3,
+        lasting=True,
+    )
+
+
+class Chain(Task):
+    """Several tasks, one after another. It fails with the first that fails."""
+
+    def __init__(self, *tasks: Task) -> None:
+        super().__init__()
+        self.tasks = list(tasks)
+        self.roams = any(task.roams for task in tasks)
+        self.yields = all(task.yields for task in tasks)
+
+    @property
+    def heading(self) -> Point | None:
+        return self.tasks[0].heading if self.tasks else None
+
+    def update(self, look: Look) -> Button:
+        while self.tasks:
+            task = self.tasks[0]
+            if not task.done:
+                buttons = task.update(look)
+                self.reason, self.have = task.reason, self.have | task.have
+                return buttons
+            if task.problem:
+                return self._fail(task.problem)
+            self.tasks.pop(0)
+        self.done = True
+        return Button.NONE
+
+
+def clear_room(graph: WorldGraph, region: str) -> Goal:
+    """Fight what is in the room a region is in, and pick up what it leaves.
+
+    What it leaves, a key say, is read from the game. Enemies the tactics say
+    to keep away from are left alone.
+    """
+    place = graph.region(region).place
+
+    def needs(look: Look) -> str | None:
+        return None if look.place == place else f"Link is in {look.place}, not {place}"
+
+    return Goal(
+        f"fight what is in {graph.region(region).name} and pick up what it leaves",
+        task=lambda look: Chain(Act(Battle()), Act(Drops())),
+        needs=needs,
+        budget=6000,
         tries=3,
         lasting=True,
     )

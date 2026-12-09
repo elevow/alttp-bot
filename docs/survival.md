@@ -63,7 +63,7 @@ The enemies the fighter **knows** are those the [tactics table](tactics.md) give
 
 It stops when Link's health is full, or when there is nothing left to try. What a pot holds is found by lifting it. Nothing here knows beforehand, which is how it has to be in a randomized game.
 
-`Retreat` walks Link to the safest ground in the room: of the places he can reach in four seconds, the one furthest from where every enemy is heading. It looks again every 45 frames and steps out of the way of anything that gets close.
+`Retreat` walks Link to the safest ground in the room: of the places he can reach in four seconds, the one furthest from where every enemy is heading. Places within 24 pixels of the room's edge are left out, since walking to one can carry Link over it into the next room. It looks again every 45 frames and steps out of the way of anything that gets close.
 
 ## After dying
 
