@@ -393,7 +393,8 @@ class Retreat:
 
 _MENU_WAIT = 40  # frames the game over menu is left alone before A is pressed
 _TAP = (2, 28)
-_REVIVE = 1800  # frames from death to being back in control before giving up
+_IN_BED = 240  # frames of being held, after the menu, before Link is taken to be in his bed
+_REVIVE = 3600  # frames from death to being back in control before giving up
 
 
 class Continue:
@@ -401,9 +402,12 @@ class Continue:
 
     The menu's first line is to save and continue, and the cursor starts on
     it, so A is all it takes. The game then puts Link at the last doorway he
-    came in by, or at his house, with his health given back. Call `update` once
+    came in by, or at his house, with his health given back. Early in the game
+    that is his bed, with the opening played again: its text boxes are pressed
+    past, and when he has been held for four seconds A and Right are tapped to
+    get him up. Call `update` once
     a frame from the moment he dies. `problem` is set if he is not back in
-    control in 30 seconds.
+    control in a minute.
     """
 
     def __init__(self) -> None:
@@ -413,6 +417,8 @@ class Continue:
         self.frames = 0
         self._menu = 0
         self._steady = 0
+        self._talked = 0
+        self._held = 0
 
     def update(self, state: GameState) -> Button:
         if self.done:
@@ -429,7 +435,18 @@ class Continue:
             self.reason = "choosing to save and continue"
             wait = self._menu - _MENU_WAIT
             return Button.A if wait > 0 and (wait - 1) % sum(_TAP) < _TAP[0] else Button.NONE
+        if self._menu and state.screen is Screen.DIALOG:
+            # Put back at the start of the game, Link is spoken to again. Press past it.
+            self._talked += 1
+            self.reason = "pressing past a text box"
+            return Button.A if (self._talked - 1) % 8 < 2 else Button.NONE
         self._steady = self._steady + 1 if state.can_act else 0
+        self._held = 0 if state.can_act or not self._menu else self._held + 1
+        if self._held > _IN_BED:
+            # Put back in his bed, Link lies there until the controller is touched.
+            self.reason = "getting Link up"
+            beat = (self._held - _IN_BED) % 30
+            return Button.A if beat < 2 else Button.RIGHT if 15 <= beat < 17 else Button.NONE
         if self._menu and self._steady >= 3:
             self.done = True
             self.reason = f"back in {state.location.name}"

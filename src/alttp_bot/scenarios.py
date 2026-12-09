@@ -9,6 +9,7 @@ from alttp_bot.combat import Fighter
 from alttp_bot.config import load_config
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import Facing, GameState
+from alttp_bot.goals import Executor, Goal, Kit, fetch
 from alttp_bot.harness import Controller, Scenario
 from alttp_bot.interact import (
     Action,
@@ -1170,6 +1171,84 @@ for _name, (_what, _state, _errand, _budget) in {
             state=_state,
             behaviour=_errand.behaviour,
             success=_errand.success,
+            frame_budget=_budget,
+        )
+    )
+
+
+class Pursuit:
+    """A scenario that is a goal, carried out by the executor.
+
+    `make` gives the goal, from the world graph. The attempt succeeds when the
+    executor has reached it, and `check` agrees, from the game's memory and
+    from the executor. One that gives the goal up fails with its problem.
+    """
+
+    def __init__(
+        self,
+        make: Callable[[WorldGraph], Goal],
+        check: Callable[[GameState, Executor], bool] | None = None,
+        *,
+        vanilla: bool = True,
+    ) -> None:
+        self.make = make
+        self.check = check
+        self.vanilla = vanilla
+        self.executor: Executor | None = None
+
+    def behaviour(self, trace: Trace) -> Controller:
+        rom = load_config().rom_path
+        reader, entrances = TileReader(OverworldTables.load(rom)), Entrances.load(rom)
+        graph = load_graph()
+        kit = Kit(reader, graph, entrances, self.vanilla)
+        executor = self.executor = Executor(self.make(graph), kit, trace=trace)
+
+        def controller(emulator: Emulator) -> Button:
+            buttons = executor.update(emulator)
+            if executor.problem:
+                raise RuntimeError(executor.problem)
+            return buttons
+
+        return controller
+
+    def success(self, emulator: Emulator) -> bool:
+        executor = self.executor
+        if executor is None or not executor.done or executor.problem:
+            return False
+        state = GameState.read(emulator)
+        return state.can_act and (self.check is None or self.check(state, executor))
+
+
+_YARD = "overworld 2C"
+
+
+def _fetched(state: GameState, executor: Executor) -> bool:
+    return state.location.name == _YARD and len(executor.achieved) == 1
+
+
+GOAL_ERRANDS: dict[str, tuple[str, str, Pursuit, int]] = {
+    "fetch_house_chest": (
+        "Three goals in a row from outside Link's house: go in, open the chest, come back out",
+        "house_door",
+        Pursuit(lambda graph: fetch(graph, "links_house", "house_yard"), _fetched),
+        3000,
+    ),
+    "fetch_house_chest_fault": (
+        "The same three goals, with the first try at the chest made to fail half way to it",
+        "house_door",
+        Pursuit(lambda graph: fetch(graph, "links_house", "house_yard", fault=25), _fetched),
+        3600,
+    ),
+}
+
+for _name, (_what, _state, _pursuit, _budget) in GOAL_ERRANDS.items():
+    register(
+        Scenario(
+            name=_name,
+            description=_what,
+            state=_state,
+            behaviour=_pursuit.behaviour,
+            success=_pursuit.success,
             frame_budget=_budget,
         )
     )

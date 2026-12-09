@@ -1,0 +1,842 @@
+"""Goals, and the executor that carries them out and recovers when one fails.
+
+A `Goal` says what is wanted: a test of whether it is so, what has to hold
+before it can be started, a budget of frames, and what to do when it fails. A
+goal is reached either by one `Task`, which presses buttons, or by `parts`,
+which are goals in turn. That makes a tree, worked out a level at a time and
+only when a goal's turn comes, from the game as it is by then. It is a small
+hierarchical task network. See docs/goals.md for why, and not a behaviour tree.
+
+`Executor` holds the stack of goals in hand, from the whole errand down to the
+task pressing buttons now. Once a frame it:
+
+1. answers the game over menu if Link has died, and then plans again;
+2. lets an `Interrupt` take over: a fight, or getting health back. The task
+   in hand is dropped, and made afresh from where Link is afterwards;
+3. plans again if Link is somewhere he was not meant to be;
+4. gives the task in hand its frame, and deals with a goal that is done, has
+   failed or has run out of budget.
+
+Planning again means going back to the outermost goal and working its parts
+out afresh. A part that is already so is passed over, so nothing is done twice.
+"""
+
+import enum
+import json
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
+from functools import cached_property
+
+from alttp_bot.combat import Fighter
+from alttp_bot.control import step
+from alttp_bot.emulator import Button, Emulator
+from alttp_bot.gamestate import GameState, Screen
+from alttp_bot.interact import Action, OpenChest
+from alttp_bot.journey import Traveller
+from alttp_bot.recovery import Watchdog
+from alttp_bot.rooms import RoomObjects, read_room
+from alttp_bot.runlog import Trace
+from alttp_bot.states import StateLibrary
+from alttp_bot.survival import Careful, Continue, Forager, blocker, low
+from alttp_bot.tactics import Battle, Weapon, swordsman, weapon
+from alttp_bot.threat import Wary, body, gap
+from alttp_bot.tiles import TileGrid, TileReader
+from alttp_bot.transitions import Entrances, Exit
+from alttp_bot.world import Blocked, WorldGraph, having
+
+type Point = tuple[int, int]
+
+
+@dataclass(frozen=True)
+class Kit:
+    """What goals need to read the game and find their way, made once for a run."""
+
+    tiles: TileReader
+    graph: WorldGraph | None = None
+    entrances: Entrances | None = None
+    vanilla: bool = False
+    """Count on what the unrandomized game gives on the way. Right only for a
+    savestate of that game."""
+
+
+class Look:
+    """What the executor sees on one frame. Goals and tasks are handed it."""
+
+    def __init__(
+        self,
+        emulator: Emulator,
+        state: GameState,
+        grid: TileGrid | None,
+        kit: Kit,
+        have: frozenset[str] = frozenset(),
+    ) -> None:
+        self.emulator = emulator
+        self.state = state
+        self.grid = grid
+        self.kit = kit
+        self.have = have
+        """Events of the world graph that have happened on this run."""
+
+    @property
+    def ready(self) -> bool:
+        """Whether the place can be read and Link moved: nothing is decided until then."""
+        return self.grid is not None and self.state.can_act
+
+    @property
+    def place(self) -> str:
+        return self.state.location.name
+
+    @cached_property
+    def room(self) -> RoomObjects | None:
+        """The room's doors, chests and pots. None outdoors, or before it can be read."""
+        if self.grid is None or not self.state.is_indoors:
+            return None
+        return read_room(self.emulator, self.state, self.grid)
+
+    @cached_property
+    def region(self) -> str | None:
+        """The region of the world graph Link is in, if there is a graph and he is in one."""
+        if self.kit.graph is None or self.grid is None:
+            return None
+        found = self.kit.graph.locate(self.state, self.grid)
+        return found.key if found else None
+
+
+# --- tasks: the things that press buttons ---
+
+
+class Task:
+    """One thing done with the controller. The classes below are the things.
+
+    `update` is called once a frame and gives the buttons to hold. When `done`
+    is set, `problem` says what went wrong, or is None.
+    """
+
+    roams = False
+    """Whether it is meant to take Link from one place to another. If not, the
+    executor takes a change of place as something having gone wrong."""
+    yields = True
+    """Whether an interrupt may take over from it."""
+
+    def __init__(self) -> None:
+        self.done = False
+        self.problem: str | None = None
+        self.reason = "starting"
+        self.have: frozenset[str] = frozenset()
+        """Events of the world graph it has seen happen."""
+
+    @property
+    def heading(self) -> Point | None:
+        """Where Link is walking to, if it knows: an enemy in the way there is fought."""
+        return None
+
+    def _fail(self, problem: str) -> Button:
+        self.done, self.problem, self.reason = True, problem, problem
+        return Button.NONE
+
+    def update(self, look: Look) -> Button:
+        raise NotImplementedError
+
+
+class Act(Task):
+    """An `Action` on something in the room, or a fight, as a task."""
+
+    def __init__(self, doing: Action | Fighter) -> None:
+        super().__init__()
+        self.doing = doing
+        self.yields = not isinstance(doing, Fighter | Battle)
+
+    @property
+    def heading(self) -> Point | None:
+        heading: Point | None = getattr(self.doing, "heading", None)
+        return heading
+
+    def update(self, look: Look) -> Button:
+        buttons = self.doing.update(look.state, look.grid)
+        if getattr(self.doing, "reread", False):
+            look.kit.tiles.invalidate()
+        self.reason = self.doing.reason
+        if self.doing.done:
+            self.done, self.problem = True, self.doing.problem
+            look.kit.tiles.invalidate()  # whatever it did may have changed the tiles
+        return buttons
+
+
+class Go(Task):
+    """Travels to a region of the world graph, from wherever Link is.
+
+    The route is planned on the first frame and followed with a `Traveller`,
+    which gets unstuck and goes another way by itself. Every exit is taken
+    keeping clear of enemies. Fighting them and getting health back are left
+    to the executor's interrupts, unless `alone` is set.
+    """
+
+    roams = True
+
+    def __init__(self, region: str, *, alone: bool = False, trace: Trace | None = None) -> None:
+        super().__init__()
+        self.region = region
+        self.alone = alone
+        self.trace = trace
+        self.traveller: Traveller | None = None
+
+    @property
+    def heading(self) -> Point | None:
+        return self.traveller.target if self.traveller is not None else None
+
+    def _cross(self, exit_: Exit, room: RoomObjects | None) -> Careful:
+        return Careful(exit_, fight=self.alone, forage=self.alone, room=room, trace=self.trace)
+
+    def update(self, look: Look) -> Button:
+        graph = look.kit.graph
+        if graph is None:
+            return self._fail("there is no world graph to find the way with")
+        if self.traveller is None:
+            if not look.ready:
+                self.reason = "waiting to look round"
+                return Button.NONE
+            if look.region is None:
+                return self._fail(f"{look.place} is in no region of the graph")
+            have = having(look.state) | look.have
+            plan = graph.route(look.region, self.region, have, vanilla=look.kit.vanilla)
+            if isinstance(plan, Blocked):
+                return self._fail(str(plan))
+            self.traveller = Traveller(
+                graph,
+                plan,
+                look.kit.tiles,
+                look.kit.entrances,
+                look.have,
+                self.trace,
+                self._cross,
+            )
+        buttons = self.traveller.update(look.emulator)
+        self.reason = self.traveller.reason
+        self.have = self.traveller.have
+        if self.traveller.done:
+            self.done, self.problem = True, self.traveller.problem
+        return buttons
+
+
+class Forage(Task):
+    """Gets health back from the hearts and pots of the room, as a task."""
+
+    yields = False
+
+    def __init__(self, forager: Forager, room: RoomObjects | None) -> None:
+        super().__init__()
+        self.forager = forager
+        self.room = room
+
+    def update(self, look: Look) -> Button:
+        buttons = self.forager.update(look.state, look.grid, self.room)
+        if self.forager.reread:
+            look.kit.tiles.invalidate()
+        self.reason = f"getting health back: {self.forager.reason}"
+        self.done = self.forager.done
+        if self.forager.wary is not None:
+            self.forager.wary.look(look.state)
+            return self.forager.wary.steer(look.state, look.grid, buttons)
+        return buttons
+
+
+class Revive(Task):
+    """Answers the game over menu and waits to be back in the game, as a task."""
+
+    roams = True
+    yields = False
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._continue = Continue()
+
+    def update(self, look: Look) -> Button:
+        buttons = self._continue.update(look.state)
+        self.reason = self._continue.reason
+        if self._continue.done:
+            self.done, self.problem = True, self._continue.problem
+        return buttons
+
+
+class Fault(Task):
+    """Another task, made to fail after so many frames. It is for testing recovery."""
+
+    def __init__(
+        self, task: Task, after: int, problem: str = "a failure put in on purpose"
+    ) -> None:
+        super().__init__()
+        self.task = task
+        self.roams, self.yields = task.roams, task.yields
+        self._left = after
+        self._problem = problem
+
+    @property
+    def heading(self) -> Point | None:
+        return self.task.heading
+
+    def update(self, look: Look) -> Button:
+        if self._left <= 0 and look.ready:
+            return self._fail(self._problem)
+        self._left -= 1
+        buttons = self.task.update(look)
+        self.reason, self.have = self.task.reason, self.task.have
+        if self.task.done:
+            self.done, self.problem = True, self.task.problem
+        return buttons
+
+
+# --- goals ---
+
+
+class Handling(enum.Enum):
+    """What to do about a goal that has failed."""
+
+    RETRY = "try it again"
+    """Start the goal afresh. With parts, they are worked out again from where Link is."""
+    REPLAN = "plan again from the top"
+    SKIP = "go on without it"
+    FAIL = "give it up"
+    """The goal it is a part of fails in turn."""
+
+
+type Handler = Callable[[Look, str, int], Handling]
+"""Given the look, what went wrong and how many times the goal has now failed."""
+
+
+@dataclass(frozen=True)
+class Goal:
+    """Something wanted, and how to bring it about. Give it `task` or `parts`, not both.
+
+    A goal whose `met` is already true when its turn comes is passed over. One
+    whose task or parts have finished, but whose `met` is still false, has
+    failed. Without `met`, finishing is all that is asked.
+    """
+
+    name: str
+    """What shows in the goal stack. A `lasting` goal's name must be its own."""
+    task: Callable[[Look], Task] | None = None
+    """Makes the task that brings it about, from the game as it is when its turn comes."""
+    parts: Callable[[Look], Sequence["Goal"]] | Sequence["Goal"] | None = None
+    """The goals that bring it about, in order, or what works them out."""
+    met: Callable[[Look], bool] | None = None
+    """The test of success."""
+    needs: Callable[[Look], str | None] | None = None
+    """The precondition: what stops it being started, or None if nothing does."""
+    budget: int = 3600
+    """Frames one try may take, its parts included. Frames an interrupt takes do not count."""
+    tries: int = 2
+    """Times it may be tried in all before it is given up."""
+    on_fail: Handler | None = None
+    """The failure handler. Left out, the goal is tried again while it has tries left."""
+    lasting: bool = False
+    """Whether having done it once is enough for the rest of the run: an opened
+    chest stays opened. A goal that is not lasting is tested each time, and is
+    taken to be there to set up the lasting ones after it."""
+
+    def __post_init__(self) -> None:
+        if (self.task is None) == (self.parts is None):
+            raise ValueError(f"goal {self.name!r} needs a task or parts, and not both")
+        if self.budget < 1 or self.tries < 1:
+            raise ValueError(f"goal {self.name!r} needs a budget and at least one try")
+
+
+def _default(look: Look, problem: str, failures: int) -> Handling:
+    return Handling.RETRY
+
+
+def go_to(graph: WorldGraph, region: str, *, budget: int = 9000, tries: int = 2) -> Goal:
+    """Be in a region of the world graph."""
+    return Goal(
+        f"go to {graph.region(region).name}",
+        task=lambda look: Go(region),
+        met=lambda look: look.region == region,
+        budget=budget,
+        tries=tries,
+    )
+
+
+def open_chest(graph: WorldGraph, region: str, slot: int = 0, *, fault: int | None = None) -> Goal:
+    """Open a chest of the room a region is in. What it gives is read from the game.
+
+    With `fault`, the first try is made to fail after that many frames.
+    """
+    place = graph.region(region).place
+    made = [0]
+
+    def chest(look: Look) -> Task:
+        room = look.room
+        assert room is not None
+        task: Task = Act(OpenChest(next(each for each in room.chests if each.slot == slot)))
+        made[0] += 1
+        return Fault(task, fault) if fault is not None and made[0] == 1 else task
+
+    def needs(look: Look) -> str | None:
+        if look.place != place:
+            return f"Link is in {look.place}, not {place}"
+        room = look.room
+        if room is None or not any(each.slot == slot for each in room.chests):
+            return f"there is no chest {slot} here"
+        return None
+
+    return Goal(
+        f"open chest {slot} in {graph.region(region).name}",
+        task=chest,
+        met=lambda look: look.place == place and look.state.room.chest_opened(slot),
+        needs=needs,
+        budget=1200,
+        tries=3,
+        lasting=True,
+    )
+
+
+def fetch(
+    graph: WorldGraph, region: str, back: str, slot: int = 0, *, fault: int | None = None
+) -> Goal:
+    """Go to a region, open a chest there, and come back: three goals in a row."""
+    there, home = graph.region(region).name, graph.region(back).name
+    return Goal(
+        f"open the chest in {there} and come back to {home}",
+        parts=(
+            go_to(graph, region),
+            open_chest(graph, region, slot, fault=fault),
+            go_to(graph, back),
+        ),
+        budget=30000,
+        tries=3,
+    )
+
+
+# --- interrupts ---
+
+_THINK = 15  # frames between looks at whether there is something to fight
+_NEAR = 28  # pixels: an enemy this close is fought before anything else is gone on with
+_REST = (60, 300)  # frames before the same interrupt may take over again: it worked, it did not
+
+
+class Interrupt:
+    """Something that can take over from the task in hand, and hand control back after.
+
+    `wants` is called every frame that Link can be moved and the task allows
+    it. It gives what to call the interruption and the task that deals with
+    it, or None.
+    """
+
+    def wants(self, look: Look, task: Task | None) -> tuple[str, Task] | None:
+        raise NotImplementedError
+
+
+class Fight(Interrupt):
+    """Combat. Fights an enemy for the sword that is close, or in the only way on."""
+
+    def __init__(self, near: int = _NEAR) -> None:
+        self.near = near
+        self.wary = Wary()
+        self._frames = 0
+
+    def wants(self, look: Look, task: Task | None) -> tuple[str, Task] | None:
+        state, grid = look.state, look.grid
+        self.wary.look(state)
+        self._frames += 1
+        if grid is None or self._frames % _THINK != 1:
+            return None
+        kinds = {sprite.slot: sprite.kind for sprite in state.enemies}
+        foes = [
+            threat
+            for threat in self.wary.threats
+            if not threat.projectile
+            and threat.slot in kinds
+            and weapon(state, kinds[threat.slot]) is Weapon.SWORD
+        ]
+        if not foes:
+            return None
+        link = state.link
+        mine = body(link.x, link.y)
+        close = min(foes, key=lambda threat: (gap(mine, threat.box), threat.slot))
+        why = "is close"
+        if gap(mine, close.box) > self.near:
+            heading = task.heading if task is not None else None
+            if heading is None:
+                return None
+            in_way = blocker(grid, link, heading, None, self.wary.threats)
+            if in_way is None or in_way not in foes:
+                return None
+            close, why = in_way, "is in the only way"
+        slot = close.slot
+        fighter = swordsman(lambda sprite: sprite.slot == slot, spin=False)
+        return f"fight the {close.name}, which {why}", Act(fighter)
+
+
+class Mend(Interrupt):
+    """Survival. With health low, picks up hearts and lifts the room's pots for more."""
+
+    def __init__(self) -> None:
+        self._spent: str | None = None  # the place it has had its one go at
+        self._frames = 0
+
+    def wants(self, look: Look, task: Task | None) -> tuple[str, Task] | None:
+        state = look.state
+        if look.place != self._spent:
+            self._spent = None
+        if not low(state.link) or look.place == self._spent:
+            return None
+        self._frames += 1
+        if self._frames % _THINK != 1:
+            return None
+        forager = Forager(Wary())
+        if not forager.available(state, look.room):
+            return None  # not from here: the pots may be on the room's other floor
+        self._spent = look.place  # one go at a place: what is left after it did not help
+        return "get health back", Forage(forager, look.room)
+
+
+# --- checkpoints ---
+
+
+class Checkpoints:
+    """Saves a savestate each time a top-level goal is done, to start again from.
+
+    Hand one to an `Executor` as `checkpoint`. Each is saved in the library as
+    `<prefix>_<number>`, and its description lists the lasting goals done by
+    then, which `achieved` reads back for the executor that carries on from it.
+
+    Savestates are for trying things out quickly. A real run has none: it
+    recovers through the game itself.
+    """
+
+    def __init__(self, library: StateLibrary, prefix: str = "checkpoint") -> None:
+        self.library = library
+        self.prefix = prefix
+        self.saved: list[str] = []
+
+    def __call__(self, emulator: Emulator, goal: str, achieved: frozenset[str]) -> None:
+        name = f"{self.prefix}_{len(self.saved) + 1}"
+        note = json.dumps({"after": goal, "achieved": sorted(achieved)})
+        self.library.save(emulator, name, note)
+        self.saved.append(name)
+
+    def achieved(self, name: str) -> frozenset[str]:
+        """The lasting goals that were done when a checkpoint was saved."""
+        return frozenset(json.loads(self.library.get(name).description)["achieved"])
+
+
+# --- the executor ---
+
+
+class _Frame:
+    """One goal on the stack, and how far along it is."""
+
+    def __init__(self, goal: Goal) -> None:
+        self.goal = goal
+        self.failures = 0
+        self.reset()
+
+    def reset(self) -> None:
+        self.started = False
+        self.watchdog = Watchdog(self.goal.name, self.goal.budget)
+        self.parts: list[Goal] | None = None
+        self.index = 0
+        self.task: Task | None = None
+        self.place: str | None = None
+
+
+_GUARD = 200  # goals that may be dealt with on one frame without a button being pressed
+
+
+class Executor:
+    """Carries a goal out, a frame at a time.
+
+    Call `update` once a frame with the emulator and hold the buttons it
+    gives. When `done` is set, `problem` is None if the goal was reached.
+    `stack` is the goals in hand, outermost first, and a `trace` is kept up to
+    date with it, so it shows in the overlay and in the log. `log` lists what
+    happened to goals, with the frame, and the trace is given each as an event:
+    `goal` when one starts, `goal_done`, `goal_failed`, `interrupt`, `resume`,
+    `replan` and `checkpoint`.
+    """
+
+    def __init__(
+        self,
+        goal: Goal,
+        kit: Kit,
+        *,
+        interrupts: Sequence[Interrupt] | None = None,
+        lives: int = 3,
+        replans: int = 6,
+        trace: Trace | None = None,
+        checkpoint: Callable[[Emulator, str, frozenset[str]], None] | None = None,
+        achieved: Iterable[str] = (),
+    ) -> None:
+        self.goal = goal
+        self.kit = kit
+        self.interrupts = tuple(interrupts) if interrupts is not None else (Mend(), Fight())
+        self.lives = lives
+        self.max_replans = replans
+        self.trace = trace
+        self.checkpoint = checkpoint
+        self.achieved = set(achieved)
+        """Names of the lasting goals done so far."""
+        self.have: frozenset[str] = frozenset()
+        self.done = False
+        self.problem: str | None = None
+        self.reason = "starting"
+        self.frames = 0
+        self.deaths = 0
+        self.replans = 0
+        self.interrupted = 0
+        self.log: list[tuple[int, str, str]] = []
+        self._stack = [_Frame(goal)]
+        self._interrupt: tuple[str, Task, Interrupt | None] | None = None
+        self._rested: dict[Interrupt, int] = {}
+
+    # --- what it is doing ---
+
+    @property
+    def stack(self) -> tuple[str, ...]:
+        """The goals in hand, outermost first, with an interruption last."""
+        names = tuple(frame.goal.name for frame in self._stack)
+        return (*names, f"interrupt: {self._interrupt[0]}") if self._interrupt else names
+
+    def _note(self, kind: str, text: str, **details: object) -> None:
+        self.log.append((self.frames, kind, text))
+        if self.trace is not None:
+            self.trace.event(kind, **details)
+
+    def _show(self) -> None:
+        if self.trace is not None:
+            self.trace.set_goals(*self.stack)
+            self.trace.decide(self.reason)
+
+    # --- what happens to goals ---
+
+    def _end(self, problem: str | None) -> None:
+        self.done, self.problem = True, problem
+        self.reason = problem or f"done: {self.goal.name}"
+        self._stack.clear()
+
+    def _complete(self, look: Look, *, how: str = "done") -> None:
+        frame = self._stack.pop()
+        goal = frame.goal
+        if goal.lasting and how != "skipped":
+            self.achieved.add(goal.name)
+        self._note("goal_done", f"{goal.name}: {how}", goal=goal.name, how=how)
+        if not self._stack:
+            if self.checkpoint is not None and how == "done" and frame.parts is None:
+                self._save(look, goal)
+            return self._end(None)
+        self._stack[-1].index += 1
+        if len(self._stack) == 1 and how == "done":
+            self._save(look, goal)
+
+    def _save(self, look: Look, goal: Goal) -> None:
+        if self.checkpoint is not None:
+            self.checkpoint(look.emulator, goal.name, frozenset(self.achieved))
+            self._note("checkpoint", f"saved after {goal.name}", after=goal.name)
+
+    def _failed(self, look: Look, depth: int, problem: str) -> None:
+        """The goal at `depth` in the stack has failed. Everything under it goes with it."""
+        del self._stack[depth + 1 :]
+        frame = self._stack[depth]
+        goal = frame.goal
+        frame.failures += 1
+        handling = (goal.on_fail or _default)(look, problem, frame.failures)
+        if handling is Handling.RETRY and frame.failures >= goal.tries:
+            handling = Handling.FAIL
+        self._note(
+            "goal_failed",
+            f"{goal.name}: {problem}; {handling.value}",
+            goal=goal.name,
+            problem=problem,
+            handling=handling.value,
+        )
+        self.kit.tiles.invalidate()
+        if handling is Handling.RETRY:
+            frame.reset()
+        elif handling is Handling.SKIP:
+            self._complete(look, how="skipped")
+        elif handling is Handling.REPLAN:
+            self._replan(f"{goal.name}: {problem}")
+        elif depth == 0:
+            self._end(f"{goal.name}: {problem}")
+        else:
+            self._failed(look, depth - 1, f"{goal.name}: {problem}")
+
+    def _replan(self, why: str) -> None:
+        """Go back to the outermost goal and work it out afresh from where Link is."""
+        self.replans += 1
+        if self.replans > self.max_replans:
+            return self._end(f"planned again {self.max_replans} times, and then: {why}")
+        root = self._stack[0]
+        del self._stack[1:]
+        watchdog = root.watchdog
+        root.reset()
+        root.watchdog = watchdog  # the whole errand's budget is not given back
+        self.kit.tiles.invalidate()
+        self._note("replan", f"planning again: {why}", why=why)
+
+    def _expand(self, look: Look, frame: _Frame) -> None:
+        goal = frame.goal
+        frame.started = True
+        self._note("goal", goal.name, goal=goal.name)
+        if goal.parts is not None:
+            parts = goal.parts(look) if callable(goal.parts) else goal.parts
+            frame.parts = list(parts)
+            # A part that does not last is there to set up the lasting ones after
+            # it. Once the last of those is done, it has nothing left to set up.
+            lasting = [
+                index
+                for index, part in enumerate(frame.parts)
+                if part.lasting and part.name in self.achieved
+            ]
+            frame.index = 0
+            for index in range(lasting[-1] + 1 if lasting else 0):
+                part = frame.parts[index]
+                if part.lasting and part.name not in self.achieved:
+                    break
+                frame.index = index + 1
+                how = "done before" if part.lasting else "no longer needed"
+                self._note("goal_done", f"{part.name}: {how}", goal=part.name, how=how)
+        else:
+            assert goal.task is not None
+            frame.task = goal.task(look)
+            frame.place = frame.place or look.place
+
+    # --- a frame ---
+
+    def update(self, emulator: Emulator) -> Button:
+        if self.done:
+            return Button.NONE
+        self.frames += 1
+        state = GameState.read(emulator)
+        look = Look(emulator, state, self.kit.tiles.update(emulator, state), self.kit, self.have)
+        buttons = self._update(look)
+        self._show()
+        return buttons
+
+    def _update(self, look: Look) -> Button:
+        state = look.state
+        dead = state.screen in (Screen.DYING, Screen.GAME_OVER)
+        if dead and not (self._interrupt and isinstance(self._interrupt[1], Revive)):
+            self.deaths += 1
+            if self.deaths > self.lives:
+                self._end(f"Link died {self.deaths} times")
+                return Button.NONE
+            self._interrupt = ("Link died: continue", Revive(), None)
+            self.interrupted += 1
+            self._note("interrupt", "Link died: continuing", what="died", deaths=self.deaths)
+
+        if self._interrupt is not None:
+            return self._interrupting(look)
+
+        leaf = self._stack[-1]
+        task = leaf.task
+        if look.ready and (task is None or task.yields):
+            for interrupt in self.interrupts:
+                if self.frames < self._rested.get(interrupt, 0):
+                    continue
+                found = interrupt.wants(look, task)
+                if found is not None:
+                    self._interrupt = (*found, interrupt)
+                    self.interrupted += 1
+                    self.reason = found[0]
+                    self._note("interrupt", found[0], what=found[0])
+                    return Button.NONE
+
+        if task is not None and not task.roams and look.ready and look.place != leaf.place:
+            self._replan(f"Link is in {look.place}, and was meant to be in {leaf.place}")
+            return Button.NONE
+
+        late = next((i for i, each in enumerate(self._stack) if each.watchdog.tick()), None)
+        if late is not None:
+            budget = self._stack[late].goal.budget
+            self._failed(look, late, f"not done within {budget} frames")
+            return Button.NONE
+        return self._advance(look)
+
+    def _interrupting(self, look: Look) -> Button:
+        assert self._interrupt is not None
+        what, task, source = self._interrupt
+        buttons = task.update(look)
+        self.reason = f"{what}: {task.reason}"
+        if not task.done:
+            return buttons
+        self._interrupt = None
+        self.kit.tiles.invalidate()
+        if source is not None:
+            self._rested[source] = self.frames + _REST[1 if task.problem else 0]
+        if isinstance(task, Revive):
+            if task.problem:
+                self._end(task.problem)
+                return Button.NONE
+            self._note("resume", f"back in {look.place}", after="died", place=look.place)
+            self._replan(f"Link died, and is back in {look.place}")
+            return Button.NONE
+        # The task in hand was planned from where Link stood then. Make it afresh.
+        leaf = self._stack[-1]
+        if leaf.task is not None:
+            leaf.task = None
+            leaf.started = False
+        self._note("resume", f"after: {what}", after=what, problem=task.problem or "")
+        return Button.NONE
+
+    def _advance(self, look: Look) -> Button:
+        for _ in range(_GUARD):
+            if not self._stack:
+                return Button.NONE
+            depth = len(self._stack) - 1
+            frame = self._stack[depth]
+            goal = frame.goal
+            if not frame.started:
+                if not look.ready:
+                    self.reason = "waiting to look round"
+                    return Button.NONE
+                if goal.lasting and goal.name in self.achieved:
+                    self._complete(look, how="done before")
+                    continue
+                if goal.met is not None and goal.met(look):
+                    self._complete(look, how="so already")
+                    continue
+                why = goal.needs(look) if goal.needs is not None else None
+                if why is not None:
+                    self._failed(look, depth, f"cannot be started: {why}")
+                    continue
+                self._expand(look, frame)
+            if frame.parts is not None:
+                if frame.index < len(frame.parts):
+                    self._stack.append(_Frame(frame.parts[frame.index]))
+                    continue
+            else:
+                task = frame.task
+                assert task is not None
+                if not task.done:
+                    buttons = task.update(look)
+                    self.reason = task.reason
+                    self.have = self.have | task.have
+                    return buttons  # a task that has just finished is dealt with next frame
+                if task.problem:
+                    self._failed(look, depth, task.problem)
+                    continue
+            if goal.met is not None:
+                if not look.ready:
+                    self.reason = f"waiting to see whether it is so: {goal.name}"
+                    return Button.NONE
+                if not goal.met(look):
+                    self._failed(look, depth, "it was carried out, but is not so")
+                    continue
+            self._complete(look)
+        self._end("the goals went round in a circle without a button being pressed")
+        return Button.NONE
+
+
+def pursue(
+    emulator: Emulator,
+    executor: Executor,
+    on_frame: Callable[[Button, Executor], None] | None = None,
+) -> Executor:
+    """Carry a goal out, stepping the game until it is reached or given up."""
+    while True:
+        buttons = executor.update(emulator)
+        if executor.done:
+            return executor
+        if on_frame:
+            on_frame(buttons, executor)
+        step(emulator, buttons)

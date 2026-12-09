@@ -4,7 +4,7 @@ import pytest
 
 from alttp_bot import memory_map as mm
 from alttp_bot.emulator import Button
-from alttp_bot.gamestate import GameState
+from alttp_bot.gamestate import GameState, Screen
 from alttp_bot.pathfinding import NavGrid
 from alttp_bot.survival import (
     FIGHTABLE,
@@ -280,6 +280,38 @@ def test_the_game_over_menu_is_answered_and_link_waited_for() -> None:
     assert step.done and step.problem is None and step.reason == "back in room 0104"
 
 
+def test_a_text_box_that_comes_up_after_continuing_is_pressed_past() -> None:
+    menu = GameState.parse(memory({**DYING_VALUES, mm.SUBMODE: mm.GAME_OVER_MENU}))
+    talk = GameState.parse(memory({**HOUSE_VALUES, mm.MODE: 0x0E, mm.SUBMODE: 0x02}))
+    assert talk.screen is Screen.DIALOG
+    step = Continue()
+    assert step.update(talk) == Button.NONE  # not before the menu: that text is not for it
+    for _ in range(45):
+        step.update(menu)
+    pressed = [step.update(talk) for _ in range(16)]
+    assert pressed == ([Button.A] * 2 + [Button.NONE] * 6) * 2
+    assert step.reason == "pressing past a text box" and not step.done
+    for _ in range(3):
+        step.update(GameState.parse(memory(HOUSE_VALUES)))
+    assert step.done and step.problem is None
+
+
+def test_link_is_got_out_of_bed_when_he_is_put_back_in_it() -> None:
+    menu = GameState.parse(memory({**DYING_VALUES, mm.SUBMODE: mm.GAME_OVER_MENU}))
+    in_bed = GameState.parse(memory({**HOUSE_VALUES, mm.CUTSCENE: 1}))
+    assert not in_bed.can_act
+    step = Continue()
+    for _ in range(45):
+        step.update(menu)
+    assert [step.update(in_bed) for _ in range(240)] == [Button.NONE] * 240
+    pressed = [step.update(in_bed) for _ in range(60)]
+    assert step.reason == "getting Link up"
+    assert pressed.count(Button.A) == 4 and pressed.count(Button.RIGHT) == 4
+    for _ in range(3):
+        step.update(GameState.parse(memory(HOUSE_VALUES)))
+    assert step.done and step.problem is None
+
+
 def test_being_in_control_before_any_menu_is_not_being_back() -> None:
     step = Continue()
     back = GameState.parse(memory(HOUSE_VALUES))
@@ -288,9 +320,9 @@ def test_being_in_control_before_any_menu_is_not_being_back() -> None:
     assert not step.done
     stuck = Continue()
     dying = GameState.parse(memory(DYING_VALUES))
-    for _ in range(1801):
+    for _ in range(3601):
         stuck.update(dying)
-    assert stuck.done and stuck.problem == "not back in the game 1800 frames after dying"
+    assert stuck.done and stuck.problem == "not back in the game 3600 frames after dying"
 
 
 # --- through an exit, carefully ---

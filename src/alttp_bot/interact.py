@@ -150,6 +150,11 @@ class Action:
 
     # --- for whoever drives it ---
 
+    @property
+    def heading(self) -> Point | None:
+        """Where Link is walking to for it, once that has been chosen."""
+        return self._spot.point if self._spot is not None else None
+
     def update(self, state: GameState, grid: TileGrid | None) -> Button:
         self.reread = False
         if self.done:

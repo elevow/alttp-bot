@@ -67,7 +67,7 @@ It stops when Link's health is full, or when there is nothing left to try. What 
 
 ## After dying
 
-`Continue` answers the game over menu. The first line is to save and continue, and the cursor starts on it, so it presses A. The game puts Link back at the last doorway he came in by, with his health given back. In the castle that is the front door, with three hearts.
+`Continue` answers the game over menu. The [goal executor](goals.md) uses it too, and plans the whole errand again afterwards. The first line is to save and continue, and the cursor starts on it, so it presses A. The game puts Link back at the last doorway he came in by, with his health given back. In the castle that is the front door, with three hearts. Before Link has been anywhere it is his bed, with the opening of the game played again: the text boxes are pressed past, and once he has been held for four seconds A and Right are tapped until he gets up. That takes about 2,200 frames, so `Continue` gives up only after a minute.
 
 `Persistent(graph, goal, tiles, entrances)` follows a route across the [world graph](world.md) with a [traveller](recovery.md#the-traveller-try-again-then-go-another-way). When Link dies it continues, finds which region the game has put him in, and plans again from there. After three deaths it gives up. Unless `careful=False`, it takes every exit with `Careful`.
 

@@ -413,6 +413,10 @@ class Pass(Action):
         self._health: int | None = None
 
     @property
+    def heading(self) -> Point | None:
+        return self.spot
+
+    @property
     def report(self) -> dict[str, object]:
         """What the walk took, for a log."""
         return {"lost": self.lost, "dodges": self.wary.dodges}
