@@ -26,7 +26,7 @@ Three things sit on top of the [game state](gamestate.md): knowing what kind of 
 
 The rows marked "no" follow the game's own mode tables in the [disassembly](memory-map.md) and have not been seen on the real game yet, because no savestate so far reaches them. Pressing Select in the house does not open the save menu.
 
-`game.can_act` is the question most code wants answered: would the game act on a button press this frame, as Link? It is true only on the `PLAY` screen, and false there too while Link is out of the player's hands: thrown back, reeling from a hit, or in the air hopping off a ledge. Blinking after a hit does not stop him acting.
+`game.can_act` is the question most code wants answered: would the game act on a button press this frame, as Link? It is true only on the `PLAY` screen, and false there too while Link is out of the player's hands: thrown back, reeling from a hit, in the air hopping off a ledge, or at a pit's edge. The game can leave Link in its pit handler with no pit near, after a doorway in Hyrule Castle; with its pit counter at 0 he walks as ever, and that counts as acting. In one run from power-on the bot waited there, with Zelda behind him, for the rest of the run: some 18 minutes of game time. Blinking after a hit does not stop him acting.
 
 ```python
 if game.can_act:

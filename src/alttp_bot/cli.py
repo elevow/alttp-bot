@@ -14,6 +14,7 @@ from alttp_bot.capture import save_gif
 from alttp_bot.config import Config, ConfigError, load_config
 from alttp_bot.emulator import BizHawkEmulator, Button, EmulatorError, Recording
 from alttp_bot.fixtures import FixtureError, build_fixtures
+from alttp_bot.fullrun import RUNS, Report, play
 from alttp_bot.gamestate import GameState
 from alttp_bot.goals import Kit
 from alttp_bot.harness import RunResult, draw_surroundings, run_scenario
@@ -29,7 +30,7 @@ from alttp_bot.overlay import (
     draw_world,
     parse_layers,
 )
-from alttp_bot.replay import Replay, ReplayError, start_replay, wram_sha256
+from alttp_bot.replay import POWER_ON, Replay, ReplayError, start_replay, wram_sha256
 from alttp_bot.rom import TARGET_NAME, RomError, verify_rom
 from alttp_bot.rooms import read_dungeon_items, read_room
 from alttp_bot.runlog import (
@@ -39,6 +40,7 @@ from alttp_bot.runlog import (
     format_log,
     log_path_for,
     read_log,
+    write_log,
 )
 from alttp_bot.scenarios import SCENARIOS
 from alttp_bot.states import StateError, StateLibrary
@@ -144,6 +146,20 @@ def build_parser() -> argparse.ArgumentParser:
     opening.add_argument(
         "--speed", type=int, default=6400, metavar="PERCENT", help="100 is real time"
     )
+
+    whole = commands.add_parser(
+        "run",
+        help="play a whole run from power-on, with no savestate",
+        description="Reset the console and play from power-on, in a new file in the first "
+        "empty one. Before each run the save data is put back as it was found, and after the "
+        "last it is left as it was found: the files the runs made are not kept.",
+    )
+    whole.add_argument("name", help=f"the run: {', '.join(RUNS)}")
+    whole.add_argument("--repeat", type=int, default=1, help="number of runs (default: 1)")
+    whole.add_argument(
+        "--save-all", action="store_true", help="save a replay of every run, not just failures"
+    )
+    _add_viewing_options(whole)
 
     graph = commands.add_parser("graph", help="show, plan across or check the world graph")
     graph.add_argument(
@@ -435,6 +451,50 @@ def _scenario(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run(args: argparse.Namespace) -> int:
+    if args.name not in RUNS:
+        print(f"error: no run named '{args.name}' (have: {', '.join(RUNS)})", file=sys.stderr)
+        return 1
+    if args.repeat < 1:
+        print("error: --repeat must be at least 1", file=sys.stderr)
+        return 1
+    run = RUNS[args.name]
+    config = load_config(args.config)
+    rom = config.rom_path
+    kit = Kit(TileReader(OverworldTables.load(rom)), load_graph(), Entrances.load(rom))
+    folder = config.runs_dir / f"{run.name}-{datetime.now():%Y%m%d-%H%M%S}"
+    report = Report(run)
+    saved: list[Path] = []
+    with _fast_emulator(config, args.speed) as emulator:
+        found = emulator.read_save()
+        overlay = _overlay(emulator, _layers(args.overlay))
+        try:
+            for index in range(args.repeat):
+                emulator.write_save(found)
+                outcome = play(emulator, kit, run, index, overlay)
+                report.outcomes.append(outcome)
+                print(outcome.line(), flush=True)
+                if args.save_all or not outcome.success:
+                    word = "ok" if outcome.success else "fail"
+                    path = folder / f"{run.name}-{index:03d}-{word}.replay.json"
+                    outcome.replay.save(path)
+                    write_log(log_path_for(path), outcome.log)
+                    saved.append(path)
+        finally:
+            emulator.write_save(found)
+            emulator.set_speed(100)
+    summary = report.summary()
+    print(summary)
+    folder.mkdir(parents=True, exist_ok=True)
+    lines = [outcome.line() for outcome in report.outcomes]
+    (folder / "summary.txt").write_text("\n".join([*lines, summary, ""]), encoding="utf-8")
+    print(f"Wrote the summary to {folder / 'summary.txt'}")
+    if saved:
+        print(f"Saved {len(saved)} replay(s), each with its log, to {folder}")
+        print(f"Read a log with: alttp-bot log {saved[0]}")
+    return 0 if all(outcome.success for outcome in report.outcomes) else 1
+
+
 def _play(emulator: BizHawkEmulator, inputs: Sequence[Button]) -> None:
     for buttons, group in itertools.groupby(inputs):
         emulator.step(buttons, len(list(group)))
@@ -490,6 +550,9 @@ def _replay(args: argparse.Namespace) -> int:
             if args.gif:
                 pictures.append(emulator.screenshot(overlay=overlay.active))
 
+        # A replay from power-on puts back the save data it started with, and the
+        # game writes its file as it plays. The save data is left as it was found.
+        found = emulator.read_save() if replay.state == POWER_ON else None
         try:
             start_replay(emulator, library, replay)
             position = 0
@@ -514,6 +577,8 @@ def _replay(args: argparse.Namespace) -> int:
                     picture()
             matches = wram_sha256(emulator) == replay.final_wram_sha256
         finally:
+            if found is not None:
+                emulator.write_save(found)
             emulator.set_speed(100)
 
     if args.gif:
@@ -622,6 +687,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _scenario(args)
         if args.command == "opening":
             return _opening(args)
+        if args.command == "run":
+            return _run(args)
         if args.command == "graph":
             return _graph(args)
         if args.command == "replay":

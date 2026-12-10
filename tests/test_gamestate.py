@@ -78,6 +78,12 @@ def test_outside_and_in_a_text_box() -> None:
     assert not state(submode=1).can_act
     assert not state(mode=mm.MODE_TRANSITION).can_act
 
+    # Left in the pit handler with no pit near, Link still walks.
+    assert state(link_state=mm.LINK_PIT).can_act
+    assert not state(link_state=mm.LINK_PIT, pit_fall=1).can_act
+    assert not state(link_state=mm.LINK_PIT, pit_fall=2).can_act
+    assert not state(link_state=mm.LINK_RECOIL).can_act
+
 
 def test_values_the_game_stores_oddly() -> None:
     castle = state(dungeon=mm.DUNGEON_HYRULE_CASTLE, keys=1, floor=0xFF, link_z=12, facing=4)

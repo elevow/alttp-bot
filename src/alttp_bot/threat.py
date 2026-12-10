@@ -154,6 +154,7 @@ _AHEAD = 48  # frames ahead a way out is judged over: running from what is faste
 _TOUCH = 5  # pixels between Link's body and a threat that count as about to be touched
 _ENOUGH = 20  # pixels of clearance past which more is no better
 _STRIDE = 18  # pixels of safe ground a step out of the way needs ahead of it
+_HOLD = 60  # frames Link stands still for things that keep still, before walking on
 
 
 def _heading(buttons: Button) -> tuple[int, int]:
@@ -238,6 +239,8 @@ class Wary:
         """Frames on which `steer` changed what was pressed."""
         self.dodging: Threat | None = None
         """What is being stepped away from, on a frame when something is."""
+        self._held = 0
+        """Frames in a row of standing still for things that keep still."""
 
     def look(self, state: GameState) -> None:
         self.tracker.update(state)
@@ -254,8 +257,25 @@ class Wary:
         away = dodge(state, grid, self.threats, moves)
         if away is None or away == moves:
             return wanted
-        self.dodges += 1
         link = state.link
+        if away == Button.NONE:
+            # Standing still gets him out of the way only of what is moving. A
+            # guard keeps still a moment before it strikes, so he waits a while;
+            # past that, of things that keep still, the walk is as safe as it
+            # ever will be, and the way round them is the path-finder's to find.
+            going = _heading(moves)
+            ahead = [
+                threat for threat in self.threats if clearance(link, going, [threat]) <= _TOUCH
+            ]
+            if any(threat.speed for threat in ahead):
+                self._held = 0
+            else:
+                self._held += 1
+                if self._held > _HOLD:
+                    return wanted
+        else:
+            self._held = 0
+        self.dodges += 1
         mine = body(link.x, link.y)
         self.dodging = min(self.threats, key=lambda threat: gap(mine, threat.box))
         return away

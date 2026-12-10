@@ -61,7 +61,7 @@ Helpers on the state itself:
 
 `inventory.level(item)` gives the number the game stores for an item, such as 2 for the master sword or the bomb count. `inventory.owned` lists everything held. An unknown item name raises an error that lists the valid names.
 
-`can_act` is true only on the play screen, and false there too while Link is thrown back, reeling from a hit, or hopping off a ledge. [Screens, waiting, and events](screens.md) covers this, along with waiting for the game and the events worked out from one state to the next.
+`can_act` is true only on the play screen, and false there too while Link is thrown back, reeling from a hit, hopping off a ledge, or at a pit's edge. The game can leave Link in its pit handler with no pit near, its pit counter at 0; he walks as ever then, so that counts as acting. [Screens, waiting, and events](screens.md) covers this, along with waiting for the game and the events worked out from one state to the next.
 
 Most of the state rests on memory map entries that are verified against the game. A few fields rest on entries that are not yet verified, because no savestate reaches a moment where they change: `link.layer`, the two timers, `bunny`, `dashing`, `falling`, the three that set his [walking speed](movement.md#how-link-moves) (`speed_mode`, `wading`, `stair_drag`), `room.doors_opened`, and the inventory counts other than health and keys. The [memory map](memory-map.md) lists which entries are verified.
 

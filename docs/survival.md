@@ -37,6 +37,8 @@ A plan is too slow for something about to touch Link. `dodge(state, grid, threat
 
 `Wary` keeps the three together. Call `look(state)` once a frame; then `field` is the danger for the path-finder, and `steer(state, grid, buttons)` turns the buttons a walk wants into the ones to press.
 
+`steer` lets the walk go on when the best a dodge can do is stand still and nothing it would be dodging has moved for a second. Standing still gets Link out of the way only of what is coming at him. The second is for guards, which keep still a moment before they strike: walking on at once cost Link an extra death in the castle. The 24 frames looked ahead can reach past where the walk turns, onto a keese resting on the floor: waiting for it to move held Link at a locked door until the journey ran out of time, in two of ten runs from power-on. The way round still things is the path-finder's to find.
+
 ## Fight, or go round
 
 `blocker(grid, link, goal, goal_layer, threats)` plans the way twice: as if no enemy were there, and with each enemy solid and 6 pixels bigger all round. If the second way does not exist, or takes over half as long again and 150 frames more, the first enemy on the first way is in the way.

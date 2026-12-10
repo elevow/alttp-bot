@@ -17,7 +17,14 @@ from alttp_bot.harness import (
     run_scenario,
 )
 from alttp_bot.overlay import Overlay
-from alttp_bot.replay import InputRecorder, Replay, ReplayError, play_replay
+from alttp_bot.replay import (
+    POWER_ON,
+    InputRecorder,
+    Replay,
+    ReplayError,
+    play_replay,
+    start_replay,
+)
 from alttp_bot.runlog import Trace, log_path_for, read_log
 from alttp_bot.states import StateLibrary
 from toy import ToyEmulator, toy_x
@@ -79,6 +86,21 @@ def test_replay_file_round_trip(tmp_path: Path) -> None:
         Replay.load(tmp_path / "junk.json")
     with pytest.raises(ReplayError, match="could not read"):
         Replay.load(tmp_path / "absent.json")
+
+
+def test_a_replay_from_power_on_keeps_its_save_data(tmp_path: Path) -> None:
+    replay = Replay(
+        state=POWER_ON, state_sha256="", inputs=((Button.START, 3),), save_data=b"\x00\x01files"
+    )
+    path = tmp_path / "cold.replay.json"
+    replay.save(path)
+    assert Replay.load(path) == replay
+
+
+def test_a_replay_from_power_on_needs_the_real_game(library: StateLibrary) -> None:
+    replay = Replay(state=POWER_ON, state_sha256="", inputs=())
+    with pytest.raises(ReplayError, match="needs the real game"):
+        start_replay(ToyEmulator(), library, replay)
 
 
 def test_a_run_succeeds_and_its_replay_reproduces_it(library: StateLibrary) -> None:

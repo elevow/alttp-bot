@@ -1,5 +1,7 @@
 """Threats: what is dangerous, the danger field, and stepping out of the way."""
 
+import pytest
+
 from alttp_bot import memory_map as mm
 from alttp_bot.catalogue import Category
 from alttp_bot.emulator import Button
@@ -237,6 +239,25 @@ def test_wary_steers_a_walk_and_leaves_other_presses_alone() -> None:
     calm = Wary()
     calm.look(game())
     assert calm.steer(game(), grid, Button.RIGHT) == Button.RIGHT and calm.dodges == 0
+
+
+def test_link_is_not_held_still_by_something_that_keeps_still(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A resting keese ahead, and every way off to the side no better than
+    # standing still: waiting for it to move would be waiting for ever.
+    grid, state = room(ARENA), game()
+    resting = still(40, 0)
+    wary = Wary()
+    wary.threats = (resting,)
+    monkeypatch.setattr("alttp_bot.threat.dodge", lambda *args: Button.NONE)
+    # He waits a second first: a guard keeps still a moment before it strikes.
+    held = [wary.steer(state, grid, Button.RIGHT) for _ in range(61)]
+    assert held == [Button.NONE] * 60 + [Button.RIGHT]
+    # Something on the move is another matter: standing still may let it go by.
+    x, y, width, height = resting.box
+    wary.threats = (Threat(0, "rat", (x, y, width, height), -1.0, 0.0),)
+    assert all(wary.steer(state, grid, Button.RIGHT) == Button.NONE for _ in range(100))
 
 
 def test_an_arrow_across_the_way_is_dodged_on_the_made_up_game() -> None:

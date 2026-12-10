@@ -108,6 +108,10 @@ class Emulator(Protocol):
         ...
 
 
+SAVE_DOMAIN = "CARTRAM"
+"""The cartridge's save data, as BizHawk names it."""
+
+
 class BizHawkEmulator:
     """The real game, running in BizHawk and driven over the Lua bridge."""
 
@@ -186,6 +190,14 @@ class BizHawkEmulator:
 
     def reset(self) -> None:
         self._frame = self.bridge.reset()
+
+    def read_save(self) -> bytes:
+        """The cartridge's save data: the three files."""
+        return self.bridge.read(SAVE_DOMAIN, 0, self.bridge.domains()[SAVE_DOMAIN])
+
+    def write_save(self, data: bytes) -> None:
+        """Put save data back as it was. For runs and tests, never while the bot plays."""
+        self.bridge.write(SAVE_DOMAIN, 0, data)
 
     def set_speed(self, percent: int) -> None:
         """100 is real time; 6400 is as fast as BizHawk will go."""

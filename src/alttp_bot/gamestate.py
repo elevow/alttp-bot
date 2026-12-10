@@ -290,6 +290,8 @@ class Link:
     """Where the game has the sword, right and down from Link; None with the sword away."""
     spin_charge: int = 0
     """Counts up while the sword is held out. A spin attack is ready at `mm.SPIN_READY`."""
+    near_pit: bool = False
+    """At a pit's edge or falling in, as the game's pit counter says."""
 
     @property
     def swinging(self) -> bool:
@@ -601,6 +603,7 @@ class GameState:
                 bunny=value(mm.BUNNY) != 0,
                 dashing=value(mm.DASHING) != 0,
                 falling=value(mm.PIT_FALL) >= 2,
+                near_pit=value(mm.PIT_FALL) != 0,
                 speed_mode=value(mm.LINK_SPEED),
                 stair_drag=value(mm.STAIR_DRAG) != 0,
                 wading=value(mm.WADING) != 0,
@@ -709,15 +712,13 @@ class GameState:
         """The game would act on a button press this frame, as Link.
 
         False on every screen but play, and false within play while Link is out
-        of the player's hands: thrown back, reeling, or hopping off a ledge.
+        of the player's hands: thrown back, reeling, hopping off a ledge, or
+        at a pit's edge. The game can leave him in its pit handler with no pit
+        near, as its pit counter says; he walks as ever then.
         """
         link = self.link
-        return (
-            self.screen is Screen.PLAY
-            and link.action in _FREE_ACTIONS
-            and link.recoil == 0
-            and link.hurt_timer == 0
-        )
+        free = link.action in _FREE_ACTIONS or (link.action == mm.LINK_PIT and not link.near_pit)
+        return self.screen is Screen.PLAY and free and link.recoil == 0 and link.hurt_timer == 0
 
     def sprite(self, slot: int) -> Sprite | None:
         """The sprite in a slot, or None if the slot is empty."""

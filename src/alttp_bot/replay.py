@@ -10,10 +10,22 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Self
 
-from alttp_bot.emulator import WRAM_SIZE, WRAM_START, Button, Emulator, EmulatorError, MemoryRange
+from alttp_bot.emulator import (
+    WRAM_SIZE,
+    WRAM_START,
+    BizHawkEmulator,
+    Button,
+    Emulator,
+    EmulatorError,
+    MemoryRange,
+)
 from alttp_bot.states import StateLibrary, file_sha256
 
 _FORMAT = "alttp-bot replay 1"
+
+POWER_ON = "power-on"
+"""The `state` of a replay that starts with the console reset, not from a savestate.
+Such a replay carries the save data it started with."""
 
 type InputRun = tuple[Button, int]
 """Buttons, and how many frames in a row they were held."""
@@ -38,6 +50,8 @@ class Replay:
     scenario: str = ""
     success: bool | None = None
     note: str = ""
+    save_data: bytes = b""
+    """The cartridge's save data at the start, for a replay from power-on."""
 
     @property
     def frames(self) -> int:
@@ -49,7 +63,7 @@ class Replay:
                 yield buttons
 
     def save(self, path: Path) -> None:
-        data = {
+        data: dict[str, object] = {
             "format": _FORMAT,
             "scenario": self.scenario,
             "state": self.state,
@@ -60,6 +74,8 @@ class Replay:
             "final_wram_sha256": self.final_wram_sha256,
             "inputs": [[buttons.value, count] for buttons, count in self.inputs],
         }
+        if self.save_data:
+            data["save"] = self.save_data.hex()
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(data) + "\n", encoding="utf-8")
 
@@ -77,6 +93,7 @@ class Replay:
                 scenario=data["scenario"],
                 success=data["success"],
                 note=data["note"],
+                save_data=bytes.fromhex(data.get("save", "")),
             )
         except OSError as exc:
             raise ReplayError(f"could not read {path}: {exc.strerror}") from None
@@ -142,7 +159,16 @@ class InputRecorder:
 
 
 def start_replay(emulator: Emulator, library: StateLibrary, replay: Replay) -> None:
-    """Load the savestate a replay starts from, refusing one that has since changed."""
+    """Load the savestate a replay starts from, refusing one that has since changed.
+
+    A replay from power-on puts the save data back as it was and resets the console.
+    """
+    if replay.state == POWER_ON:
+        if not isinstance(emulator, BizHawkEmulator):
+            raise ReplayError("a replay from power-on needs the real game")
+        emulator.write_save(replay.save_data)
+        emulator.reset()
+        return
     path = library.path(replay.state)
     if file_sha256(path) != replay.state_sha256:
         raise ReplayError(
