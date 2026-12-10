@@ -13,6 +13,7 @@ from alttp_bot.newgame import LINKS_HOUSE, LINKS_HOUSE_DESCRIPTION, start_new_ga
 from alttp_bot.rom import verify_rom
 from alttp_bot.states import StateLibrary
 from foes import build_foes
+from tiers import set_reliability
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -22,15 +23,37 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=False,
         help="run tests that need a live BizHawk instance",
     )
+    parser.addoption(
+        "--reliability",
+        action="store_true",
+        default=False,
+        help="with --emulator, repeat scenarios as often as the issues' bars ask (hours)",
+    )
+    parser.addoption(
+        "--journeys",
+        action="store_true",
+        default=False,
+        help="with --emulator, also play the long end-to-end journeys",
+    )
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    set_reliability(config.getoption("--reliability"))
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    if config.getoption("--emulator"):
+    if not config.getoption("--emulator"):
+        skip = pytest.mark.skip(reason="needs a live emulator; pass --emulator to run")
+        for item in items:
+            if "needs_emulator" in item.keywords:
+                item.add_marker(skip)
         return
-    skip = pytest.mark.skip(reason="needs a live emulator; pass --emulator to run")
+    if config.getoption("--journeys") or config.getoption("--reliability"):
+        return
+    long = pytest.mark.skip(reason="a long journey; pass --journeys or --reliability to run")
     for item in items:
-        if "needs_emulator" in item.keywords:
-            item.add_marker(skip)
+        if "journey" in item.keywords:
+            item.add_marker(long)
 
 
 @pytest.fixture(scope="session")

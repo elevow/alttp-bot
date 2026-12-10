@@ -236,6 +236,7 @@ def test_a_journey_that_overruns_is_stopped_logged_and_can_be_replayed(
     assert again.replay.inputs == result.replay.inputs
 
 
+@pytest.mark.journey
 def test_the_journey_scenario_reaches_the_castle(
     fixtures: StateLibrary, emulator: BizHawkEmulator, library: StateLibrary
 ) -> None:

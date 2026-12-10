@@ -38,6 +38,7 @@ from alttp_bot.survival import HEART
 from alttp_bot.tiles import OverworldTables, TileReader
 from alttp_bot.transitions import Entrances
 from alttp_bot.world import WorldGraph, load_graph
+from tiers import bar
 
 pytestmark = pytest.mark.needs_emulator
 
@@ -73,9 +74,10 @@ def kinds(executor: Executor, kind: str) -> list[str]:
 def test_the_three_steps_run_end_to_end_every_time(
     emulator: BizHawkEmulator, library: StateLibrary, name: str
 ) -> None:
-    report = run_scenario(emulator, library, SCENARIOS[name], repeat=RUNS)
-    assert report.successes == RUNS, [result.error for result in report.results]
-    for run in range(RUNS):
+    wanted = bar(RUNS, RUNS)
+    report = run_scenario(emulator, library, SCENARIOS[name], repeat=wanted.runs)
+    assert report.successes == wanted.runs, [result.error for result in report.results]
+    for run in range(wanted.runs):
         started = [event["goal"] for event in events(report, run, "goal")]
         failed = events(report, run, "goal_failed")
         assert (

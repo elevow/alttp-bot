@@ -21,6 +21,7 @@ from alttp_bot.rooms import read_room
 from alttp_bot.scenarios import ITEM_ERRANDS, SCENARIOS
 from alttp_bot.states import StateLibrary
 from alttp_bot.tiles import OverworldTables, TileReader
+from tiers import bar
 
 pytestmark = pytest.mark.needs_emulator
 
@@ -41,12 +42,13 @@ def did(report: ScenarioReport, run: int) -> list[dict[str, Any]]:
 def test_each_item_works_19_times_in_20(
     kits: StateLibrary, emulator: BizHawkEmulator, library: StateLibrary, name: str
 ) -> None:
-    report = run_scenario(emulator, library, SCENARIOS[name], repeat=RUNS)
+    wanted = bar(RUNS, NEEDED)
+    report = run_scenario(emulator, library, SCENARIOS[name], repeat=wanted.runs)
     errors = [result.error for result in report.results if not result.success]
-    assert report.successes >= NEEDED, errors
+    assert report.successes >= wanted.needed, errors
     assert min(result.frames for result in report.results if result.success) > 60
 
-    for run in range(RUNS):
+    for run in range(wanted.runs):
         if not report.results[run].success:
             continue
         events = did(report, run)

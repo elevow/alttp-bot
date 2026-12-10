@@ -21,6 +21,7 @@ from alttp_bot.states import StateLibrary
 from alttp_bot.tactics import Battle, tactic
 from alttp_bot.tiles import OverworldTables, TileReader
 from foes import FOES
+from tiers import bar
 
 pytestmark = pytest.mark.needs_emulator
 
@@ -41,11 +42,12 @@ def did(report: ScenarioReport, run: int) -> list[dict[str, Any]]:
 def test_each_enemy_is_dealt_with_18_times_in_20(
     foes: StateLibrary, emulator: BizHawkEmulator, library: StateLibrary, name: str
 ) -> None:
-    report = run_scenario(emulator, library, SCENARIOS[name], repeat=RUNS)
+    wanted = bar(RUNS, NEEDED)
+    report = run_scenario(emulator, library, SCENARIOS[name], repeat=wanted.runs)
     errors = [result.error for result in report.results if not result.success]
-    assert report.successes >= NEEDED, errors
+    assert report.successes >= wanted.needed, errors
 
-    for run in range(RUNS):
+    for run in range(wanted.runs):
         if not report.results[run].success:
             continue
         last = did(report, run)[-1]
@@ -68,9 +70,14 @@ def test_the_shield_and_the_stand_off_keep_link_whole(
 ) -> None:
     # Fought plainly, the archer cost 8 health a fight and the trooper 5, with a death in 20.
     for name in ("tactic_archer", "tactic_trooper"):
-        report = run_scenario(emulator, library, SCENARIOS[name], repeat=10)
-        lost = [did(report, run)[-1]["lost"] for run in range(10) if report.results[run].success]
-        assert len(lost) >= 9
+        wanted = bar(10, 9)
+        report = run_scenario(emulator, library, SCENARIOS[name], repeat=wanted.runs)
+        lost = [
+            did(report, run)[-1]["lost"]
+            for run in range(wanted.runs)
+            if report.results[run].success
+        ]
+        assert len(lost) >= wanted.needed
         assert sum(lost) <= 16, (name, lost)
 
 

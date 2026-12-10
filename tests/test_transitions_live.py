@@ -169,6 +169,7 @@ def test_a_hole_is_found_once_its_bush_is_lifted_and_link_drops_through(
     assert way_back(arrival, exits_here(emulator, tiles, entrances)) is None
 
 
+@pytest.mark.journey
 def test_the_tour_from_the_house_to_the_castle(
     fixtures: StateLibrary, emulator: BizHawkEmulator, library: StateLibrary
 ) -> None:

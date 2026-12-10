@@ -49,10 +49,14 @@ uv run alttp-bot launch              # start BizHawk with the game and the bridg
 ```sh
 uv run pytest             # tests that do not need an emulator
 uv run pytest --emulator  # also run tests that drive a live BizHawk (starts it if needed)
+uv run pytest --emulator --journeys     # and the long end-to-end journeys
+uv run pytest --emulator --reliability  # and every scenario as often as its issue's bar asks
 uv run ruff check         # lint
 uv run ruff format        # format
 uv run mypy               # type check
 ```
+
+The live tests come in three tiers. `--emulator` runs each repeated scenario three times, two to succeed (or all three where the issue asks for every run), and leaves out the long journeys: it is the everyday check, and took 51 minutes. With `--journeys` it is about an hour and a half. `--journeys` adds the seven tests that play long stretches of the game, from the cold-boot opening to power-on to the sanctuary. `--reliability` runs everything, with each scenario repeated as often as its issue's bar asks and the power-on run's replay checked; it takes about three and a half hours, and is for closing an issue or a milestone.
 
 Bot code talks to the game through the [`Emulator` interface](docs/emulator.md), which has a real implementation and a replay-based fake for tests. Underneath, a small Lua script inside BizHawk speaks the [bridge protocol](docs/bridge-protocol.md).
 

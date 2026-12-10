@@ -29,6 +29,7 @@ from alttp_bot.tiles import OverworldTables, TileReader
 from alttp_bot.transitions import Entrances
 from alttp_bot.world import having, load_graph
 from test_goals_live import die
+from tiers import bar
 
 pytestmark = pytest.mark.needs_emulator
 
@@ -59,13 +60,14 @@ def kit() -> Kit:
     return Kit(TileReader(OverworldTables.load(rom)), load_graph(), Entrances.load(rom))
 
 
+@pytest.mark.journey
 def test_from_a_cold_boot_link_reaches_his_uncle_and_has_a_sword(
     bridge: Bridge, empty_cartridge: Callable[[], None]
 ) -> None:
     """The issue's test: 20 runs out of 20."""
     emulator = BizHawkEmulator(bridge)
     failed, frames = [], []
-    for run in range(RUNS):
+    for run in range(bar(RUNS, RUNS).runs):
         empty_cartridge()
         opening = play_opening(emulator, kit(), idle=run * 37)
         state = GameState.read(emulator)

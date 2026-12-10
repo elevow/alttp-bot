@@ -24,11 +24,11 @@ from alttp_bot.tiles import OverworldTables, TileReader
 from alttp_bot.transitions import Entrances
 from alttp_bot.world import load_graph
 from test_goals_live import die
+from tiers import bar
 
 pytestmark = pytest.mark.needs_emulator
 
-RUNS = 10
-WANTED = 9  # the issue's bar: Zelda freed in at least 9 runs of 10
+RUNS, WANTED = 10, 9  # the issue's bar: Zelda freed in at least 9 runs of 10
 TALK = "talk to whoever is in Zelda's cell"
 
 
@@ -45,12 +45,14 @@ def chests(executor: Executor) -> list[str]:
     ]
 
 
+@pytest.mark.journey
 @pytest.mark.parametrize("name", ["free_zelda", "free_zelda_every_chest"])
 def test_zelda_is_freed_from_the_post_sword_checkpoint(
     emulator: BizHawkEmulator, library: StateLibrary, name: str
 ) -> None:
-    report = run_scenario(emulator, library, SCENARIOS[name], repeat=RUNS)
-    assert report.successes >= WANTED, [result.error for result in report.results]
+    wanted = bar(RUNS, WANTED)
+    report = run_scenario(emulator, library, SCENARIOS[name], repeat=wanted.runs)
+    assert report.successes >= wanted.needed, [result.error for result in report.results]
 
 
 def test_the_keys_come_from_what_the_bot_did_and_chests_wait_unless_asked(
@@ -104,11 +106,13 @@ def test_after_dying_in_the_dungeon_it_goes_on_to_zelda(
 # --- the escape ---
 
 
+@pytest.mark.journey
 def test_zelda_is_taken_to_the_sanctuary_from_the_rescue_checkpoint(
     emulator: BizHawkEmulator, library: StateLibrary
 ) -> None:
-    report = run_scenario(emulator, library, SCENARIOS["escape"], repeat=RUNS)
-    assert report.successes >= WANTED, [result.error for result in report.results]
+    wanted = bar(RUNS, WANTED)
+    report = run_scenario(emulator, library, SCENARIOS["escape"], repeat=wanted.runs)
+    assert report.successes >= wanted.needed, [result.error for result in report.results]
 
 
 def test_the_lamp_and_the_keys_on_the_way_out_are_read_from_what_was_done(

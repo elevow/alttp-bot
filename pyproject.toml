@@ -43,4 +43,5 @@ pythonpath = ["tests"]
 addopts = "--strict-markers"
 markers = [
     "needs_emulator: test drives a real BizHawk instance; skipped unless --emulator is given",
+    "journey: a long end-to-end live test; skipped unless --journeys or --reliability is given",
 ]
