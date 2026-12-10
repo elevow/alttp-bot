@@ -201,6 +201,7 @@ def looking(region: str | None, *owned: str) -> Look:
     state = SimpleNamespace(
         inventory=SimpleNamespace(owned=dict.fromkeys(owned, 1), keys=0, big_key=False),
         follower=0,
+        progress=1,
     )
     return cast(Look, SimpleNamespace(region=region, state=state, have=frozenset(), place="x"))
 

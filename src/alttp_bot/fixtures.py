@@ -77,8 +77,9 @@ CASTLE = "castle"
 THRONE = "throne"
 CELLS = "cells"
 LAMP = "lamp"
+ZELDA = "zelda"
 # In the order they are built: a route may start from a savestate an earlier one makes.
-ROUTES = (CASTLE, THRONE, CELLS, LAMP)
+ROUTES = (CASTLE, THRONE, CELLS, LAMP, ZELDA)
 
 
 def _check_end(route: Route, state: GameState) -> None:

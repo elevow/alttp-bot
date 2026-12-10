@@ -693,6 +693,10 @@ class Reach:
         frames = self.frames_to(x, y, layer)
         return None if frames is None else Spot((x, y), self.nav._layer(layer), facing, frames)
 
+    def spot_at(self, point: Point, layer: int, facing: Facing) -> Spot | None:
+        """Standing on a given point, facing a given way, if it can be reached."""
+        return self._spot(point[0], point[1], layer, facing)
+
     def door_spot(self, door: Door) -> Spot | None:
         """The nearest place inside the room in front of a door, facing it."""
         inward = _INWARD[door.side]

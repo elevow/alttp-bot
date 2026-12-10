@@ -1,22 +1,28 @@
 """The world graph: reading it, planning across it, and telling regions apart."""
 
+from types import SimpleNamespace
+from typing import cast
+
 import pytest
 
 from alttp_bot import memory_map as mm
 from alttp_bot.cli import main
 from alttp_bot.emulator import Button
 from alttp_bot.fixtures import ROUTES, load_route
-from alttp_bot.gamestate import GameState, Plane
-from alttp_bot.journey import Clearing, Traveller
+from alttp_bot.gamestate import GameState, Plane, Position
+from alttp_bot.journey import Clearing, Traveller, shut_shutter
 from alttp_bot.newgame import LINKS_HOUSE
 from alttp_bot.pathfinding import NavGrid
+from alttp_bot.rooms import Door, RoomObjects, Side
 from alttp_bot.tiles import ROOM_TILES, TileGrid, TileReader, room_grid
 from alttp_bot.transitions import Exit, ExitKind
 from alttp_bot.world import (
     Blocked,
     Clear,
+    Edge,
     GraphError,
     Plan,
+    Shifting,
     Unlocking,
     having,
     load_graph,
@@ -245,6 +251,12 @@ def test_the_big_key_of_the_dungeon_link_is_in_and_zelda_following_are_read_too(
     assert having(state(follower=mm.FOLLOWER_ZELDA)) == {"zelda_following"}
 
 
+def test_zelda_rescued_is_read_from_how_far_the_story_has_gone() -> None:
+    assert "zelda_rescued" not in having(state(progress=1))
+    assert "zelda_rescued" in having(state(progress=mm.PROGRESS_ZELDA_RESCUED))
+    assert "zelda_rescued" in having(state(progress=3))
+
+
 LOCKED = SMALL.replace(
     'needs = ["small_key", ["lamp", "fire_rod"]]',
     'first = [{ unlock = 2 }]\nneeds = ["small_key"]',
@@ -261,6 +273,24 @@ def test_an_edge_can_unlock_a_door_or_open_a_gate_first() -> None:
     assert "      unlock door 2" in text.splitlines()
     with pytest.raises(GraphError, match="unlock takes the number of a door"):
         parse_graph(LOCKED.replace("{ unlock = 2 }", '{ unlock = "two" }'))
+
+
+def test_an_edge_can_push_or_pull_something_first() -> None:
+    pushed = parse_graph(LOCKED.replace("{ unlock = 2 }", '{ push = [716, 2608], to = "right" }'))
+    assert pushed.edges[2].first == (Shifting((716, 2608), Button.RIGHT),)
+    pulled = parse_graph(
+        LOCKED.replace("{ unlock = 2 }", '{ pull = [1360, 376], to = "down", far = 4 }')
+    )
+    assert pulled.edges[2].first == (Shifting((1360, 376), Button.DOWN, pull=True, far=4),)
+    text = plan(pulled.route("cave", "vault", ["small_key"])).describe(pulled)
+    assert "      pull down from (1360,376)" in text.splitlines()
+    for wrong in (
+        "{ push = [1, 2] }",
+        '{ push = [1, 2], to = "north" }',
+        '{ pull = [1, 2], to = "up", by = 3 }',
+    ):
+        with pytest.raises(GraphError, match="takes where Link stands"):
+            parse_graph(LOCKED.replace("{ unlock = 2 }", wrong))
 
 
 def test_a_door_once_opened_needs_no_key() -> None:
@@ -452,7 +482,7 @@ def test_the_command_line_lists_the_graph_and_plans_across_it(
     assert "links_house          room 0104     Link's house" in listing
     assert "    ok -> house_yard           by door 0" in listing
     assert "       -> castle_bridge        by edge right  needs zelda_rescued" in listing
-    assert "47 regions, 81 edges, 47 of them checked" in listing and "problem" not in listing
+    assert "47 regions, 81 edges, 55 of them checked" in listing and "problem" not in listing
 
     assert main(["graph", "route", "links_house", "throne_room", "--have", "sword, lamp"]) == 0
     steps = capsys.readouterr().out
@@ -465,3 +495,22 @@ def test_the_command_line_lists_the_graph_and_plans_across_it(
     assert "without: sword" in capsys.readouterr().out
     assert main(["graph", "route", "links_house", "the_moon"]) == 1
     assert "no region called 'the_moon'" in capsys.readouterr().err
+
+
+# --- shutters ---
+
+
+def test_a_shut_shutter_is_what_stands_in_the_way_of_a_door_edge() -> None:
+    def door(slot: int, kind: int, side: Side, open_: bool) -> Door:
+        return Door(slot, kind, side, 0, Position(Plane.UNDERWORLD, X0, Y0), open_)
+
+    shut = door(1, 0x44, Side.SOUTH, False)
+    room = cast(RoomObjects, SimpleNamespace(doors=(door(0, 0x1C, Side.NORTH, False), shut)))
+    assert shut_shutter(room, Edge("a", "b", "door", slot=1)) is shut
+    assert shut_shutter(room, Edge("a", "b", "door", side=Button.DOWN)) is shut
+    assert (
+        shut_shutter(room, Edge("a", "b", "door", slot=0)) is None
+    )  # a locked door, not a shutter
+    assert shut_shutter(room, Edge("a", "b", "door", side=Button.UP)) is None
+    assert shut_shutter(room, Edge("a", "b", "stairs")) is None
+    assert shut_shutter(None, Edge("a", "b", "door", slot=1)) is None

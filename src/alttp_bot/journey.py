@@ -16,11 +16,11 @@ from dataclasses import dataclass
 from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import GameState, Screen
-from alttp_bot.interact import Action, Gate, Unlock
+from alttp_bot.interact import Action, Gate, Shift, Unlock
 from alttp_bot.movement import BUTTON, Outcome, Turner
 from alttp_bot.pathfinding import NavGrid, Navigator, Reach, sprite_boxes
 from alttp_bot.recovery import Recovery, Watchdog
-from alttp_bot.rooms import RoomObjects, read_room
+from alttp_bot.rooms import Door, DoorKind, RoomObjects, Side, read_room
 from alttp_bot.runlog import Trace
 from alttp_bot.states import StateLibrary
 from alttp_bot.tiles import TileGrid, TileReader
@@ -31,10 +31,13 @@ from alttp_bot.world import (
     Edge,
     Need,
     Plan,
+    Shifting,
+    Step,
     Unlocking,
     WorldGraph,
     having,
     need_text,
+    step_text,
     unlocking_text,
 )
 
@@ -44,6 +47,14 @@ _LOOK = 300  # frames to wait for a place to be readable before giving up
 _TALK = 900  # frames of text boxes on one edge before giving up
 _TAP = (2, 6)  # a text box wants A pressed for 2 frames, then let go for 6
 _BUDGET = (3, 1200)  # an edge gets this many times its estimate, and this many frames more
+_APPROACHES = 2  # times a shut shutter is walked up to before the edge is given up
+_SHUTTER_WAIT = 60  # frames given a shutter to open once Link is in front of it
+_PUSH = {
+    Side.NORTH: Button.UP,
+    Side.SOUTH: Button.DOWN,
+    Side.WEST: Button.LEFT,
+    Side.EAST: Button.RIGHT,
+}
 
 
 class Clearing:
@@ -155,6 +166,28 @@ class Opening:
         return buttons
 
 
+class Shifter:
+    """Pushes or pulls what an edge names, as `Clearing` clears a bush."""
+
+    def __init__(self, shifting: Shifting) -> None:
+        way = next(facing for facing, button in BUTTON.items() if button is shifting.way)
+        self.action = Shift(shifting.at, way, pull=shifting.pull, far=shifting.far)
+        self.problem: str | None = None
+        self.reason = step_text(shifting)
+        self.reread = False
+
+    @property
+    def done(self) -> bool:
+        return self.action.done
+
+    def update(self, state: GameState, grid: TileGrid | None) -> Button:
+        buttons = self.action.update(state, grid)
+        self.reread, self.reason = self.action.reread, self.action.reason
+        if self.action.done:
+            self.problem = self.action.problem
+        return buttons
+
+
 class Traveller:
     """Follows a plan, one frame at a time.
 
@@ -204,8 +237,8 @@ class Traveller:
         """What was done about being stuck, in order."""
         self.watchdog: Watchdog | None = None
         """The budget of the edge being taken."""
-        self._clears: list[Clear | Unlocking] | None = None
-        self._clearing: Clearing | Opening | None = None
+        self._clears: list[Step] | None = None
+        self._clearing: Clearing | Opening | Shifter | None = None
         self._crossing: Crosser | None = None
         self._navigator: Navigator | None = None
         self._waited = 0
@@ -214,6 +247,9 @@ class Traveller:
         self._stuck: tuple[str, bool] | None = None
         self._retried: set[Edge] = set()
         self._shut: set[Edge] = set()
+        self._approach: Navigator | None = None
+        self._approached = 0
+        self._standing = 0
 
     @property
     def edge(self) -> Edge | None:
@@ -241,9 +277,27 @@ class Traveller:
 
     def _drop(self) -> None:
         """Forget everything about the try at the edge in hand."""
-        self._clears = self._clearing = self._crossing = self._navigator = None
-        self._talked = self._told = 0
+        self._clears = self._clearing = self._crossing = self._navigator = self._approach = None
+        self._talked = self._told = self._approached = self._standing = 0
         self.watchdog = None
+
+    def _approaching(self, state: GameState, grid: TileGrid) -> Button:
+        """Walk up to a shut shutter, then wait a moment for it to open."""
+        assert self._approach is not None
+        if not self._approach.done:
+            buttons = self._approach.update(state, grid, sprite_boxes(state))
+            if self._approach.reread:
+                self.tiles.invalidate()
+            self.reason = self._approach.reason
+            if not self._approach.done:
+                return buttons
+        self._standing += 1
+        self.reason = "waiting for the shutter to open"
+        if self._standing < _SHUTTER_WAIT:
+            return Button.NONE
+        self._approach, self._standing = None, 0
+        self.tiles.invalidate()
+        return Button.NONE
 
     def _give_up(self, problem: str, retry: bool = True) -> Button:
         """The edge in hand did not work. Decide what next once Link can look round."""
@@ -304,6 +358,17 @@ class Traveller:
         self.done = self.taken == len(self.edges)
         self.reason = f"in {region.name}"
         return Button.NONE
+
+    def _exit_open(self, emulator: Emulator, state: GameState, grid: TileGrid, edge: Edge) -> bool:
+        """Whether the edge's exit can be reached from where Link stands now."""
+        if edge.kind is None:
+            return False
+        self.tiles.invalidate()
+        grid = self.tiles.update(emulator, state) or grid
+        link = state.link
+        reach = NavGrid(grid).reach((link.x, link.y, link.layer))
+        room = read_room(emulator, state, grid) if state.is_indoors else None
+        return edge.choose(find_exits(reach, state, room, self.entrances)) is not None
 
     def _already_open(
         self, emulator: Emulator, state: GameState, grid: TileGrid, edge: Edge
@@ -397,7 +462,11 @@ class Traveller:
             self.reason = self._clearing.reason
             if not self._clearing.done:
                 return buttons
-            if self._clearing.problem:
+            if self._clearing.problem and not (
+                isinstance(self._clearing, Shifter) and self._exit_open(emulator, state, grid, edge)
+            ):
+                # A push or pull that seemed to move nothing may have done its work
+                # before: a lever stays pulled. If the way is open, it did.
                 return self._give_up(self._clearing.problem)
             if isinstance(self._clearing, Opening) and not any(
                 isinstance(each, Unlocking) for each in self._clears or ()
@@ -408,6 +477,10 @@ class Traveller:
             return Button.NONE
         if self._clears:
             first = self._clears.pop(0)
+            if isinstance(first, Shifting):
+                self._clearing = Shifter(first)
+                self.target = first.at
+                return Button.NONE
             if isinstance(first, Unlocking):
                 room = read_room(emulator, state, grid) if state.is_indoors else None
                 self._clearing = Opening(first, state, room)
@@ -434,15 +507,39 @@ class Traveller:
                 return self._give_up(f"did not get there: {self._navigator.reason}")
             return self._arrived(state, grid)
 
+        if self._approach is not None:
+            return self._approaching(state, grid)
         reach = NavGrid(grid).reach((link.x, link.y, link.layer))
         room = read_room(emulator, state, grid) if state.is_indoors else None
         exit_ = edge.choose(find_exits(reach, state, room, self.entrances))
         if exit_ is None:
+            door = shut_shutter(room, edge)
+            spot = reach.door_spot(door) if door is not None else None
+            if door is not None and spot is not None and self._approached < _APPROACHES:
+                # A shutter that opens once Link is in its part of the room: go up to it.
+                self._approached += 1
+                self._approach = Navigator(spot.point, spot.layer, tolerance=4)
+                self.target = spot.point
+                self.reason = f"going up to the shut door {door.slot}"
+                return Button.NONE
             return self._give_up(f"no such {edge.by} can be reached from here", retry=False)
         self._crossing = self.cross(exit_, room) if self.cross else Crossing(exit_)
         self.target = exit_.spot
         self.reason = self._crossing.reason
         return Button.NONE
+
+
+def shut_shutter(room: RoomObjects | None, edge: Edge) -> Door | None:
+    """The shut shutter the edge goes through, if that is what is in the way."""
+    if room is None or edge.by != "door":
+        return None
+    for door in room.doors:
+        if door.open or door.kind is not DoorKind.SHUTTER:
+            continue
+        if edge.slot not in (None, door.slot) or edge.side not in (None, _PUSH[door.side]):
+            continue
+        return door
+    return None
 
 
 @dataclass(frozen=True)

@@ -23,6 +23,7 @@ from alttp_bot.emulator import Button, Emulator, EmulatorError
 from alttp_bot.gamestate import GameState, Screen
 from alttp_bot.goals import (
     Executor,
+    Go,
     Goal,
     Kit,
     Look,
@@ -327,13 +328,25 @@ class Check:
     """The chest to open, by its slot in the room."""
     fight: bool = False
     """Fight what is in the room and pick up what it leaves. With neither this
-    nor a chest, there is someone to talk to."""
+    nor a chest nor `go`, there is someone to talk to."""
+    go: bool = False
+    """Only get there: arriving is what makes it, as at the sanctuary, where
+    a scene plays on the way in."""
 
     def goal(self, graph: WorldGraph) -> Goal:
         if self.chest is not None:
             return open_chest(graph, self.region, self.chest)
         if self.fight:
             return clear_room(graph, self.region)
+        if self.go:
+            region = self.region
+            return Goal(
+                f"go into {graph.region(region).name}",
+                task=lambda look: Go(region),
+                budget=3000,
+                tries=2,
+                lasting=True,
+            )
         return talk_to(graph, self.region)
 
 

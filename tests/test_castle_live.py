@@ -1,8 +1,9 @@
-"""Down through the castle's dungeon to Zelda, against the real game. Run with `pytest --emulator`.
+"""Down through the castle's dungeon to Zelda and out to the sanctuary, against the real game.
 
-Every run starts from `castle_uncle`, the moment after Link's uncle has given
-him the sword. The death is brought about by the test. Everything else is the
-bot's own doing.
+Run with `pytest --emulator`. The rescue starts from `castle_uncle`, the
+moment after Link's uncle has given him the sword, and the escape from
+`zelda_rescued`, the moment Zelda starts to follow him. The death is brought
+about by the test. Everything else is the bot's own doing.
 """
 
 from collections.abc import Callable
@@ -10,7 +11,7 @@ from collections.abc import Callable
 import pytest
 
 from alttp_bot import memory_map as mm
-from alttp_bot.castle import free_zelda
+from alttp_bot.castle import escape, free_zelda
 from alttp_bot.config import load_config
 from alttp_bot.emulator import BizHawkEmulator, Button
 from alttp_bot.gamestate import GameState
@@ -98,3 +99,29 @@ def test_after_dying_in_the_dungeon_it_goes_on_to_zelda(
     assert killed and executor.deaths == 1
     assert executor.problem is None, executor.log
     assert GameState.read(emulator).follower == mm.FOLLOWER_ZELDA
+
+
+# --- the escape ---
+
+
+def test_zelda_is_taken_to_the_sanctuary_from_the_rescue_checkpoint(
+    emulator: BizHawkEmulator, library: StateLibrary
+) -> None:
+    report = run_scenario(emulator, library, SCENARIOS["escape"], repeat=RUNS)
+    assert report.successes >= WANTED, [result.error for result in report.results]
+
+
+def test_the_lamp_and_the_keys_on_the_way_out_are_read_from_what_was_done(
+    emulator_at: Callable[[str], BizHawkEmulator],
+) -> None:
+    """The checkpoint has no lamp, and the shelf will not move without one."""
+    emulator = emulator_at("zelda_rescued")
+    assert "lamp" not in GameState.read(emulator).inventory.owned
+    finds = Finds()
+    executor = pursue(emulator, Executor(escape(load_graph(), finds), kit()))
+    assert executor.problem is None, executor.log
+    state = GameState.read(emulator)
+    assert state.progress >= mm.PROGRESS_ZELDA_RESCUED and state.follower == 0
+    got = [set(find.got) for find in finds.made]
+    assert any("lamp" in each for each in got) and sum("keys" in each for each in got) >= 2
+    assert finds.made[0].check.startswith("open chest")  # nothing else could be reached first

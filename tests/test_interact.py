@@ -17,6 +17,7 @@ from alttp_bot.interact import (
     OpenChest,
     Pull,
     Push,
+    Shift,
     StepOn,
     Talk,
     Under,
@@ -58,6 +59,18 @@ def play(game: ThingGame, action: Action | Fighter, frames: int = 2000) -> list[
         game.step(buttons)
         current = GameState.read(game)
     return reasons
+
+
+def play_buttons(game: ThingGame, action: Action, frames: int = 2000) -> list[Button]:
+    """Carry an action out on the made-up game. Gives the buttons it held, frame by frame."""
+    pressed: list[Button] = []
+    for _ in range(frames):
+        buttons = action.update(GameState.read(game), game.grid)
+        if action.done:
+            break
+        pressed.append(buttons)
+        game.step(buttons)
+    return pressed
 
 
 def tile(game: ThingGame, column: int, row: int) -> int:
@@ -260,6 +273,36 @@ def test_a_block_with_no_way_to_its_far_side_is_a_problem() -> None:
     action = Push(corner(1, 10), Facing.RIGHT)
     play(game, action)
     assert action.problem is not None and action.problem.startswith("no way to the block")
+
+
+def test_a_shift_walks_from_where_it_is_told_until_link_has_moved_far_enough() -> None:
+    game = ThingGame(ARENA, START)
+    block = game.put("block", 10, 10)
+    x, y = corner(10, 10)
+    action = Shift((x - 16, y - 8), Facing.RIGHT, far=8)
+    play(game, action)
+    assert action.problem is None and game.pushes == [Facing.RIGHT]
+    assert (block.column, block.row) == (12, 10)
+
+
+def test_a_shift_that_moves_nothing_is_given_up() -> None:
+    game = ThingGame(ARENA, START)
+    game.put("block", 10, 10, ways=frozenset({Facing.LEFT}))
+    x, y = corner(10, 10)
+    action = Shift((x - 16, y - 8), Facing.RIGHT)
+    play(game, action)
+    assert action.problem is not None and action.problem.startswith("nothing moved")
+    assert game.pushes == []
+
+
+def test_a_pull_takes_hold_with_a_and_then_walks_back_holding_it() -> None:
+    game = ThingGame(ARENA, START)
+    x, y = corner(10, 10)
+    action = Shift((x, y), Facing.DOWN, pull=True, far=4)
+    pressed = play_buttons(game, action)
+    holding = pressed[pressed.index(Button.A) :]
+    assert action.problem is None
+    assert holding[0] == Button.A and Button.A | Button.DOWN in holding
 
 
 # --- locked doors ---

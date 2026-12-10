@@ -376,6 +376,12 @@ def read_room(emulator: Emulator, state: GameState, grid: TileGrid) -> RoomObjec
     doors = []
     opened = mm.DOORS_OPEN.decode(doors_open)
     count = min(mm.DOOR_COUNT.decode(door_count) // 2, mm.DOOR_TYPES.count)
+    if count == 0:
+        # The game uses the count's word for other things too: it is 0 once Link has
+        # stood in a doorway or read a text box. The list itself is still whole, and
+        # ends at the first empty place.
+        maps = _words(door_maps)
+        count = next((slot for slot, tilemap in enumerate(maps) if not tilemap), len(maps))
     for slot, (kind, tilemap, side) in enumerate(
         zip(_words(door_types), _words(door_maps), _words(door_sides), strict=True)
     ):

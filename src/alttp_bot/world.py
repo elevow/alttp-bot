@@ -45,6 +45,17 @@ def unlocking_text(unlocking: "Unlocking") -> str:
     return f"unlock door {unlocking.slot}"
 
 
+def step_text(step: "Clear | Unlocking | Shifting") -> str:
+    if isinstance(step, Unlocking):
+        return unlocking_text(step)
+    if isinstance(step, Shifting):
+        verb = "pull" if step.pull else "push"
+        x, y = step.at
+        return f"{verb} {_SIDE_NAMES[step.way]} from ({x},{y})"
+    x, y = step.block
+    return f"{'cut' if step.cut else 'lift'} the bush at ({x},{y})"
+
+
 def need_text(need: Need) -> str:
     return need if isinstance(need, str) else " or ".join(need)
 
@@ -70,6 +81,21 @@ class Unlocking:
     slot: int | None = None
     gate: Point | None = None
 
+
+@dataclass(frozen=True)
+class Shifting:
+    """Something to push or pull before an edge can be taken. Link stands at `at`
+    and walks `way`, or holds A and pulls `way`, until he has moved `far` pixels
+    that way: a block or shelf has moved, or a lever has been pulled."""
+
+    at: Point
+    way: Button
+    pull: bool = False
+    far: int = 8
+
+
+type Step = Clear | Unlocking | Shifting
+"""One thing to do before an edge can be taken."""
 
 _KEYS = ("small_key", "big_key")
 
@@ -105,8 +131,8 @@ class Edge:
     """The direction Link walks to go through, when that picks the exit out."""
     at: Point | None = None
     """Where the exit is, when there are several of a kind."""
-    first: tuple[Clear | Unlocking, ...] = ()
-    """What to do before it can be taken: bushes to clear, doors to unlock."""
+    first: tuple[Step, ...] = ()
+    """What to do before it can be taken: bushes to clear, doors to unlock, things to push."""
     needs: tuple[Need, ...] = ()
     frames: int = DEFAULT_FRAMES
     checked: bool = False
@@ -188,12 +214,8 @@ class Plan:
     def describe(self, graph: "WorldGraph") -> str:
         lines = [f"From {graph.region(self.start).name}:"]
         for number, edge in enumerate(self.edges, 1):
-            for clear in edge.first:
-                if isinstance(clear, Unlocking):
-                    lines.append(f"      {unlocking_text(clear)}")
-                    continue
-                x, y = clear.block
-                lines.append(f"      {'cut' if clear.cut else 'lift'} the bush at ({x},{y})")
+            for each in edge.first:
+                lines.append(f"      {step_text(each)}")
             how = "walk" if edge.kind is None else f"take the {str(edge).split(' by ')[1]}"
             mark = "" if edge.checked else "  (not checked)"
             lines.append(f"  {number:>2}. {how} to {graph.region(edge.target).name}{mark}")
@@ -361,8 +383,9 @@ def having(state: GameState) -> frozenset[str]:
     """The names of what Link has, read from the game: his items, and the keys he holds.
 
     `small_key` is any small key of the dungeon he is in, `big_key` its big key.
-    `zelda_following` is read too, from who follows him. Other events are not
-    read: pass those to `route` yourself.
+    `zelda_following` is read too, from who follows him, and `zelda_rescued`
+    from how far the story has gone. Other events are not read: pass those to
+    `route` yourself.
     """
     names = set(state.inventory.owned)
     if state.inventory.keys:
@@ -371,6 +394,8 @@ def having(state: GameState) -> frozenset[str]:
         names.add("big_key")
     if state.follower == mm.FOLLOWER_ZELDA:
         names.add("zelda_following")
+    if state.progress >= mm.PROGRESS_ZELDA_RESCUED:
+        names.add("zelda_rescued")
     return frozenset(names)
 
 
@@ -445,8 +470,11 @@ def _edge(raw: Mapping[str, Any]) -> Edge:
         raise GraphError(f"{where} has fields that are not known: {', '.join(sorted(unknown))}")
     if "side" in raw and raw["side"] not in _SIDES:
         raise GraphError(f"{where}: side must be one of {', '.join(_SIDES)}")
-    first: list[Clear | Unlocking] = []
+    first: list[Step] = []
     for clear in raw.get("first", []):
+        if isinstance(clear, dict) and ("push" in clear or "pull" in clear):
+            first.append(_shifting(clear, where))
+            continue
         if (
             not isinstance(clear, dict)
             or len(clear) != 1
@@ -454,7 +482,8 @@ def _edge(raw: Mapping[str, Any]) -> Edge:
         ):
             raise GraphError(
                 f"{where}: each thing to do first is {{lift = [x, y]}}, {{cut = ...}}, "
-                "{unlock = door number} or {gate = [x, y]}"
+                "{unlock = door number}, {gate = [x, y]}, or "
+                '{push = [x, y], to = "up"} or {pull = ...}, with far = pixels if need be'
             )
         ((verb, block),) = clear.items()
         if verb == "unlock":
@@ -477,6 +506,22 @@ def _edge(raw: Mapping[str, Any]) -> Edge:
         frames=int(raw.get("frames", DEFAULT_FRAMES)),
         checked=bool(raw.get("checked", False)),
         note=str(raw.get("note", "")),
+    )
+
+
+def _shifting(raw: dict[str, Any], where: str) -> Shifting:
+    verb = "pull" if "pull" in raw else "push"
+    unknown = set(raw) - {verb, "to", "far"}
+    if unknown or raw.get("to") not in _SIDES:
+        raise GraphError(
+            f"{where}: {verb} takes where Link stands, to = one of {', '.join(_SIDES)}, "
+            "and far = pixels if need be"
+        )
+    return Shifting(
+        _point(raw[verb], f"{where}'s {verb}"),
+        _SIDES[raw["to"]],
+        pull=verb == "pull",
+        far=int(raw.get("far", 8)),
     )
 
 

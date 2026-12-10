@@ -96,7 +96,7 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `dungeon` | `$7E040C` | 1 | Dungeon number, always even, or FF when not in a dungeon. See the DUNGEON_ values | `DUNGEON` | yes |
 | `object_count` | `$7E042C` | 2 | Twice the number of pots, blocks and torches in this room | `MANIPINDEX` | yes |
 | `torches_lit` | `$7E045A` | 1 | How many torches are lit in the room | `LIGHT` | no |
-| `door_count` | `$7E0460` | 2 | Twice the number of doors in this room | `DOORX` | yes |
+| `door_count` | `$7E0460` | 2 | Twice the number of doors in this room, as the room is loaded. Used for other things after | `DOORX` | yes |
 | `chest_count` | `$7E0496` | 2 | Twice the number of chests in this room | `CHESTX` | yes |
 | `torch_timers` | `$7E04F0` | 16 x 1 | Not 0 while a torch Link lit is burning | `TORCHTM0` | no |
 | `object_values` | `$7E0500` | 16 x 2 | What each pot or block is: 1111 a pot, 0 to 5 a push block and what it is doing | `MANIPTYPE` | yes |

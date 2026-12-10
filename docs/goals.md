@@ -90,7 +90,7 @@ An interrupt takes over from the task in hand and hands control back. Each frame
 | `Mend` | Health is low and the room has a heart lying in it or a pot to lift | Gets health back, once for each visit to a place |
 | `Fight` | An enemy the [tactics table](tactics.md) gives the sword for is within 28 pixels, or stands in the only way to where the task is heading | Fights that one enemy |
 
-While an interrupt runs, the goal stack ends in `interrupt: …` and no goal's budget is counted down. Afterwards the task in hand is thrown away and made afresh from where Link now stands, because it was planned from where he stood before. The same interrupt then waits 60 frames before it may take over again, or 300 if it ended with a problem.
+While an interrupt runs, the goal stack ends in `interrupt: …` and no goal's budget is counted down. Afterwards the task in hand is thrown away and made afresh from where Link now stands, because it was planned from where he stood before. A new task waits until Link can be moved; if a text box is what holds him, the executor presses past it while it waits. The same interrupt then waits 60 frames before it may take over again, or 300 if it ended with a problem.
 
 A task can refuse interrupts. A fight does, so a fight is never interrupted by another.
 

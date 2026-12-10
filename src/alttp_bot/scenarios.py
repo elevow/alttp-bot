@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from alttp_bot import memory_map as mm
-from alttp_bot.castle import free_zelda
+from alttp_bot.castle import escape, free_zelda
 from alttp_bot.catalogue import Category
 from alttp_bot.combat import Fighter
 from alttp_bot.config import load_config
@@ -1232,6 +1232,10 @@ def _zelda_follows(state: GameState, executor: Executor) -> bool:
     return state.follower == mm.FOLLOWER_ZELDA
 
 
+def _zelda_rescued(state: GameState, executor: Executor) -> bool:
+    return state.progress >= mm.PROGRESS_ZELDA_RESCUED
+
+
 GOAL_ERRANDS: dict[str, tuple[str, str, Pursuit, int]] = {
     "fetch_house_chest": (
         "Three goals in a row from outside Link's house: go in, open the chest, come back out",
@@ -1250,6 +1254,12 @@ GOAL_ERRANDS: dict[str, tuple[str, str, Pursuit, int]] = {
         "castle_uncle",
         Pursuit(lambda graph: free_zelda(graph, every_chest=True), _zelda_follows, vanilla=False),
         36000,
+    ),
+    "escape": (
+        "From Zelda's cell, with her following, out through the sewers to the sanctuary",
+        "zelda_rescued",
+        Pursuit(lambda graph: escape(graph), _zelda_rescued, vanilla=False),
+        45000,
     ),
     "fetch_house_chest_fault": (
         "The same three goals, with the first try at the chest made to fail half way to it",

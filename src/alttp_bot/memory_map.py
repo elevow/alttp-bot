@@ -733,7 +733,12 @@ SPAWN_POINT = _add(
 )
 SAVED_WORLD = _add("saved_world", 0x7EF3CA, 1, "SAVEWORLD", "40 in the Dark World, else 0")
 DOOR_COUNT = _add(
-    "door_count", 0x7E0460, 2, "DOORX", "Twice the number of doors in this room", verified=True
+    "door_count",
+    0x7E0460,
+    2,
+    "DOORX",
+    "Twice the number of doors in this room, as the room is loaded. Used for other things after",
+    verified=True,
 )
 DOOR_TYPES = _add(
     "door_types",
@@ -813,6 +818,7 @@ TORCH_TIMERS = _add(
 TORCHES_LIT = _add("torches_lit", 0x7E045A, 1, "LIGHT", "How many torches are lit in the room")
 FOLLOWER = _add("follower", 0x7EF3CC, 1, "FOLLOWER", "Who follows Link; 0 for nobody")
 FOLLOWER_ZELDA = 0x01  # seen on the real game once she was spoken to in her cell
+PROGRESS_ZELDA_RESCUED = 2  # seen on the real game once the priest had spoken in the sanctuary
 
 # --- Save data: what has been done where ---
 

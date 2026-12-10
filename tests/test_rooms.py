@@ -118,6 +118,13 @@ def test_object_values_have_kinds() -> None:
     assert object_kind(0x9999) is ObjectKind.OTHER
 
 
+def test_the_doors_are_read_when_the_count_has_been_used_for_something_else() -> None:
+    memory = house_memory()
+    memory.words(mm.DOOR_COUNT, 0)  # as after Link has stood in a doorway or read a text box
+    room = read_room(memory, HOUSE, HOUSE_GRID)  # type: ignore[arg-type]
+    assert [door.slot for door in room.doors] == [0]
+
+
 def test_reading_links_house() -> None:
     room = read_room(house_memory(), HOUSE, HOUSE_GRID)  # type: ignore[arg-type]
     assert room.room == HOUSE_ROOM and room.flags.value == 0x0002

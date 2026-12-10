@@ -618,6 +618,7 @@ class _Frame:
 
 
 _GUARD = 200  # goals that may be dealt with on one frame without a button being pressed
+_TAP = (2, 6)  # a text box wants A pressed for 2 frames, then let go for 6
 
 
 class Executor:
@@ -665,6 +666,7 @@ class Executor:
         self._stack = [_Frame(goal)]
         self._interrupt: tuple[str, Task, Interrupt | None] | None = None
         self._rested: dict[Interrupt, int] = {}
+        self._tapped = 0
 
     # --- what it is doing ---
 
@@ -856,6 +858,16 @@ class Executor:
         self._note("resume", f"after: {what}", after=what, problem=task.problem or "")
         return Button.NONE
 
+    def _wait(self, look: Look, reason: str) -> Button:
+        """Wait for Link to be free, pressing past any text box that holds him."""
+        if look.state.screen is not Screen.DIALOG:
+            self.reason = reason
+            return Button.NONE
+        # Someone speaks between one task and the next, as Zelda does on the way.
+        self.reason = "pressing past a text box"
+        self._tapped += 1
+        return Button.A if (self._tapped - 1) % sum(_TAP) < _TAP[0] else Button.NONE
+
     def _advance(self, look: Look) -> Button:
         for _ in range(_GUARD):
             if not self._stack:
@@ -865,8 +877,7 @@ class Executor:
             goal = frame.goal
             if not frame.started:
                 if not look.ready and not goal.anywhere:
-                    self.reason = "waiting to look round"
-                    return Button.NONE
+                    return self._wait(look, "waiting to look round")
                 if goal.lasting and goal.name in self.achieved:
                     self._complete(look, how="done before")
                     continue
@@ -895,8 +906,7 @@ class Executor:
                     continue
             if goal.met is not None:
                 if not look.ready and not goal.anywhere:
-                    self.reason = f"waiting to see whether it is so: {goal.name}"
-                    return Button.NONE
+                    return self._wait(look, f"waiting to see whether it is so: {goal.name}")
                 if not goal.met(look):
                     self._failed(look, depth, "it was carried out, but is not so")
                     continue

@@ -28,6 +28,7 @@ A randomizer puts any item in any chest, under any pot and in any guard's pocket
 | `Lift` | The top left corner of a pot, bush, rock or sign | Stands against it, walks into it for 6 frames, lifts it with A and throws it with A | `lifted`, `under` |
 | `Lift(cut=True)` | The same, for a bush | Cuts it with the sword | `under` |
 | `Push` | A block's corner and a direction | Goes to the far side and walks into it until he has followed it 8 pixels | `pushed` |
+| `Shift` | Where to stand, a direction, how far, and whether to pull | Stands there and walks that way, or holds A and pulls that way, until Link has moved that far; then waits a moment for what moved to come to rest. For the throne room's shelf, the sewer's block and the lever behind the sanctuary | |
 | `Unlock` | A small-key or big-key [door](rooms.md) | Walks into it and stops when it has opened. He does not go through | `opened` |
 | `Gate` | The top left of a big-key lock that is not a door, such as Zelda's cell's | Walks into it until its tiles, which are a chest's, are gone | `opened` |
 | `Pull` | A lever's sprite slot | Stands below it, takes hold with A and walks backwards | `pulled` |
@@ -36,7 +37,7 @@ A randomizer puts any item in any chest, under any pot and in any guard's pocket
 | `Drops` | Nothing | Picks up everything lying on Link's layer, nearest first, and presses past a text box that comes with one, as the big key's does | `taken`, `left` |
 | `Talk` | A person's sprite slot | Stands beside them, presses A, and presses past the text to the end | `spoke`, `times` |
 
-`liftables(grid)` lists the bushes, rocks and signs in a grid; `signs=True` gives the signs only. Pots indoors come from the room's list. `pickups(state)` lists what is lying on Link's layer, nearest first.
+`liftables(grid)` lists the bushes, rocks and signs in a grid; `signs=True` gives the signs only. Pots indoors come from the room's list. `pickups(state)` lists what is lying on Link's layer, nearest first. `Collect` stands where Link touches a pickup, his head included, as it is for the game: a key that fell against a wall is taken from below it.
 
 Every action ends with a `problem` if there is no way to the spot, if Link dies, or if it has not finished in 900 frames.
 

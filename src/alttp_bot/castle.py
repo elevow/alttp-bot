@@ -11,9 +11,10 @@ be reached, unless every chest on the way is asked for.
 """
 
 from collections.abc import Sequence
+from dataclasses import replace
 
-from alttp_bot.goals import Goal
-from alttp_bot.opening import Check, Finds, find
+from alttp_bot.goals import Goal, Handling, Look
+from alttp_bot.opening import Check, Finds, find, noted
 from alttp_bot.runlog import Trace
 from alttp_bot.world import WorldGraph
 
@@ -51,4 +52,59 @@ def free_zelda(
         every_chest=every_chest,
         budget=40000,
         trace=trace,
+    )
+
+
+ESCAPE_CHECKS = (
+    Check("sewer_water_2", fight=True),
+    Check("sanctuary", go=True),  # the scene that plays on the way in is what counts
+    Check("zelda_cell", chest=0),
+    Check("sewer_key", chest=0),
+)
+"""The checks on the way from Zelda's cell to the sanctuary: the rats in the
+flooded sewer, the priest, and the chests that can be reached on the way."""
+
+SANCTUARY_CHEST = Check("sanctuary", chest=0)
+
+
+def _go_on_without(look: Look, problem: str, failures: int) -> Handling:
+    """The chest is tried like any other, but Zelda is safe either way."""
+    return Handling.RETRY if failures < 2 else Handling.SKIP
+
+
+def escape(
+    graph: WorldGraph,
+    finds: Finds | None = None,
+    *,
+    checks: Sequence[Check] = ESCAPE_CHECKS,
+    every_chest: bool = False,
+    trace: Trace | None = None,
+) -> Goal:
+    """Take Zelda from the castle to the sanctuary, and open the chest there.
+
+    The way is through the throne room and the sewers. The shelf behind the
+    throne moves only when Zelda follows and Link has the lamp, and two doors
+    in the sewers are locked. Without what they need, the checks that can be
+    reached are made until it is had. Arriving is met when the game says Zelda
+    is rescued. The chest is tried twice and then gone on without: the priest
+    stands below it, and the bot does not always find the way round him.
+    """
+    finds = finds if finds is not None else Finds()
+    there = find(
+        graph,
+        "zelda_rescued",
+        checks,
+        finds,
+        name="take Zelda to the sanctuary",
+        every_chest=every_chest,
+        budget=60000,
+        trace=trace,
+    )
+    chest = replace(noted(SANCTUARY_CHEST.goal(graph), finds, trace), on_fail=_go_on_without)
+    return Goal(
+        "escape with Zelda to the sanctuary",
+        parts=(there, chest),
+        budget=70000,
+        tries=1,
+        anywhere=True,
     )

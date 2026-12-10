@@ -29,6 +29,8 @@ Positions are in the same [world coordinates](gamestate.md#positions) as everyth
 
 ## Doors
 
+The doors are read from the list the game makes when the room loads. The word beside it that says how many there are is used for other things later: it reads 0 once Link has stood in a doorway or read a text box. Then the list is read up to its first empty place.
+
 | Field | Meaning |
 |---|---|
 | `slot` | The door's number in the room |

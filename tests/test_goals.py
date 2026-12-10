@@ -9,6 +9,7 @@ import pytest
 
 from alttp_bot import goals
 from alttp_bot.emulator import Button
+from alttp_bot.gamestate import Screen
 from alttp_bot.goals import (
     Act,
     Checkpoints,
@@ -690,3 +691,18 @@ def test_fighting_a_room_needs_link_to_be_in_it() -> None:
 
 def goals_graph() -> WorldGraph:
     return load_graph()
+
+
+# --- text boxes between tasks ---
+
+
+def test_a_text_box_that_holds_link_between_tasks_is_pressed_past() -> None:
+    game = GoalGame(ARENA, START)
+    executor = Executor(waiting("a"), kit(game))
+    talking = cast(Look, SimpleNamespace(state=SimpleNamespace(screen=Screen.DIALOG)))
+    pressed = [executor._wait(talking, "waiting to look round") for _ in range(16)]
+    assert pressed[:2] == [Button.A, Button.A] and pressed[2:8] == [Button.NONE] * 6
+    assert pressed[8] == Button.A and executor.reason == "pressing past a text box"
+    held = cast(Look, SimpleNamespace(state=SimpleNamespace(screen=Screen.CUTSCENE)))
+    assert executor._wait(held, "waiting to look round") == Button.NONE
+    assert executor.reason == "waiting to look round"

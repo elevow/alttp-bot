@@ -20,7 +20,7 @@ from alttp_bot import memory_map as mm
 from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import Facing, GameState, Screen, Sprite
-from alttp_bot.movement import BUTTON, VECTOR, Outcome, Point, Turner
+from alttp_bot.movement import BUTTON, OPPOSITE, VECTOR, Outcome, Point, Turner
 from alttp_bot.pathfinding import NavGrid, Navigator, Reach, Spot, sprite_boxes
 from alttp_bot.rooms import Chest, Door, DoorKind, Side, Switch
 from alttp_bot.tiles import TILE, Terrain, TileGrid, TileReader, terrain
@@ -454,6 +454,73 @@ class Push(Action):
         return BUTTON[self.direction]
 
 
+# --- shoving and pulling ---
+
+_STILL = 150  # frames of pushing or pulling without Link moving before it is given up
+_SETTLE = 24  # frames left alone after a push or pull, for what moved to come to rest
+
+
+class Shift(Action):
+    """Pushes or pulls something from where Link stands, until he has moved `far` pixels.
+
+    For a push Link stands at `at` facing `way` and walks that way: into a
+    block, or a shelf that slides along in front of him. For a pull he faces
+    the other way, holds A to take hold, and then holds A and `way`. He moves
+    as the thing does, so his own position says how far it has gone. If he
+    has not moved for 150 frames it ends with a problem: the thing will not
+    move, or not yet. Once far enough it lets go, and waits a moment for what
+    moved to come to rest before it is done.
+    """
+
+    timeout = 1800
+
+    def __init__(self, at: Point, way: Facing, pull: bool = False, far: int = 8) -> None:
+        super().__init__()
+        self.at = at
+        self.way = way
+        self.pull = pull
+        self.far = far
+        verb = "pulling" if pull else "pushing"
+        self.what = f"{verb} {way.name.lower()} from ({at[0]},{at[1]})"
+        self._best = 0
+        self._still = 0
+        self._held = 0
+        self._resting = 0
+
+    def _choose(self, reach: Reach, state: GameState) -> Spot | None:
+        facing = OPPOSITE[self.way] if self.pull else self.way
+        found = [
+            spot for layer in (0, 1) if (spot := reach.spot_at(self.at, layer, facing)) is not None
+        ]
+        return min(found, key=lambda spot: spot.frames) if found else None
+
+    def _act(self, state: GameState, grid: TileGrid | None) -> Button:
+        walking = self._arrive(state, grid)
+        if walking is not None or self.done:
+            return walking or Button.NONE
+        vx, vy = VECTOR[self.way]
+        link = state.link
+        along = (link.x - self.at[0]) * vx + (link.y - self.at[1]) * vy
+        if along >= self.far or self._resting:
+            self._resting += 1
+            self.reason = "letting what moved come to rest"
+            if self._resting < _SETTLE:
+                return Button.NONE
+            self.reread = True
+            return self._finish(state, f"done {self.what}")
+        if along > self._best:
+            self._best, self._still = along, 0
+        self._still += 1
+        if self._still > _STILL:
+            return self._fail(f"nothing moved {self.what}")
+        self.reason = self.what
+        way = BUTTON[self.way]
+        if not self.pull:
+            return way
+        self._held += 1
+        return Button.A if self._held <= _GRAB else Button.A | way
+
+
 # --- locked doors ---
 
 _LEAN = 90  # frames of walking into a locked door before it is given up
@@ -830,7 +897,11 @@ def _far(goal: Point, sprite: Sprite, by: int) -> bool:
 
 
 def over(reach: Reach, box: Box, layer: int) -> Point | None:
-    """Where Link can stand with his body over a box: as near its middle as he can get."""
+    """Where Link can stand touching a box: as near its middle as he can get.
+
+    His head counts, as it does for the game: a key that fell against a wall
+    is taken by standing below it.
+    """
     x, y, width, height = box
     ideal = (x + width // 2 - 8, y + height // 2 - 16)
     inset = (min(4, width // 2 - 1), min(4, height // 2 - 1))
@@ -844,7 +915,7 @@ def over(reach: Reach, box: Box, layer: int) -> Point | None:
         touches = (
             px < inner[0] + inner[2]
             and inner[0] < px + 16
-            and py + 8 < inner[1] + inner[3]
+            and py < inner[1] + inner[3]
             and inner[1] < py + 24
         )
         if touches and reach.frames_to(px, py, layer) is not None:

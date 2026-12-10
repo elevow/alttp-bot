@@ -1,10 +1,11 @@
-# The castle: down to Zelda's cell
+# The castle: down to Zelda's cell, and out to the sanctuary
 
-[`castle.py`](../src/alttp_bot/castle.py) takes Link from the moment his uncle gives him the sword, through the castle and down its dungeon, to Zelda's cell, and talks to her. It is done when the game says she follows him.
+[`castle.py`](../src/alttp_bot/castle.py) takes Link from the moment his uncle gives him the sword, through the castle and down its dungeon, to Zelda's cell, and talks to her. That is `free_zelda`, done when the game says she follows him. Then `escape` takes the two of them back up to the throne room, behind the shelf there, through the sewers and into the sanctuary. It is done when the game says she is rescued.
 
 ```sh
 uv run alttp-bot scenario run free_zelda --repeat 10
 uv run alttp-bot scenario run free_zelda_every_chest --repeat 10
+uv run alttp-bot scenario run escape --repeat 10
 ```
 
 ## The way down
@@ -61,10 +62,71 @@ The live tests in `tests/test_castle_live.py` check the issue's bar (at least 9 
 
 One fix came out of these runs. When getting clear of an enemy, Link would sometimes pick a spot on the very edge of the room he had just entered. Walking there took him back over the edge into the room before, and the journey failed and had to be planned again. [Getting clear](survival.md) now keeps 24 pixels off a room's edges.
 
+## Out to the sanctuary
+
+The escape starts from a new checkpoint, `zelda_rescued`: Link in the cell block, Zelda following, the moment after she was spoken to. It is made the way the others are, by replaying a recorded route, [`routes/zelda.json`](../src/alttp_bot/routes/zelda.json). The route is the bot's own rescue from `castle_uncle`, recorded. It opened no chest, so Link has no lamp.
+
+The way out was walked in the game a room at a time.
+
+| Region | Room | What is there |
+|---|---|---|
+| `throne_room` | 0051 | Two blue guards, and a shelf in front of the door north |
+| `sewer_entry` | 0041 | Dark. Rats, and stairs down |
+| `sewer_dark` | 0042 | Dark. Six snakes, and two staircases |
+| `sewer_key` | 0032 | Snakes and keese, a chest, a locked door north |
+| `sewer_water_1` | 0022 | Dark, with water. A door west |
+| `sewer_water_2` | 0021 | Rats and keese, one of the rats carrying a key, and a locked door north |
+| `sewer_levers` | 0011 | Rats. The middle of three blocks below the stairs north slides up. Behind two cracked walls, three chests |
+| `sanctuary_back` | 0002 | Two levers on the wall and a shutter south. The right lever opens it |
+| `sanctuary` | 0012 | The priest, a scene with Zelda, and a chest |
+
+What it took:
+
+- **Pushing and pulling on the way.** An edge can say `first = [{ push = [x, y], to = "right", far = 44 }]`: Link stands at that point and walks that way until he has gone `far` pixels, because what he pushes moves with him. `{ pull = [x, y], to = "down" }` does the same holding A, for a lever. [`Shift`](interact.md#the-actions) does it, and waits a moment after for what moved to come to rest. The shelf, the block and the lever are all done this way. The distances were found in the game: the shelf slides 34 pixels and stops, and Link walks 15 before he touches it.
+- **The shelf wants the lamp.** The game's own code moves the shelf only when Zelda is following, Link owns the lamp and is not dashing, and he walks into it from the left. So the edge needs `zelda_following` and `lamp`. Without the lamp the shelf does not move, which is what the checkpoint found.
+- **Shutters that open when Link comes near.** Coming back up through the north-west room, its two shutters were shut with no guard left in it. They open once Link is in that part of the room. The traveller now walks up to a shut shutter and waits there for it before it gives the edge up. See [the journey](world.md#following-a-route).
+- **The room's doors, read again.** The word the game keeps the room's door count in is used for other things once Link has stood in a doorway or read a text box: it reads 0. The doors are then read from the list itself, which is still whole. Before that, a door Link had just unlocked was nowhere, and so was the lever room's shutter.
+- **A key against a wall.** The rat's key can fall where its middle is in the wall. The game counts Link's head when he walks onto a pickup, so [`over`](interact.md#the-actions) now does too, and he takes it standing below.
+- **A lever that is already down.** Link moves only a few pixels when he pulls the lever, and sometimes fewer than the step waits for. The shutter opened all the same, but the step said it had failed, and every try after it pulled at a lever that was already down. A push or pull that seems to move nothing is now let pass when the edge's exit can be reached afterwards.
+- **Text boxes between tasks.** Zelda speaks in the lever room, and once as a fight ended. The executor waits for Link to be free before it starts the next task, and nothing pressed A. It now presses past a text box while it waits.
+- **Zelda rescued as something Link has.** `having(state)` gives `zelda_rescued` once the game's story value is 2 or more.
+
+The dark rooms needed nothing. The bot reads the map from memory, and the dark does not hide that. The edge into them still needs the lamp, as the game expects.
+
+### Checks on the way out
+
+`escape(graph)` is a `find` for `zelda_rescued`, then the sanctuary's chest. Its checks are:
+
+- fight what is in the flooded sewer, west, and pick up what it leaves;
+- go into the sanctuary (a new kind of check, `Check(region, go=True)`: arriving is what makes it, since the scene plays on the way in);
+- the chest in Zelda's cell;
+- the chest in the sewer's key room.
+
+From the checkpoint nothing but a chest can be reached: the shelf needs the lamp. So the chest in Zelda's cell is opened first, and it gives the lamp. The key room's door is then the next thing in the way, so its chest is opened, and gives a key. That reaches the rats, whose key reaches the sanctuary. As in the castle, nothing here says what any check gives: it is all read from the game as it happens.
+
+The sanctuary's chest is tried twice and then gone on without. The priest stands below it. The only way to it is round under him and up its left side, and the bot's boxes for people are larger than what stops Link, so it does not find that way. Zelda is rescued either way.
+
+### How the escape was checked
+
+Every run starts from `zelda_rescued`, the checkpoint in the cell block with Zelda freed and following, with the bot playing everything from there to the end of the priest's talk:
+
+| | reached the sanctuary | frames | deaths | replans |
+| --- | --- | --- | --- | --- |
+| `escape` | 10 of 10 | 16,979 to 25,913 | 3 | 3 |
+
+Three runs each lost Link once on the way, and each went on from where the game put him back and reached the sanctuary. The slowest run, 25,913 frames, was one of them. Every run ended in the sanctuary with the game's progress at 2 and Zelda no longer following.
+
+The live tests in `tests/test_castle_live.py` check the issue's bar (at least 9 of 10 from the checkpoint). They also check that the lamp and the keys on the way out are read from what was done, not assumed.
+
+The first ten runs reached the sanctuary 6 times. Four failed at the lever, which led to the fix for a lever that is already down, above.
+
 ## What falls short
 
 - **The checks are listed by hand.** As in the opening, `CASTLE_CHECKS` is written in the code. They belong in the world graph's data.
 - **Keys are a flag.** The planner knows whether Link holds a small key, not how many, so a route through two locked doors with one key looks open. Here every key is used before the next is found, so it never mattered.
 - **The trooper is fought with the sword.** The walkthrough suggests stunning it with the boomerang or throwing the cell block's pots at it. The sword with the [stand-off](tactics.md) won every time, but it is the fight most likely to cost health. Pots are left for later.
 - **The validator cannot walk the dungeon.** Its edges need keys that only fights give, and the validator does not fight. The edges are marked `checked` because the rescue walked them, end to end, every run.
-- **The escort is only started.** Zelda follows Link at the end. Taking her out is the next issue.
+- **The sanctuary's chest is not opened.** See above. In the game Link can stand 4 pixels left of its middle and open it, coming up its left side.
+- **Dying on the way out is not tried on purpose.** Link died in three of the ten runs and the bot went on each time, but no test kills him in the sewers on purpose, as one does in the room of pits.
+- **The rats' room is slow.** The fight in the flooded sewer has run out its 3,600 frames once before the next try finished it: some of the rats and keese are hard to reach.
+- **Where to push and pull is written in the graph.** The shelf, the block and the lever are found by where Link must stand, not by reading them from the room. The lever room's sprites say which lever is right; the graph says it by place.

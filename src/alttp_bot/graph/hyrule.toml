@@ -433,35 +433,44 @@ vanilla = ["lamp"]  # from the chest in the cell
 [regions.sewer_entry]
 name = "the room behind the throne"
 place = "room 0041"
+anchor = [760, 2496]
 
 [regions.sewer_dark]
 name = "the dark sewer crossroads"
 place = "room 0042"
+anchor = [1449, 2102]
 
 [regions.sewer_key]
 name = "the sewer's key room"
 place = "room 0032"
+anchor = [1272, 1976]
 
 [regions.sewer_water_1]
 name = "the flooded sewer, east"
 place = "room 0022"
+anchor = [1272, 1496]
 
 [regions.sewer_water_2]
 name = "the flooded sewer, west"
 place = "room 0021"
+anchor = [593, 1121]
 
 [regions.sewer_levers]
-name = "the room with the two levers"
+name = "the sewer room with the block"
 place = "room 0011"
+anchor = [888, 984]
 
 [regions.sanctuary_back]
-name = "the passage behind the sanctuary"
+name = "the lever room behind the sanctuary"
 place = "room 0002"
+anchor = [1360, 376]
+layer = 1
 
 [regions.sanctuary]
 name = "the sanctuary"
 place = "room 0012"
-sets = ["zelda_rescued"]
+anchor = [1272, 568]
+sets = ["zelda_rescued"]  # for planning; the game says so once the priest has spoken
 
 [regions.sanctuary_yard]
 name = "outside the sanctuary"
@@ -663,56 +672,78 @@ checked = true
 
 # --- Out through the sewers ---
 
+# Walked from the zelda_rescued checkpoint. The mantle moves only when Zelda
+# follows and Link has the lamp: the game's own code checks both, and Link
+# must walk into it from its left. The dark rooms are crossed by the map in
+# memory, which the dark does not hide; the lamp is asked for there because
+# the game expects it.
+
 [[edges]]
 from = "throne_room"
 to = "sewer_entry"
 by = "door"
 slot = 0
-needs = ["zelda_following"]
-note = "The mantle stands in front of this door until Zelda helps push it."
+first = [{push = [716, 2608], to = "right", far = 44}]
+needs = ["zelda_following", "lamp"]
+frames = 700
+checked = true
+note = "The mantle stands in front of this door. Walking into it from the left slides it right."
 
 [[edges]]
 from = "sewer_entry"
 to = "sewer_dark"
 by = "stairs"
+checked = true
 
 [[edges]]
 from = "sewer_dark"
 to = "sewer_key"
 by = "stairs"
+at = [1272, 2080]
 needs = [["lamp", "fire_rod"]]
-note = "The room is dark. It can be crossed blind, but not by this bot."
+checked = true
 
 [[edges]]
 from = "sewer_key"
 to = "sewer_water_1"
 by = "door"
 side = "up"
+first = [{unlock = 0}]
 needs = ["small_key"]
+checked = true
 
 [[edges]]
 from = "sewer_water_1"
 to = "sewer_water_2"
 by = "door"
 side = "left"
+checked = true
 
 [[edges]]
 from = "sewer_water_2"
 to = "sewer_levers"
 by = "door"
 side = "up"
+first = [{unlock = 0}]
 needs = ["small_key"]
+checked = true
 
 [[edges]]
 from = "sewer_levers"
 to = "sanctuary_back"
 by = "stairs"
+first = [{push = [888, 624], to = "up", far = 20}]
+checked = true
+note = "The middle of the three blocks below the stairs slides up out of the way."
 
 [[edges]]
 from = "sanctuary_back"
 to = "sanctuary"
 by = "door"
 side = "down"
+first = [{pull = [1360, 376], to = "down", far = 4}]
+checked = true
+note = "Of the two levers, the right one opens the shutter. The game names its sprite the correct pull switch."
 
 [[edges]]
 from = "sanctuary"

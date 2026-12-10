@@ -42,7 +42,7 @@ A goal normally waits until Link can be moved before it is started or tested: no
 
 The rest is played without knowing what is where. In the game as it was sold the chest holds the lamp and the uncle gives the sword and shield. A randomizer puts something else in both. So neither is written down anywhere in the bot as a thing to collect.
 
-A `Check` is a place where something may be had, and what has to be done there: a region of the [world graph](world.md), and a chest to open, a room to fight through and pick up after (`fight=True`), or someone to talk to. It says where and how, and never what.
+A `Check` is a place where something may be had, and what has to be done there: a region of the [world graph](world.md), and a chest to open, a room to fight through and pick up after (`fight=True`), a place to go into where arriving is what counts (`go=True`, as at the sanctuary), or someone to talk to. It says where and how, and never what.
 
 ```python
 OPENING_CHECKS = (Check("links_house", chest=0), Check("secret_passage"))
