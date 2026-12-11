@@ -76,4 +76,4 @@ def test_the_summary_counts_successes_and_measures_them() -> None:
 
 def test_an_unknown_run_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["run", "nowhere"]) == 1
-    assert "no run named 'nowhere' (have: escape)" in capsys.readouterr().err
+    assert "no run named 'nowhere' (have: escape, collect)" in capsys.readouterr().err

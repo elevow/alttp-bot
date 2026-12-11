@@ -1,0 +1,249 @@
+"""The collect loop's choosing, go-mode and progress, without the game; and the loop
+played on the seeds' whole placements, where seeds are at hand."""
+
+from pathlib import Path
+
+import pytest
+
+from alttp_bot.collect import (
+    ESCAPE_TARGETS,
+    START,
+    Collecting,
+    Option,
+    Progress,
+    Target,
+    all_targets,
+    choose,
+    fights_first,
+    finishing,
+    go_mode,
+    inventory,
+    item_found,
+    options,
+    place_targets,
+    simulate,
+)
+from alttp_bot.config import load_config
+from alttp_bot.itemids import ITEM_IDS
+from alttp_bot.itemlogic import Inventory, load_logic, read_seed
+from alttp_bot.locations import load_locations, spoiler_for
+from alttp_bot.opening import Check, Find
+from alttp_bot.world import load_graph, parse_graph
+
+LOGIC = load_logic()
+LOCATIONS = {location.name: location for location in load_locations()}
+
+# Three parts of a room in a row; the way from b to c goes one way only.
+GRAPH = parse_graph(
+    """
+format = "alttp-bot graph 1"
+[regions.a]
+place = "room 0001"
+anchor = [16, 16]
+[regions.b]
+place = "room 0001"
+anchor = [64, 16]
+[regions.c]
+place = "room 0001"
+anchor = [112, 16]
+[[edges]]
+from = "a"
+to = "b"
+by = "walk"
+frames = 100
+[[edges]]
+from = "b"
+to = "a"
+by = "walk"
+frames = 100
+[[edges]]
+from = "b"
+to = "c"
+by = "walk"
+frames = 100
+"""
+)
+
+
+def target(region: str, worth: float = 1.0) -> Target:
+    return Target(f"chest in {region}", Check(region, chest=0), worth=worth)
+
+
+# --- what Link has ---
+
+
+def test_a_plain_key_is_named_for_the_dungeon_it_was_found_in() -> None:
+    cell = LOCATIONS["Hyrule Castle - Zelda's Cell"]
+    assert item_found((ITEM_IDS["Key"],), cell) == "KeyH2"
+    assert (
+        item_found((ITEM_IDS["BigKey"],), LOCATIONS["Eastern Palace - Big Key Chest"]) == "BigKeyP1"
+    )
+    assert item_found((ITEM_IDS["KeyH2"],), cell) == "KeyH2"
+    assert item_found((ITEM_IDS["Key"],), LOCATIONS["Link's House"]) == "Key"
+    assert item_found((ITEM_IDS["Lamp"],), cell) == "Lamp"
+    assert item_found((), cell) == "Nothing"
+
+
+def test_the_inventory_is_the_start_and_what_the_places_had_hold() -> None:
+    placement = {"Link's House": "Lamp", "Sanctuary": "Hookshot"}
+    have = inventory(["Link's House"], placement)
+    assert have.has("Lamp") and not have.has("Hookshot")
+    assert have.has("UncleSword") and have.has_health(3)
+
+
+# --- choosing ---
+
+
+def test_the_most_worth_for_the_time_is_chosen() -> None:
+    near, far = target("a"), target("b", worth=1.5)
+    assert choose([Option(near, 0), Option(far, 1000)]) == Option(near, 0)
+    assert choose([Option(near, 0), Option(far, 100)]) == Option(far, 100)
+    assert choose([]) is None
+
+
+def test_what_strands_others_comes_last() -> None:
+    options_ = [Option(target("c"), 0, strands=1), Option(target("a"), 9000)]
+    best = choose(options_)
+    assert best is not None and best.target.check.region == "a"
+
+
+def test_what_is_marked_last_waits_for_everything_else() -> None:
+    end = Target("the end", Check("a", go=True), worth=5.0, last=True)
+    assert choose([Option(end, 0), Option(target("b"), 9000, strands=3)]) == Option(
+        target("b"), 9000, strands=3
+    )
+    assert choose([Option(end, 0)]) == Option(end, 0)
+
+
+def test_options_have_the_walk_and_what_they_would_strand() -> None:
+    open_ = [target("a"), target("b"), target("c")]
+    found = {
+        option.target.check.region: option for option in options(GRAPH, "b", open_, frozenset())
+    }
+    assert found["b"].frames == 0 and found["b"].strands == 0
+    assert found["a"].frames == 100 and found["a"].strands == 0
+    # From c, nothing else can be walked to.
+    assert found["c"].frames == 100 and found["c"].strands == 2
+    best = choose(list(found.values()))
+    assert best is not None and best.target.check.region == "b"
+
+
+def test_what_cannot_be_walked_to_is_no_option() -> None:
+    found = options(GRAPH, "c", [target("a"), target("c")], frozenset())
+    assert [option.target.check.region for option in found] == ["c"]
+
+
+# --- go-mode ---
+
+EVERYTHING = Inventory(
+    [*START, "ProgressiveSword", "ProgressiveSword", "ProgressiveGlove", "ProgressiveGlove"]
+    + ["MoonPearl", "Lamp", "Hookshot", "Hammer", "FireRod", "IceRod", "ProgressiveBow"]
+    + ["ProgressiveBow", "MagicMirror", "OcarinaActive", "Flippers", "PegasusBoots"]
+    + ["CaneOfSomaria", "Cape", "ProgressiveArmor", "BookOfMudora", "Bottle", "Bottle"]
+    + ["HalfMagic", "Bombos", "Ether", "Quake", "BossHeartContainer"] * 1
+    + ["HeartContainer"] * 9
+    + [f"Crystal{n}" for n in range(1, 8)]
+    + ["PendantOfCourage", "PendantOfPower", "PendantOfWisdom", "KeyH2"]
+)
+
+
+def test_at_the_start_the_game_cannot_be_won() -> None:
+    assert not go_mode(LOGIC, Inventory(START), {})
+    assert finishing(LOGIC, Inventory(START), {}) == ()
+
+
+def test_with_everything_but_the_finishing_dungeons_the_game_can_be_won() -> None:
+    assert go_mode(LOGIC, EVERYTHING, {})
+    assert finishing(LOGIC, EVERYTHING, {}) == ("Zelda", "Agahnim", "Agahnim 2", "Ganon")
+
+
+def test_without_a_crystal_the_game_cannot_be_won() -> None:
+    less = EVERYTHING.copy()
+    less.counts["Crystal3"] = 0
+    assert not go_mode(LOGIC, less, {})
+    assert "Ganon" not in finishing(LOGIC, less, {})
+
+
+def test_a_rooms_fight_comes_before_its_chest() -> None:
+    chest, fight = target("a"), Target("guards", Check("a", fight=True))
+    elsewhere = target("b")
+    assert fights_first([chest, fight, elsewhere]) == [fight, elsewhere]
+    assert fights_first([chest, elsewhere]) == [chest, elsewhere]
+
+
+# --- remembering ---
+
+
+def test_progress_is_kept_and_read_back(tmp_path: Path) -> None:
+    path = tmp_path / "progress" / "seed.json"
+    Progress("abc", 1, {"Link's House": "Lamp"}, {"sewer rats": 1}).save(path)
+    back = Progress.load(path, "abc")
+    assert back == Progress("abc", 1, {"Link's House": "Lamp"}, {"sewer rats": 1})
+    assert not path.with_suffix(".tmp").exists()
+
+
+def test_what_was_given_up_is_tried_again_once_more_is_known() -> None:
+    progress = Progress("abc", seen={"Link's House": "Lamp"})
+    progress.give_up("Sanctuary")
+    assert progress.gave_up("Sanctuary")
+    assert not progress.gave_up("Secret Passage")
+    progress.seen["Secret Passage"] = "ThreeBombs"
+    assert not progress.gave_up("Sanctuary")
+
+
+def test_progress_for_another_seed_or_none_is_a_fresh_start(tmp_path: Path) -> None:
+    path = tmp_path / "seed.json"
+    assert Progress.load(path, "abc") == Progress("abc")
+    Progress("abc", 0, {"Link's House": "Lamp"}).save(path)
+    assert Progress.load(path, "xyz") == Progress("xyz")
+
+
+def test_what_checks_gave_is_written_into_the_progress(tmp_path: Path) -> None:
+    graph = load_graph()
+    targets = all_targets(LOCATIONS.values())
+    path = tmp_path / "seed.json"
+    work = Collecting(LOGIC, graph, targets, LOCATIONS, Progress("abc"), store=path)
+    house = Check("links_house", chest=0).goal(graph).name
+    rats = Check("sewer_water_2", fight=True).goal(graph).name
+    cell = Check("zelda_cell", chest=0).goal(graph).name
+    work.finds.made += [
+        Find(house, "room 0104", {}, (ITEM_IDS["Lamp"],)),
+        Find(rats, "room 0032", {"small_key": (0, 1)}),
+        Find(cell, "room 0080", {}, (ITEM_IDS["Key"],)),
+    ]
+    work.note_finds()
+    assert work.progress.seen == {"Link's House": "Lamp", "Hyrule Castle - Zelda's Cell": "KeyH2"}
+    assert work.made == {"sewer rats"}
+    assert Progress.load(path, "abc").seen == work.progress.seen
+    work.note_finds()  # each find is noted once
+    assert work.made == {"sewer rats"}
+
+
+def test_every_place_the_graph_reaches_is_a_target() -> None:
+    named = {target.name: target for target in place_targets(LOCATIONS.values())}
+    assert {"Link's House", "Link's Uncle", "Secret Passage", "Sanctuary"} <= set(named)
+    assert named["Sanctuary"].needs == ("zelda_rescued",)
+    assert {target.place for target in ESCAPE_TARGETS} - {None} <= set(LOGIC.rules)
+
+
+# --- on the seeds ---
+
+SEEDS = sorted(load_config().seeds_dir.glob("*.sfc")) if Path("config.toml").exists() else []
+LOGGED = [seed for seed in SEEDS if spoiler_for(seed).is_file()]
+
+
+@pytest.mark.skipif(not LOGGED, reason="no randomizer seeds with spoiler logs")
+@pytest.mark.parametrize("seed", LOGGED, ids=lambda seed: seed.stem.rsplit("_", 1)[-1])
+def test_the_loop_wins_a_seed_when_every_place_can_be_walked_to(seed: Path) -> None:
+    logged = read_seed(spoiler_for(seed), LOGIC)
+    played = simulate(LOGIC, logged.placement)
+    assert played.won
+    assert played.go_mode_at is not None
+    # Go-mode leaves only the finishing dungeons and the end: no place is had twice.
+    assert len(set(played.order)) == len(played.order)
+    after = played.order[played.go_mode_at :]
+    regions = {LOGIC.region_of[place] for place in after}
+    assert regions <= {"Hyrule Castle Tower", "Ganons Tower", "North East Dark World"}
+    # Every place the log's first two spheres list was had before go-mode.
+    early = {place for place, sphere in logged.playthrough.items() if sphere <= 2}
+    assert early <= set(played.order[: played.go_mode_at])

@@ -329,6 +329,35 @@ def boot_goals(boot: Boot) -> tuple[Goal, ...]:
     )
 
 
+def resume_goals(boot: Boot) -> tuple[Goal, ...]:
+    """The goals that take the game from power-on into a file made before, `boot.slot`,
+    to where Link can act."""
+    return (
+        Goal(
+            "leave the title screen",
+            task=lambda look: Stepping(LeaveTitle()),
+            met=lambda look: look.state.screen not in (Screen.TITLE, Screen.UNKNOWN),
+            budget=1800,
+            anywhere=True,
+        ),
+        Goal(
+            "go on with the file",
+            task=lambda look: Stepping(StartFile(boot)),
+            met=lambda look: in_game(look.state),
+            budget=1800,
+            tries=1,
+            anywhere=True,
+        ),
+        Goal(
+            "get going",
+            task=lambda look: Stepping(GetUp()),
+            met=lambda look: look.state.can_act,
+            budget=6000,
+            anywhere=True,
+        ),
+    )
+
+
 # --- looking for something ---
 
 

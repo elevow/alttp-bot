@@ -1,0 +1,501 @@
+"""The explore-and-collect loop: keep making the checks that can be had until the game can be won.
+
+This is the randomizer's top level. Over and over, with what Link has now:
+
+1. the item logic (`itemlogic`) says which places can be had;
+2. the world graph says which of them the bot can walk to, and how far each is;
+3. the next one is chosen by its worth and the walk to it (`choose`);
+4. the bot goes there, makes the check, and reads what it gave;
+5. what it gave is written down (`Progress`), and the logic is asked again.
+
+When everything that is needed to win is in hand (`go_mode`), the loop makes
+only the checks on the way to the end: the tower Agahnim is in, Ganon's tower,
+and Ganon.
+
+The choosing is kept apart from the playing, so that it can be tried on a
+seed's whole placement without the game (`simulate`): docs/collect.md.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+
+from alttp_bot import memory_map as mm
+from alttp_bot.goals import Goal, Handling, Look, go_to
+from alttp_bot.itemids import item_name
+from alttp_bot.itemlogic import Inventory, Logic
+from alttp_bot.locations import Location
+from alttp_bot.opening import Boot, Check, Finds, noted
+from alttp_bot.runlog import Trace
+from alttp_bot.world import Blocked, Plan, WorldGraph, having
+
+START = ("UncleSword", "BossHeartContainer", "BossHeartContainer", "BossHeartContainer")
+"""What Link has before any check, on the seeds the logic is for: a sword (the
+randomizer's "assured" weapons) and three hearts."""
+
+CHECK_FRAMES = 600
+"""About how long a check takes once there, so that a near check is not worth
+many times a far one."""
+
+DUNGEON = {
+    "Hyrule Castle": "H2",
+    "Castle Tower": "A1",
+    "Eastern Palace": "P1",
+    "Desert Palace": "P2",
+    "Tower Of Hera": "P3",
+    "Dark Palace": "D1",
+    "Swamp Palace": "D2",
+    "Skull Woods": "D3",
+    "Thieves Town": "D4",
+    "Ice Palace": "D5",
+    "Misery Mire": "D6",
+    "Turtle Rock": "D7",
+    "Ganons Tower": "A2",
+}
+"""The randomizer's code for each dungeon, by the area its places are in."""
+
+FINISH = {"Hyrule Castle Tower": ("A1", 2, False), "Ganons Tower": ("A2", 4, True)}
+"""The dungeons on the way to the end, with their code, how many small keys
+they hold, and whether a big key."""
+
+
+# --- what Link has ---
+
+
+def item_found(ids: Sequence[int], location: Location | None) -> str:
+    """The logic's name for what a check gave, from the ids the game handed over.
+
+    A dungeon's own small key, big key, map or compass can be handed over as the
+    plain one (`Key`); it is named for the dungeon the place is in.
+    """
+    if not ids:
+        return "Nothing"
+    name = item_name(ids[0])
+    if name in ("Key", "BigKey", "Map", "Compass") and location is not None:
+        code = DUNGEON.get(location.area)
+        if code is not None:
+            return name + code
+    return name
+
+
+def inventory(
+    had: Iterable[str], placement: Mapping[str, str], start: Iterable[str] = START
+) -> Inventory:
+    """What Link has: what he started with, and what each place he has had holds."""
+    have = Inventory(start)
+    for place in had:
+        if place in placement:
+            have.add(placement[place])
+    return have
+
+
+# --- choosing ---
+
+
+@dataclass(frozen=True)
+class Target:
+    """Something the loop can do: most are a place an item can be, some are not
+    (a fight for a key, a talk), and one is an event (Zelda taken to the sanctuary)."""
+
+    name: str
+    check: Check
+    place: str | None = None
+    """The logic's place it is, if any. It is open only when the logic says the
+    place can be had."""
+    needs: tuple[str, ...] = ()
+    """What else it takes, as `world.having` names things."""
+    unless: tuple[str, ...] = ()
+    """It is done, or no longer wanted, once Link has any of these."""
+    worth: float = 1.0
+    last: bool = False
+    """It is chosen only when nothing else can be: it ends a part of the game, and
+    the way back may be shut after it (the sanctuary, at the end of the escape)."""
+
+
+@dataclass(frozen=True)
+class Option:
+    """A target that is open now, and the walk to it."""
+
+    target: Target
+    frames: int
+    """About how long the walk there takes."""
+    strands: int = 0
+    """How many of the other open targets could not be walked to from there."""
+
+    @property
+    def rate(self) -> float:
+        return self.target.worth / (self.frames + CHECK_FRAMES)
+
+
+def choose(options: Sequence[Option]) -> Option | None:
+    """The next thing to do: one not marked `last` if there is one; of those, one that
+    strands nothing if there is one; and of those, the most worth for the time.
+    Ties go to the first."""
+    if not options:
+        return None
+    return min(options, key=lambda option: (option.target.last, option.strands, -option.rate))
+
+
+def options(
+    graph: WorldGraph,
+    here: str,
+    open_: Sequence[Target],
+    have: frozenset[str],
+) -> list[Option]:
+    """The open targets that can be walked to from `here`, each with its walk and
+    how many of the others it would leave out of reach."""
+    routes: dict[str, Plan] = {}
+    for target in open_:
+        if target.check.region not in routes:
+            route = graph.route(here, target.check.region, have)
+            if isinstance(route, Plan):
+                routes[target.check.region] = route
+    found = []
+    for target in open_:
+        plan = routes.get(target.check.region)
+        if plan is None:
+            continue
+        there = target.check.region
+        strands = len(
+            [
+                other
+                for other in open_
+                if other is not target
+                and other.check.region in routes
+                and isinstance(graph.route(there, other.check.region, plan.have), Blocked)
+            ]
+        )
+        found.append(Option(target, plan.frames, strands))
+    return found
+
+
+def fights_first(open_: Sequence[Target]) -> list[Target]:
+    """Leave out the other targets of a region where a fight is still open: what is
+    to be fought may stand in the way of a chest, and harm Link while he tries."""
+    fighting = {target.check.region for target in open_ if target.check.fight}
+    return [target for target in open_ if target.check.fight or target.check.region not in fighting]
+
+
+# --- go-mode ---
+
+
+def go_mode(logic: Logic, have: Inventory, known: Mapping[str, str]) -> bool:
+    """Whether Link has everything needed to win, but what is in the dungeons on
+    the way there (`FINISH`): their keys are counted as had, since they are in
+    those dungeons on these settings, and the events are played out in turn."""
+    return "Ganon" in finishing(logic, have, known)
+
+
+def finishing(logic: Logic, have: Inventory, known: Mapping[str, str]) -> tuple[str, ...]:
+    """The events that can be had from here, in order, with the finishing dungeons'
+    keys counted as had: Zelda, Agahnim, Agahnim 2, Ganon, as far as they go."""
+    have = have.copy()
+    for code, keys, big in FINISH.values():
+        for _ in range(keys - have.counts[f"Key{code}"]):
+            have.add(f"Key{code}")
+        if big and not have.has(f"BigKey{code}"):
+            have.add(f"BigKey{code}")
+    done: list[str] = [event for event, item in logic.events.items() if have.has(item)]
+    while True:
+        new = [
+            event
+            for event in logic.events
+            if event not in done and logic.can_have(event, have, known)
+        ]
+        if not new:
+            return tuple(done)
+        for event in new:
+            done.append(event)
+            have.add(logic.events[event])
+
+
+def finish_regions(logic: Logic, have: Inventory) -> frozenset[str]:
+    """The regions the loop keeps to in go-mode: those of the events not yet had."""
+    return frozenset(
+        logic.region_of[event] for event, item in logic.events.items() if not have.has(item)
+    )
+
+
+# --- remembering ---
+
+
+@dataclass
+class Progress:
+    """What the loop knows, kept in a file so that a run can go on after a crash.
+
+    `seen` is where things are: once a check has shown what a place holds, that
+    stays true, whatever happens to the game after. What Link has is not kept
+    here: it is read from the game's save data, so that a check made after the
+    game was last saved, and lost with it, is made again.
+    """
+
+    seed: str
+    slot: int | None = None
+    """The game's file the run plays in, 0 to 2, once one has been made."""
+    seen: dict[str, str] = field(default_factory=dict)
+    """Each place a check has been made at, and what it held."""
+    given_up: dict[str, int] = field(default_factory=dict)
+    """Targets that failed too often, each with how many places had been seen
+    then. One is tried again once more have been: what was in the way, or
+    lacking, may not be now."""
+
+    def give_up(self, target: str) -> None:
+        self.given_up[target] = len(self.seen)
+
+    def gave_up(self, target: str) -> bool:
+        return self.given_up.get(target, -1) == len(self.seen)
+
+    def save(self, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        data = {
+            "seed": self.seed,
+            "slot": self.slot,
+            "seen": self.seen,
+            "given_up": self.given_up,
+        }
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(data, indent=1), "utf-8")
+        temporary.replace(path)  # a crash mid-write leaves the old file whole
+
+    @staticmethod
+    def load(path: Path, seed: str) -> Progress:
+        """The progress kept for a seed, or none yet if the file is missing or for
+        another seed."""
+        if not path.is_file():
+            return Progress(seed)
+        data = json.loads(path.read_text("utf-8"))
+        if data.get("seed") != seed:
+            return Progress(seed)
+        slot = data.get("slot")
+        seen, given_up = dict(data.get("seen", {})), dict(data.get("given_up", {}))
+        return Progress(seed, slot if isinstance(slot, int) else None, seen, given_up)
+
+
+# --- without the game ---
+
+
+@dataclass(frozen=True)
+class Simulated:
+    order: tuple[str, ...]
+    """The places, in the order the loop had them."""
+    go_mode_at: int | None
+    """How many places were had when go-mode was first reached."""
+    won: bool
+
+
+def simulate(
+    logic: Logic,
+    placement: Mapping[str, str],
+    *,
+    start: Iterable[str] = START,
+    frames: Callable[[str, str], int] | None = None,
+) -> Simulated:
+    """Play the loop on a whole placement with the logic alone, every place being
+    walkable: what it would choose, in turn, until Ganon is beaten or nothing is
+    left. `frames(here, there)` is the walk between two regions of the logic;
+    by default 0 within a region and 3000 between."""
+    frames = frames or (lambda here, there: 0 if here == there else 3000)
+    start = tuple(start)
+    had: list[str] = []
+    here = "Escape"
+    go_at: int | None = None
+    while True:
+        have = inventory(had, placement, start)
+        known = {place: placement[place] for place in had}
+        if go_at is None and go_mode(logic, have, known):
+            go_at = len(had)
+        keep = finish_regions(logic, have) if go_at is not None else None
+        reach = logic.reachable(have, placement)
+        open_ = [
+            Option(
+                Target(place, Check(logic.region_of[place]), place),
+                frames(here, logic.region_of[place]),
+            )
+            for place in logic.places
+            if place in reach
+            and place not in had
+            and place in placement
+            and (keep is None or logic.region_of[place] in keep)
+        ]
+        best = choose(open_)
+        if best is None:
+            return Simulated(tuple(had), go_at, "Ganon" in had)
+        had.append(best.target.name)
+        here = best.target.check.region
+        if best.target.name == "Ganon":
+            return Simulated(tuple(had), go_at, True)
+
+
+# --- with the game ---
+
+_RESCUED = ("zelda_rescued",)
+
+ESCAPE_TARGETS = (
+    Target("castle guards 1", Check("castle_cells_1", fight=True), unless=_RESCUED, worth=0.5),
+    Target("castle guards 4", Check("castle_cells_4", fight=True), unless=_RESCUED, worth=0.5),
+    Target("castle guards 6", Check("castle_cells_6", fight=True), unless=_RESCUED, worth=0.5),
+    Target("free Zelda", Check("zelda_cell"), unless=("zelda_following", *_RESCUED), worth=2.0),
+    Target("sewer rats", Check("sewer_water_2", fight=True), unless=_RESCUED, worth=0.5),
+    Target(
+        "Zelda",
+        Check("sanctuary", go=True),
+        place="Zelda",
+        needs=("zelda_following",),
+        unless=_RESCUED,
+        last=True,  # the graph counts on keys for the way back that will have been spent
+    ),
+)
+"""What the escape takes besides the places an item can be: the guards and rats
+who carry keys, talking to Zelda, and taking her to the sanctuary."""
+
+
+WAIT = {"Sanctuary": ("zelda_rescued",)}
+"""Places held back until Link has these. The sanctuary's chest waits for Zelda's
+rescue: going there before it would leave the castle behind, as `last` says."""
+
+
+def place_targets(locations: Iterable[Location]) -> tuple[Target, ...]:
+    """A target for every place the bot can make a check at yet."""
+    return tuple(
+        Target(location.name, check, location.name, needs=WAIT.get(location.name, ()))
+        for location in locations
+        if (check := location.check()) is not None
+    )
+
+
+def all_targets(locations: Iterable[Location]) -> tuple[Target, ...]:
+    """Every target the loop has: the places, and what the escape takes besides."""
+    return (*place_targets(locations), *ESCAPE_TARGETS)
+
+
+@dataclass
+class Collecting:
+    """What one collect loop is going on with."""
+
+    logic: Logic
+    graph: WorldGraph
+    targets: Sequence[Target]
+    locations: Mapping[str, Location]
+    progress: Progress
+    store: Path | None = None
+    finds: Finds = field(default_factory=Finds)
+    trace: Trace | None = None
+    start: tuple[str, ...] = START
+    boot: Boot | None = None
+    """The file being played, so that the progress can say which it is."""
+    made: set[str] = field(default_factory=set)
+    """Targets made on this run that are not places (fights, talks)."""
+    _noted: int = 0
+
+    def note_finds(self) -> None:
+        """Write what the checks made since last time gave into the progress."""
+        named = {target.check.goal(self.graph).name: target for target in self.targets}
+        for find in self.finds.made[self._noted :]:
+            target = named.get(find.check)
+            if target is None:
+                continue
+            if target.place is not None and target.place in self.locations:
+                location = self.locations[target.place]
+                self.progress.seen[target.place] = item_found(find.items, location)
+            else:
+                self.made.add(target.name)
+        self._noted = len(self.finds.made)
+        self._save()
+
+    def _save(self) -> None:
+        if self.boot is not None and self.boot.made:
+            self.progress.slot = self.boot.slot
+        if self.store is not None:
+            self.progress.save(self.store)
+
+    def had(self, look: Look) -> set[str]:
+        """The places Link has had, as the game's save data says, and the events."""
+        places = {
+            name for name, location in self.locations.items() if location.collected(look.emulator)
+        }
+        if look.state.progress >= mm.PROGRESS_ZELDA_RESCUED:
+            places.add("Zelda")
+        return places
+
+    def done(self, target: Target, had: set[str], holding: frozenset[str]) -> bool:
+        if self.progress.gave_up(target.name):
+            return True
+        if any(name in holding for name in target.unless):
+            return True
+        if target.place is not None:
+            return target.place in had
+        return target.name in self.made
+
+    def open_targets(self, look: Look) -> tuple[list[Target], Inventory]:
+        had = self.had(look)
+        # Where things are stays known after a crash, even where the game lost them.
+        known = dict(self.progress.seen) | dict(self.logic.events)
+        have = inventory(had, known, self.start)
+        reach = self.logic.reachable(have, known)
+        keep = finish_regions(self.logic, have) if go_mode(self.logic, have, known) else None
+        holding = having(look.state) | look.have
+        found = [
+            target
+            for target in self.targets
+            if not self.done(target, had, holding)
+            and (target.place is None or target.place in reach)
+            and all(need in holding for need in target.needs)
+            and (keep is None or target.place is None or self.logic.region_of[target.place] in keep)
+        ]
+        return fights_first(found), have
+
+    def next(self, look: Look) -> Option | None:
+        if look.region is None:
+            return None
+        self.note_finds()
+        open_, _ = self.open_targets(look)
+        holding = having(look.state) | look.have
+        return choose(options(self.graph, look.region, open_, holding))
+
+
+def collect(
+    work: Collecting, *, name: str = "collect what can be reached", budget: int = 200_000
+) -> Goal:
+    """Make checks, one at a time, the next chosen afresh each time from what Link
+    has then, until none is left that can be had and walked to.
+
+    A check that fails twice is given up on, and kept as given up.
+    """
+
+    def give_up(target: Target) -> Callable[[Look, str, int], Handling]:
+        def handle(look: Look, problem: str, failures: int) -> Handling:
+            if failures < 2:
+                return Handling.RETRY
+            work.progress.give_up(target.name)
+            work.note_finds()
+            if work.trace is not None:
+                work.trace.event("given up", target=target.name, problem=problem)
+            return Handling.SKIP
+
+        return handle
+
+    def parts(look: Look) -> Sequence[Goal]:
+        best = work.next(look)
+        assert best is not None
+        target = best.target
+        if work.trace is not None:
+            work.trace.event("next", target=target.name, frames=best.frames, strands=best.strands)
+        goal = target.check.goal(work.graph)
+        made = replace(noted(goal, work.finds, work.trace), on_fail=give_up(target))
+        return (go_to(work.graph, target.check.region), made, again())
+
+    def met(look: Look) -> bool:
+        if look.region is None:
+            return False
+        if work.next(look) is None:
+            work.note_finds()
+            return True
+        return False
+
+    def again() -> Goal:
+        return Goal(name, parts=parts, met=met, budget=budget, tries=3)
+
+    return again()

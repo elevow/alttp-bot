@@ -13,11 +13,14 @@ from pathlib import Path
 import pytest
 
 from alttp_bot.bridge import Bridge
+from alttp_bot.collect import Progress
 from alttp_bot.config import load_config
 from alttp_bot.emulator import BizHawkEmulator
-from alttp_bot.fullrun import RUNS, play
+from alttp_bot.fullrun import RUNS, collecting, play
 from alttp_bot.gamestate import GameState
 from alttp_bot.goals import Kit
+from alttp_bot.itemids import ITEM_IDS, ids_of
+from alttp_bot.itemlogic import load_logic, read_seed
 from alttp_bot.locations import against_spoiler, load_locations, read_spoiler, spoiler_for
 from alttp_bot.romrules import MANTLE_WITHOUT_LAMP, read_rules
 from alttp_bot.tiles import OverworldTables, TileReader
@@ -75,3 +78,70 @@ def test_zelda_is_taken_to_the_sanctuary_on_a_seed(
         compared = against_spoiler(outcome.finds, load_locations(), graph, spoiler)
         assert len(compared) >= 7, [str(each) for each in compared]
         assert [str(each) for each in compared if not each.agrees] == []
+
+
+def _kit(seed: Path) -> Kit:
+    graph = load_graph(rules=read_rules(seed))
+    return Kit(TileReader(OverworldTables.load(seed)), graph, Entrances.load(seed))
+
+
+@pytest.mark.skipif(not SEEDS, reason="no randomizer seeds in the seeds folder")
+@pytest.mark.parametrize("seed", SEEDS, ids=lambda seed: seed.stem.rsplit("_", 1)[-1])
+def test_the_collect_loop_plays_the_escape_on_a_seed(
+    seed: Path,
+    on_seed: Callable[[Path], BizHawkEmulator],
+    tmp_path: Path,
+) -> None:
+    """Issue 35: after the sword, every check is chosen by the loop, from the item
+    logic, the walk and the worth, and what each showed is kept."""
+    emulator = on_seed(seed)
+    kit = _kit(seed)
+    store = tmp_path / "progress.json"
+    outcome = play(emulator, kit, collecting(store, "seed"))
+    assert outcome.success, f"{outcome.problem} while: {' > '.join(outcome.failing)}"
+    assert GameState.read(emulator).progress == 2
+    progress = Progress.load(store, "seed")
+    assert progress.slot is not None
+    assert {"Link's House", "Hyrule Castle - Zelda's Cell"} <= set(progress.seen)
+    if spoiler_for(seed).is_file():
+        spoiler = read_spoiler(spoiler_for(seed))
+        assert kit.graph is not None
+        compared = against_spoiler(outcome.finds, load_locations(), kit.graph, spoiler)
+        assert [str(each) for each in compared if not each.agrees] == []
+        # What was kept is what the log says, place by place.
+        logic = load_logic()
+        logged = read_seed(spoiler_for(seed), logic)
+        wrong = {
+            place: (item, logged.placement[place])
+            for place, item in progress.seen.items()
+            if item != logged.placement[place]
+            and ITEM_IDS.get(item) not in ids_of(logged.placement[place])
+        }
+        assert wrong == {}
+
+
+@pytest.mark.skipif(not SEEDS, reason="no randomizer seeds in the seeds folder")
+def test_a_collect_run_goes_on_in_its_file_after_the_power_goes(
+    on_seed: Callable[[Path], BizHawkEmulator],
+    tmp_path: Path,
+) -> None:
+    """Issue 35: the console is reset with nothing saved by hand, as a crash would.
+    The next run goes on in the same file, knowing what it learned, and finishes."""
+    seed = SEEDS[0]
+    emulator = on_seed(seed)
+    kit = _kit(seed)
+    store = tmp_path / "progress.json"
+    first = play(emulator, kit, collecting(store, "seed"))
+    assert first.success, f"{first.problem} while: {' > '.join(first.failing)}"
+    kept = Progress.load(store, "seed")
+    assert kept.slot is not None and kept.seen
+
+    again = play(emulator, kit, collecting(store, "seed"))
+    assert again.success, f"{again.problem} while: {' > '.join(again.failing)}"
+    names = [goal for entry in again.log for goal in entry.get("goals", [])]
+    assert f"go on collecting in file {kept.slot + 1}" in names
+    assert "make a new file and name it" not in names
+    assert GameState.read(emulator).progress == 2
+    after = Progress.load(store, "seed")
+    assert after.slot == kept.slot
+    assert set(kept.seen) <= set(after.seen)

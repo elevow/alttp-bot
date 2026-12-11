@@ -10,15 +10,19 @@ changes the game's random numbers.
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from alttp_bot import memory_map as mm
 from alttp_bot.bridge import BridgeError
 from alttp_bot.castle import escape, free_zelda
+from alttp_bot.collect import Collecting, Progress, all_targets, collect
 from alttp_bot.control import step
 from alttp_bot.emulator import BizHawkEmulator, Button, EmulatorError
 from alttp_bot.gamestate import HEART, GameState
 from alttp_bot.goals import Executor, Goal, Kit
-from alttp_bot.opening import Boot, Find, Finds, first_sword, in_game
+from alttp_bot.itemlogic import load_logic
+from alttp_bot.locations import load_locations
+from alttp_bot.opening import Boot, Find, Finds, first_sword, in_game, resume_goals
 from alttp_bot.overlay import Overlay
 from alttp_bot.replay import POWER_ON, InputRecorder, Replay, rom_text
 from alttp_bot.runlog import Entry, RunLog, Trace
@@ -60,6 +64,48 @@ def _escape(graph: WorldGraph, boot: Boot, finds: Finds, trace: Trace) -> Goal:
     )
 
 
+def collecting(store: Path | None = None, seed: str = "", *, fresh: bool = False) -> Run:
+    """The collect loop from power-on: the sword, then every check chosen by the
+    item logic, the walk and what it is worth, until none is left that can be
+    reached. It ends when the loop does, so it succeeds when nothing is left.
+
+    With a `store`, what is known is kept there after every check. If it names
+    a file of the game, the run goes on with that file, unless `fresh`.
+    """
+
+    def goal(graph: WorldGraph, boot: Boot, finds: Finds, trace: Trace) -> Goal:
+        locations = load_locations()
+        progress = Progress(seed)
+        if store is not None and not fresh:
+            progress = Progress.load(store, seed)
+        work = Collecting(
+            load_logic(),
+            graph,
+            all_targets(locations),
+            {location.name: location for location in locations},
+            progress,
+            store=store,
+            finds=finds,
+            trace=trace,
+            boot=boot,
+        )
+        if progress.slot is not None:
+            boot.slot, boot.made = progress.slot, True
+            start: tuple[Goal, ...] = resume_goals(boot)
+            name = f"go on collecting in file {progress.slot + 1}"
+        else:
+            start = (first_sword(graph, boot, finds, trace=trace),)
+            name = "collect from power-on"
+        return Goal(name, parts=(*start, collect(work)), budget=400_000, tries=1, anywhere=True)
+
+    return Run(
+        "collect",
+        "from power-on: the sword, then the collect loop until nothing it can reach is left",
+        goal,
+        lambda state: True,
+    )
+
+
 def _escaped(state: GameState) -> bool:
     return state.progress >= mm.PROGRESS_ZELDA_RESCUED
 
@@ -73,6 +119,7 @@ RUNS = {
             _escape,
             _escaped,
         ),
+        collecting(),
     )
 }
 

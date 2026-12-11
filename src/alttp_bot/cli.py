@@ -12,10 +12,11 @@ from alttp_bot import __version__
 from alttp_bot.benchmark import format_results, run_benchmark
 from alttp_bot.bridge import BridgeError
 from alttp_bot.capture import save_gif
+from alttp_bot.collect import Progress
 from alttp_bot.config import Config, ConfigError, load_config
 from alttp_bot.emulator import BizHawkEmulator, Button, EmulatorError, Recording
 from alttp_bot.fixtures import FixtureError, build_fixtures
-from alttp_bot.fullrun import RUNS, Report, play
+from alttp_bot.fullrun import RUNS, Report, collecting, play
 from alttp_bot.gamestate import GameState
 from alttp_bot.goals import Kit
 from alttp_bot.harness import RunResult, draw_surroundings, run_scenario
@@ -169,6 +170,20 @@ def build_parser() -> argparse.ArgumentParser:
         "--save-all", action="store_true", help="save a replay of every run, not just failures"
     )
     _add_viewing_options(whole)
+
+    gather = commands.add_parser(
+        "collect",
+        help="play a seed with the collect loop, keeping what it learns to go on after a crash",
+        description="Play from power-on with the collect loop: the sword, then every check "
+        "the item logic and the world graph allow, until none is left. What each check "
+        "showed is kept in the runs folder, under progress/, after every check, with the "
+        "file the run plays in. Run it again and it goes on in that file; the game's own "
+        "save data says what Link still has. Unlike `run`, the save data is kept.",
+    )
+    gather.add_argument(
+        "--fresh", action="store_true", help="forget what was kept and start in a new file"
+    )
+    _add_viewing_options(gather)
 
     graph = commands.add_parser("graph", help="show, plan across or check the world graph")
     graph.add_argument(
@@ -548,6 +563,40 @@ def _run(args: argparse.Namespace) -> int:
     return 0 if all(outcome.success for outcome in report.outcomes) else 1
 
 
+def progress_path(config: Config, rom: Path) -> tuple[Path, str]:
+    """Where the collect loop keeps what it knows of a ROM, and the ROM's name for it."""
+    seed = inspect_rom(rom).sha1[:12]
+    return config.runs_dir / "progress" / f"{seed}.json", seed
+
+
+def _collect(args: argparse.Namespace) -> int:
+    config = _config(args)
+    rom = config.rom_path
+    graph = load_graph(rules=read_rules(rom))
+    kit = Kit(TileReader(OverworldTables.load(rom)), graph, Entrances.load(rom))
+    store, seed = progress_path(config, rom)
+    run = collecting(store, seed, fresh=args.fresh)
+    spoiler = read_spoiler(spoiler_for(rom)) if spoiler_for(rom).is_file() else None
+    with _fast_emulator(config, args.speed) as emulator:
+        overlay = _overlay(emulator, _layers(args.overlay))
+        try:
+            outcome = play(emulator, kit, run, 0, overlay)
+        finally:
+            emulator.set_speed(100)
+    print(outcome.line())
+    if spoiler is not None:
+        for compared in against_spoiler(outcome.finds, load_locations(), graph, spoiler):
+            print(f"       {compared}")
+    progress = Progress.load(store, seed)
+    where = "no file yet" if progress.slot is None else f"file {progress.slot + 1}"
+    print(f"Kept what {len(progress.seen)} places hold, and {where}, in {store}")
+    path = config.runs_dir / f"collect-{datetime.now():%Y%m%d-%H%M%S}" / "collect.replay.json"
+    outcome.replay.save(path)
+    write_log(log_path_for(path), outcome.log)
+    print(f"Read the log with: alttp-bot log {path}")
+    return 0 if outcome.success else 1
+
+
 def _play(emulator: BizHawkEmulator, inputs: Sequence[Button]) -> None:
     for buttons, group in itertools.groupby(inputs):
         emulator.step(buttons, len(list(group)))
@@ -742,6 +791,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _opening(args)
         if args.command == "run":
             return _run(args)
+        if args.command == "collect":
+            return _collect(args)
         if args.command == "graph":
             return _graph(args)
         if args.command == "replay":

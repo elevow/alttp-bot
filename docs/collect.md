@@ -1,0 +1,88 @@
+# The collect loop
+
+The top level for randomizer seeds: keep making the checks that can be had until the game can be won. It is in [`collect.py`](../src/alttp_bot/collect.py).
+
+Each time round, with what Link has now:
+
+1. the [item logic](logic.md) says which places can be had;
+2. the [world graph](world.md) says which of them the bot can walk to, and how far each is;
+3. the next one is chosen by what it is worth against the walk to it;
+4. the bot goes there, makes the check, and reads from the game what it gave;
+5. that is written down, and the logic is asked again.
+
+It stops when nothing is left that can be had and walked to. Every choice is made afresh after every check, so an item found changes the very next choice.
+
+```sh
+uv run alttp-bot --rom <seed.sfc> collect          # play the seed; run again to go on after a crash
+uv run alttp-bot --rom <seed.sfc> collect --fresh  # forget what was kept, and start in a new file
+uv run alttp-bot --rom <seed.sfc> run collect      # the same loop as a measured run, save data put back after
+```
+
+## Targets
+
+A target is something the loop can do: a `Check` (open a chest, talk, fight, or just arrive) in a region of the graph.
+
+- Every place in the [location table](locations.md) that has a graph region is a target, gated by the logic: it is open only when the logic says the place can be had.
+- The escape adds targets that are not places an item can be (`ESCAPE_TARGETS`): the guards and rats who carry keys, talking to Zelda, and taking her to the sanctuary. The last is the logic's `Zelda` event, and it needs `zelda_following`. Each is dropped once Zelda is rescued (`unless`). The sanctuary's chest waits for the rescue (`WAIT`).
+
+A target is open when:
+- it is not done;
+- its logic place, if it has one, can be had;
+- Link has what it `needs`.
+
+Within a region, a fight still open holds back the other targets there (`fights_first`). A guard can stand in the way of a chest and hurt Link while he tries to reach it.
+
+## Choosing
+
+For each open target, `options` asks the graph for the walk from where Link is, and how many of the other open targets could no longer be walked to from there. That count is how many it *strands*: the sewers go one way, and a choice that goes down them first leaves the chests above behind. `choose` takes one that strands nothing if there is one, and of those, the one with the most worth for the time. The time is the walk plus `CHECK_FRAMES` for the check itself.
+
+A target marked `last` is chosen only when nothing else can be. Taking Zelda to the sanctuary is one: it ends the escape. The graph thinks the castle can be walked back into from the sanctuary, but only with keys that will have been spent by then. Before this rule, three seeds out of five took Zelda there with the Dark Cross chest still unopened, and then could not get back to it.
+
+A place an item can be is worth 1, and freeing Zelda is worth 2. A fight is worth 0.5, since it gives only keys, which the logic does not count. Where things are is not known until it is found, so all places are worth the same, and the walk decides.
+
+## Go-mode
+
+`go_mode` is true when Link has everything needed to win, except what is in the dungeons on the way to the end: Agahnim's tower and Ganon's tower (`FINISH`). On these settings each dungeon's keys are in it. So their keys are counted as had, and the events (Zelda, Agahnim, Agahnim 2, Ganon) are played out in turn. If Ganon is reached, the game can be won. From then on the loop keeps to the regions of the events not yet had, which is the finishing route, and makes no other checks.
+
+## Keeping progress
+
+`Progress` keeps three things, written to `runs/progress/<the ROM's sha1, first 12>.json` after every check:
+
+- which file of the game the run plays in;
+- what each place a check was made at held;
+- the targets given up on.
+
+The file is written whole and then moved into place, so a crash mid-write leaves the old one.
+
+What Link *has* is not kept there. It is read from the game's save data, by the flags of the [location table](locations.md). The game saves only when Link dies and continues, or when the player saves and quits. A crash loses what was had since then, but what was *seen* is kept. So after a crash, the next `collect` powers on and goes on in the same file. The checks the game lost are made again, while the logic already knows what they hold.
+
+A target that fails twice is given up. It is tried again once a new place has been seen, since what was in the way or missing may not be any more.
+
+## Without the game
+
+`simulate` plays the loop on a seed's whole placement with the logic alone, as if every place could be walked to. The walk between two of the logic's regions is taken as 3000 frames, and nothing within one. On all five seeds it wins:
+
+| seed | places had | go-mode after |
+| --- | --- | --- |
+| dMEp8a7xG1 | 230 | 199 |
+| DvW0e82Ayd | 213 | 184 |
+| kveDjmPeMm | 218 | 189 |
+| 6v1abk3dv7 | 228 | 199 |
+| Rv2lBbp2Gl | 212 | 181 |
+
+After go-mode it makes only checks in Agahnim's tower and Ganon's tower, then the two Agahnims and Ganon. Every place the spoiler log's spheres 1 and 2 list is had before go-mode. `tests/test_collect.py` checks all of this, and the choosing, go-mode and progress on their own.
+
+## In the game
+
+`alttp-bot run collect` plays from power-on. The opening is played as before, up to the sword and the checks near it. Then the loop takes over, and it plays the whole escape: which guard to fight, which chest to open, when to free Zelda and when to take her to the sanctuary. `tests/test_randomizer_live.py` plays it on all five seeds, and on each, Zelda reached the sanctuary. Every check it made gave what the spoiler log says, and so does what the progress file kept. A second test resets the console after a run, with nothing saved by hand, as a crash would. The next run went on in the same file, made no new one, and finished. The six took 27 minutes.
+
+## What falls short
+
+- **The bar of issue 35 is not met yet.** On a seed, spheres 1 and 2 are about 50 to 90 places across the light world, Death Mountain and the first dungeons. The graph can walk to 8 of them, all in the castle and the sanctuary. Everything else waits on overworld travel (#28), the dungeon solver (#29) and the world content (#36). The loop takes new places as soon as the location table gives them a region.
+- **No dungeon solver.** Dungeon places are targets like any other. Nothing yet plans keys and doors inside a dungeon (#29).
+- **Small keys.** The logic counts the keys found at places. The keys guards drop are not in the logic, and the graph counts only the keys held now. A key spent on one door can leave a route the graph planned without its key, as when the bot reached a sewer door after spending the rats' key elsewhere. The loop gets past it by choosing again.
+- **Worth is flat.** Places are not weighed by what they are likely to hold. Big chests and bosses, which more often hold major items, could be worth more.
+- **Go-mode trusts the finishing dungeons.** It counts their keys as had, which is right on these settings but not with keysanity.
+- **Strands are judged with keys that may be spent.** The graph plans each route with the keys Link holds now, so a way back that needs a key he will have used looks open. `last` and `WAIT` cover the escape; the full world will need keys counted as spent.
+- **The sanctuary chest.** The priest stands below it, and the bot does not always find the way round him (see [the castle](castle.md)). The loop gives up on it and tries again later.
+- **The progress file only remembers.** It does not save the game. A crash before the game's own save loses the items, though not what is known of where they are.
