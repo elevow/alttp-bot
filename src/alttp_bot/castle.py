@@ -102,8 +102,8 @@ def escape(
     throne moves only when Zelda follows and Link has the lamp, and two doors
     in the sewers are locked. Without what they need, the checks that can be
     reached are made until it is had. Arriving is met when the game says Zelda
-    is rescued. The chest is tried twice and then gone on without: the priest
-    stands below it, and the bot does not always find the way round him.
+    is rescued. The chest is reached by a set way round the priest, who stands
+    below it (`goals.APPROACHES`), and is tried twice and then gone on without.
     """
     finds = finds if finds is not None else Finds()
     there = find(

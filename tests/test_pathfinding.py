@@ -439,6 +439,8 @@ def test_reach_lists_what_can_be_got_to_and_where_to_stand() -> None:
     assert [door.slot for door, _ in things.doors] == [0, 1]  # door 2 is shut
     ((chest, spot),) = things.chests
     assert (chest.slot, spot.point, spot.facing) == (0, at(6, 8), Facing.UP)
+    shifted = reach.chest_spot(chest, shift=-8)
+    assert shifted is not None and shifted.point == (spot.point[0] - 8, spot.point[1])
     # Only the pot that is still standing and inside the room.
     ((pot, beside),) = things.objects
     assert pot.slot == 0 and beside.facing in (Facing.UP, Facing.DOWN, Facing.LEFT, Facing.RIGHT)

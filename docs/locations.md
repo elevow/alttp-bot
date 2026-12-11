@@ -85,6 +85,5 @@ It was put together from three sources, and is kept as data rather than made aga
 
 - **Coordinates.** A chest is found by its slot: the bot reads where the room's chests are when it is in the room. The rest have a room or a screen but no position yet. Those will be needed when the bot learns to have them.
 - **Most kinds cannot be had yet.** Only chests and people. And only the eleven places the world graph reaches have a region.
-- **The sanctuary's chest** is often given up on: the priest stands below it, and the bot does not always find the way round him (see [the castle](castle.md)).
 - **The prizes.** The dungeons' pendants and crystals are in the logs but not in the table: they are what beating a dungeon gives, and the randomizer keeps them elsewhere.
 - **One preset.** The table is the Beginner preset's: standard mode, dungeon items in their dungeons, no key drops or pots shuffled. Other settings add places.

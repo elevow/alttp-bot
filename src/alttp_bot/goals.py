@@ -32,7 +32,7 @@ from alttp_bot.combat import Fighter
 from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import GameState, Screen, Sprite
-from alttp_bot.interact import Action, Drops, OpenChest, Talk
+from alttp_bot.interact import Action, Approach, Drops, OpenChest, Talk
 from alttp_bot.journey import Traveller
 from alttp_bot.recovery import Watchdog
 from alttp_bot.rooms import RoomObjects, read_room
@@ -359,6 +359,15 @@ def go_to(graph: WorldGraph, region: str, *, budget: int = 9000, tries: int = 2)
     )
 
 
+APPROACHES = {
+    ("room 0012", 0): Approach(via=((1272, 640), (1242, 640)), shift=-6),
+}
+"""Set ways to chests, by place and slot. The sanctuary's priest stands just
+below and right of its chest, and does not move: the quickest way cuts in
+beside him and is stopped. Link goes straight down past him, left, and up to
+the chest from a little left of its middle, clear of him."""
+
+
 def open_chest(graph: WorldGraph, region: str, slot: int = 0, *, fault: int | None = None) -> Goal:
     """Open a chest of the room a region is in. What it gives is read from the game.
 
@@ -370,7 +379,8 @@ def open_chest(graph: WorldGraph, region: str, slot: int = 0, *, fault: int | No
     def chest(look: Look) -> Task:
         room = look.room
         assert room is not None
-        task: Task = Act(OpenChest(next(each for each in room.chests if each.slot == slot)))
+        chosen = next(each for each in room.chests if each.slot == slot)
+        task: Task = Act(OpenChest(chosen, approach=APPROACHES.get((place, slot))))
         made[0] += 1
         return Fault(task, fault) if fault is not None and made[0] == 1 else task
 

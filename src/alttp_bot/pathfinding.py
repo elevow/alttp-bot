@@ -709,10 +709,11 @@ class Reach:
             x, y = x + dx * TILE, y + dy * TILE
         return None
 
-    def chest_spot(self, chest: Chest) -> Spot | None:
-        """Below the chest, facing up: the only side a chest opens from."""
+    def chest_spot(self, chest: Chest, shift: int = 0) -> Spot | None:
+        """Below the chest, facing up: the only side a chest opens from. `shift`
+        moves the place to stand that many pixels right of the middle, or left."""
         x, y, width, height = chest.box
-        return self._spot(x + (width - 16) // 2, y + height - 8, chest.layer, Facing.UP)
+        return self._spot(x + (width - 16) // 2 + shift, y + height - 8, chest.layer, Facing.UP)
 
     def object_spot(self, thing: RoomObject) -> Spot | None:
         """The quickest side of a pot or block to get to, facing it."""

@@ -24,7 +24,7 @@ A randomizer puts any item in any chest, under any pot and in any guard's pocket
 
 | Action | Give it | What it does | Extra results |
 |---|---|---|---|
-| `OpenChest` | A [chest](rooms.md) | Stands below it facing up, presses A, presses past the text, waits for the game to let go | `opened` |
+| `OpenChest` | A [chest](rooms.md) | Stands below it facing up, presses A, presses past the text, waits for the game to let go. With an `Approach`, first walks its points in turn and stands `shift` pixels off the middle, without keeping off people | `opened` |
 | `Lift` | The top left corner of a pot, bush, rock or sign | Stands against it, walks into it for 6 frames, lifts it with A and throws it with A | `lifted`, `under` |
 | `Lift(cut=True)` | The same, for a bush | Cuts it with the sword | `under` |
 | `Push` | A block's corner and a direction | Goes to the far side and walks into it until he has followed it 8 pixels | `pushed` |

@@ -84,5 +84,4 @@ After go-mode it makes only checks in Agahnim's tower and Ganon's tower, then th
 - **Worth is flat.** Places are not weighed by what they are likely to hold. Big chests and bosses, which more often hold major items, could be worth more.
 - **Go-mode trusts the finishing dungeons.** It counts their keys as had, which is right on these settings but not with keysanity.
 - **Strands are judged with keys that may be spent.** The graph plans each route with the keys Link holds now, so a way back that needs a key he will have used looks open. `last`, `WAIT` and `UNTIL` cover the escape; the full world will need keys counted as spent. Until then, a secret room left behind in the escape stays behind, even if bombs or the boots turn up later.
-- **The sanctuary chest.** The priest stands below it, and the bot does not always find the way round him (see [the castle](castle.md)). The loop gives up on it and tries again later.
 - **The progress file only remembers.** It does not save the game. A crash before the game's own save loses the items, though not what is known of where they are.

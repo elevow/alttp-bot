@@ -79,6 +79,8 @@ class Action:
         self._spot: Spot | None = None
         self._navigator: Navigator | None = None
         self._turner: Turner | None = None
+        self._avoid = True
+        """Whether the walk to the spot keeps off sprites. A set way does not."""
         self._talked = 0
         self._steady = 0
 
@@ -118,7 +120,7 @@ class Action:
             self._turner = Turner(self._spot.facing)
         assert self._navigator is not None and self._turner is not None
         if not self._navigator.done:
-            boxes = sprite_boxes(state) if grid is not None else ()
+            boxes = sprite_boxes(state) if grid is not None and self._avoid else ()
             buttons = self._navigator.update(state, grid, boxes)
             self.reread = self._navigator.reread
             self.reason = f"going to {self.what}: {self._navigator.reason}"
@@ -188,6 +190,20 @@ def _sides(box: Box, reach: Reach, layer: int, only: Facing | None = None) -> Sp
 _OPEN_WAIT = 45  # frames after pressing A for a chest to show it is opening
 
 
+@dataclass(frozen=True)
+class Approach:
+    """A set way to a chest, for one where the quickest way runs into someone
+    who stands still and will not let Link by. It is walked without keeping off
+    anyone: the way is known to be clear of them, closer than the walk would
+    otherwise keep."""
+
+    via: tuple[Point, ...]
+    """Points walked to in turn before the chest."""
+    shift: int = 0
+    """Pixels right of the chest's middle to stand at, or left if less than 0.
+    A chest opens from a little to either side."""
+
+
 class OpenChest(Action):
     """Opens a chest from below, and waits until the game has finished giving what was in it.
 
@@ -196,17 +212,39 @@ class OpenChest(Action):
     that. Text that comes up with the item is pressed past.
     """
 
-    def __init__(self, chest: Chest, tries: int = 3) -> None:
+    def __init__(self, chest: Chest, tries: int = 3, approach: Approach | None = None) -> None:
         super().__init__()
         self.chest = chest
         self.what = "the big chest" if chest.big else "the chest"
         self.opened = False
+        self.approach = approach
+        self._via = approach.via if approach is not None else ()
+        self._avoid = approach is None
+        self._leg: Navigator | None = None
         self._tries = tries
         self._pressed = 0
         self._busy = False
 
     def _choose(self, reach: Reach, state: GameState) -> Spot | None:
-        return reach.chest_spot(self.chest)
+        return reach.chest_spot(self.chest, self.approach.shift if self.approach else 0)
+
+    def _walk_via(self, state: GameState, grid: TileGrid | None) -> Button | None:
+        """Walk the approach's points in turn. None once they are all behind."""
+        while self._via:
+            if self._leg is None:
+                if grid is None or not state.can_act:
+                    self.reason = "waiting to look round"
+                    return Button.NONE
+                self._leg = Navigator(self._via[0], self.chest.layer)
+            buttons = self._leg.update(state, grid, ())
+            self.reread = self._leg.reread
+            self.reason = f"on the set way to {self.what}: {self._leg.reason}"
+            if not self._leg.done:
+                return buttons
+            if self._leg.outcome is not Outcome.ARRIVED:
+                return self._fail(f"did not get along the way to {self.what}: {self._leg.reason}")
+            self._via, self._leg = self._via[1:], None
+        return None
 
     def _is_open(self, state: GameState) -> bool:
         return self.chest.slot <= 4 and state.room.chest_opened(self.chest.slot)
@@ -215,6 +253,9 @@ class OpenChest(Action):
         if self._pressed == 0:
             if self.chest.opened or self._is_open(state):
                 return self._fail("the chest is already open")
+            walking = self._walk_via(state, grid)
+            if walking is not None or self.done:
+                return walking or Button.NONE
             walking = self._arrive(state, grid)
             if walking is not None or self.done:
                 return walking or Button.NONE

@@ -129,6 +129,8 @@ def test_the_lamp_and_the_keys_on_the_way_out_are_read_from_what_was_done(
     got = [set(find.got) for find in finds.made]
     assert any("lamp" in each for each in got) and sum("keys" in each for each in got) >= 2
     assert finds.made[0].check.startswith("open chest")  # nothing else could be reached first
+    # Down past the priest, left, and up: the chest above him is opened at last.
+    assert state.location.name == "room 0012" and state.room.chest_opened(0)
 
 
 @pytest.mark.parametrize("means", ["bombs", "boots"])
