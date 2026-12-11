@@ -129,6 +129,7 @@ def test_a_wall_ends_the_walk_as_blocked(emulator: BizHawkEmulator) -> None:
     assert result.frames < 120
 
 
+@pytest.mark.reference
 def test_the_game_slides_link_into_a_gap_one_body_wide(emulator: BizHawkEmulator) -> None:
     # East of the start the way is 16 pixels wide, 4 pixels higher than Link stands.
     grid = read_grid(emulator, GameState.read(emulator))
@@ -137,6 +138,7 @@ def test_the_game_slides_link_into_a_gap_one_body_wide(emulator: BizHawkEmulator
     assert result.arrived, str(result)
 
 
+@pytest.mark.reference
 @pytest.mark.parametrize("facing", list(Facing))
 def test_face_turns_link_on_the_spot(emulator: BizHawkEmulator, facing: Facing) -> None:
     before = GameState.read(emulator)
@@ -166,6 +168,7 @@ def measured(emulator: BizHawkEmulator, buttons: Button, frames: int) -> tuple[f
     return moved / frames, after
 
 
+@pytest.mark.reference
 def test_pace_matches_plain_walking(emulator: BizHawkEmulator) -> None:
     speed, after = measured(emulator, Button.DOWN, 40)
     assert speed == pytest.approx(pace(after.link), abs=0.03) and pace(after.link) == 1.5
@@ -173,6 +176,7 @@ def test_pace_matches_plain_walking(emulator: BizHawkEmulator) -> None:
     assert speed == pace(after.link, diagonal=True) == 1.0
 
 
+@pytest.mark.reference
 def test_pace_matches_wading(
     fixtures: StateLibrary, emulator_at: Callable[[str], BizHawkEmulator]
 ) -> None:
@@ -182,6 +186,7 @@ def test_pace_matches_wading(
     assert speed == pytest.approx(pace(after.link), abs=0.07) and pace(after.link) == 1.25
 
 
+@pytest.mark.reference
 def test_pace_matches_carrying_a_pot(emulator: BizHawkEmulator) -> None:
     # To just below the southmost pot, then up against it.
     assert follow(emulator, [(2431, 8590), (2344, 8590), (2344, 8576)], 0).arrived
@@ -195,6 +200,7 @@ def test_pace_matches_carrying_a_pot(emulator: BizHawkEmulator) -> None:
     assert result.arrived and result.offset == (0, 0)
 
 
+@pytest.mark.reference
 def test_pace_matches_stairs_inside_a_room(
     fixtures: StateLibrary, emulator_at: Callable[[str], BizHawkEmulator]
 ) -> None:

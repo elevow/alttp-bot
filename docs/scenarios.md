@@ -92,7 +92,7 @@ uv run alttp-bot replay <replay file> --dump recordings/leave_house.rec --dump-f
 
 ## In tests
 
-Tests that need the real game are marked `needs_emulator` and run only with `pytest --emulator`. Two fixtures load savestates:
+Tests that need the real game are marked `needs_emulator` and run only with `pytest --emulator`. Among them, those that check a fixed fact read from the game, or the plumbing to it, are also marked `reference` and run only with `--reference` (or `--reliability`): what a savestate's sprites, tiles and rooms read as, Link's walking speeds, the bridge and the harness. They can change only when the code that reads them changes, so they are run when it does, not for every piece of new work. Two fixtures load savestates:
 
 ```python
 pytestmark = pytest.mark.needs_emulator

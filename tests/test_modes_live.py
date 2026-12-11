@@ -17,7 +17,7 @@ from alttp_bot.emulator import BizHawkEmulator, Button
 from alttp_bot.gamestate import GameState, Screen
 from alttp_bot.watch import events_in
 
-pytestmark = pytest.mark.needs_emulator
+pytestmark = [pytest.mark.needs_emulator, pytest.mark.reference]
 
 TO_THE_CHEST = [Button.DOWN] * 70 + [Button.RIGHT] * 50 + [Button.UP] * 20 + [Button.A] * 2
 

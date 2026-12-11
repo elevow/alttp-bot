@@ -77,7 +77,7 @@ BizHawk stays open afterwards, paused, waiting for a bot to connect. Running `la
 ## 6. Run the emulator tests
 
 ```sh
-uv run pytest --emulator
+uv run pytest --emulator --reference
 ```
 
 This drives the real game: it walks Link around his house, and checks savestates, screenshots, resets, and scenario runs. BizHawk is started if needed and left open. The first run plays a new game from power-on to make the `links_house` savestate, and later runs reuse it.

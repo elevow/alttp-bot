@@ -7,7 +7,7 @@ from alttp_bot.emulator import BizHawkEmulator
 from alttp_bot.states import StateLibrary
 from alttp_bot.verify_memory import checked_entries, verify_memory
 
-pytestmark = pytest.mark.needs_emulator
+pytestmark = [pytest.mark.needs_emulator, pytest.mark.reference]
 
 
 def test_memory_map_holds_on_the_real_game(

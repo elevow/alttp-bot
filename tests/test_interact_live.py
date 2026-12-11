@@ -198,6 +198,7 @@ def test_the_locked_door_needs_the_key(
             assert action.frames == 1
 
 
+@pytest.mark.reference
 def test_the_uncle_speaks_when_touched_and_gives_what_the_game_says(
     fixtures: StateLibrary, emulator_at: Callable[[str], BizHawkEmulator], tables: OverworldTables
 ) -> None:

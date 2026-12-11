@@ -133,7 +133,7 @@ Under `pytest --emulator`:
 
 - **Sixteen crossings from savestates**, one of each sort the first hours of the game have: doors between rooms, doors that lead outdoors, a door reached up a staircase and one on a room's other layer, a doorway that changes Link's layer, staircases up and down, edges of a small area and of a large one, and doorways into three buildings. Each arrives where expected, with Link in control and the new place's tiles read.
 - **Out and back.** Out of Link's house and back in by `way_back`.
-- **A guarded edge.** East of Link's house in the rain a guard stops Link every time. The crossing ends with the text box problem.
+- **A guarded edge** (with `--reference`). East of Link's house in the rain a guard stops Link every time. The crossing ends with the text box problem.
 - **A hole.** No hole is listed while the bush is on it. With the bush lifted the hole is listed, and Link drops through into the secret passage.
 - **The `tour` scenario**, once.
 

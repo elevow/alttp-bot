@@ -15,7 +15,7 @@ from alttp_bot.tracking import SpriteTracker
 from alttp_bot.watch import events_in
 from dumps import GUARD_VALUES, state
 
-pytestmark = pytest.mark.needs_emulator
+pytestmark = [pytest.mark.needs_emulator, pytest.mark.reference]
 
 
 def at(emulator: BizHawkEmulator, fixtures: StateLibrary, name: str) -> GameState:

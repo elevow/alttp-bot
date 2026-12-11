@@ -100,6 +100,6 @@ Two more events, `enemy_killed` and `drop`, come from the [sprites](sprites.md#e
 
 ## How these were checked
 
-Under `pytest --emulator` the real game is walked out of the front door, to the chest and through its text, off the ledge below the house, through the item menu, and to its death and the game-over menu. Each walk is classified on every frame. Three of them are also kept as [hand-built memory](gamestate.md#testing-code-that-reads-the-state), frame for frame, so the classification is tested without the emulator too.
+Under `pytest --emulator --reference` the real game is walked out of the front door, to the chest and through its text, off the ledge below the house, through the item menu, and to its death and the game-over menu. Each walk is classified on every frame. Three of them are also kept as [hand-built memory](gamestate.md#testing-code-that-reads-the-state), frame for frame, so the classification is tested without the emulator too.
 
 Nothing in Link's house can hurt him, so the death is set up by asking the game to take a heart three times, through the memory address an enemy's touch writes to. From there on it is the game's own damage, death and game-over code that runs. Link is not thrown back by that, as he would be by a real enemy. Being knocked back is checked separately, by standing next to a knife guard in the [castle fixtures](sprites.md#the-castle-fixtures) until it strikes, and so is falling down the hole into the secret passage.

@@ -98,7 +98,7 @@ The log has a `swing`, `spin` or `hurt` event each time one happens, with the to
 | `castle_door` | 20 of 20 | 0.30 | 1 |
 | `castle_throne` | 19 of 20 | 0.68 | 1.5, the one death |
 
-The tests under `pytest --emulator` run the first row again and need 19 wins and no more than a heart lost on average. They run six fights in each of the other rooms, and need five wins, or four in the throne room. They also swing each way and compare `SWING` with the game's own hitbox on every frame, and charge and let go a spin attack.
+The tests under `pytest --emulator` run the first row again and need 19 wins and no more than a heart lost on average. They run six fights in each of the other rooms, and need five wins, or four in the throne room. With `pytest --emulator --reference` they also swing each way and compare `SWING` with the game's own hitbox on every frame, and charge and let go a spin attack.
 
 **Without the game**, on a made-up game with a sword that works as measured and enemies that walk straight at Link: one enemy from six sides, two from two sides, an enemy round a wall, an enemy walled off, a spin attack through two, a fight for one enemy of two, and what stands on the path fought first.
 

@@ -18,6 +18,7 @@ from alttp_bot.states import StateLibrary
 pytestmark = pytest.mark.needs_emulator
 
 
+@pytest.mark.reference
 def test_named_state_fixture(
     emulator_at: Callable[[str], BizHawkEmulator], house_state: Path, library: StateLibrary
 ) -> None:
@@ -36,6 +37,7 @@ def test_leave_house_succeeds_from_varied_starts(
     assert len(endings) == 4, "each repeat should have played out differently"
 
 
+@pytest.mark.reference
 def test_failures_are_saved_and_replay_exactly(
     emulator: BizHawkEmulator, library: StateLibrary, tmp_path: Path
 ) -> None:
@@ -51,6 +53,7 @@ def test_failures_are_saved_and_replay_exactly(
     assert game_mode(emulator)[0] != MODE_OVERWORLD
 
 
+@pytest.mark.reference
 def test_a_scenario_run_feeds_the_fake_emulator(
     emulator: BizHawkEmulator, library: StateLibrary
 ) -> None:
@@ -64,6 +67,7 @@ def test_a_scenario_run_feeds_the_fake_emulator(
     assert scenario.success(fake)
 
 
+@pytest.mark.reference
 def test_log_records_where_link_went(emulator: BizHawkEmulator, library: StateLibrary) -> None:
     result = run_scenario(emulator, library, SCENARIOS["leave_house"]).results[0]
     events = [event for entry in result.log for event in entry.get("events", [])]
@@ -73,6 +77,7 @@ def test_log_records_where_link_went(emulator: BizHawkEmulator, library: StateLi
     assert result.log[-1]["state"]["place"] == "overworld 2C"
 
 
+@pytest.mark.reference
 def test_log_records_what_came_out_of_the_chest(
     emulator: BizHawkEmulator, library: StateLibrary
 ) -> None:
@@ -92,6 +97,7 @@ def test_log_records_what_came_out_of_the_chest(
     assert LAMP.read(emulator) == 0
 
 
+@pytest.mark.reference
 def test_overlay_is_drawn_on_the_game_and_can_be_captured(
     emulator: BizHawkEmulator, library: StateLibrary
 ) -> None:

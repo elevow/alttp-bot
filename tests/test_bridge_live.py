@@ -12,7 +12,7 @@ from alttp_bot.launcher import SNES_CORE
 from alttp_bot.memory_map import MODE_DUNGEON
 from helpers import game_mode, link_xy
 
-pytestmark = pytest.mark.needs_emulator
+pytestmark = [pytest.mark.needs_emulator, pytest.mark.reference]
 
 
 def test_hello_describes_the_game(bridge: Bridge) -> None:

@@ -35,6 +35,12 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=False,
         help="with --emulator, also play the long end-to-end journeys",
     )
+    parser.addoption(
+        "--reference",
+        action="store_true",
+        default=False,
+        help="with --emulator, also check the fixed facts read from the game and the plumbing",
+    )
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -48,12 +54,17 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             if "needs_emulator" in item.keywords:
                 item.add_marker(skip)
         return
-    if config.getoption("--journeys") or config.getoption("--reliability"):
-        return
+    journeys = config.getoption("--journeys") or config.getoption("--reliability")
+    reference = config.getoption("--reference") or config.getoption("--reliability")
     long = pytest.mark.skip(reason="a long journey; pass --journeys or --reliability to run")
+    fixed = pytest.mark.skip(
+        reason="a fixed fact read from the game; pass --reference or --reliability to run"
+    )
     for item in items:
-        if "journey" in item.keywords:
+        if "journey" in item.keywords and not journeys:
             item.add_marker(long)
+        if "reference" in item.keywords and not reference:
+            item.add_marker(fixed)
 
 
 @pytest.fixture(scope="session")

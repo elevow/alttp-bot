@@ -23,7 +23,7 @@ from alttp_bot.states import StateLibrary
 from alttp_bot.tiles import Terrain, TileGrid, read_grid
 from alttp_bot.watch import events_in
 
-pytestmark = pytest.mark.needs_emulator
+pytestmark = [pytest.mark.needs_emulator, pytest.mark.reference]
 
 INDOORS = (
     "links_house",

@@ -44,7 +44,7 @@ This loads the `links_house` [savestate](scenarios.md) and plays a few known inp
 - **Opening the chest:** the room's chest bit, the same bit in the saved room flags, the lamp arriving in the inventory, and the text box mode.
 - **Walking out of the door:** overworld mode, the screen number, and Link's position lying inside that screen.
 
-It prints every check and exits with an error if any fails. The same checks run in the test suite under `pytest --emulator`, which also fails if an entry is marked verified without a check, or checked without being marked.
+It prints every check and exits with an error if any fails. The same checks run in the test suite under `pytest --emulator --reference`, which also fails if an entry is marked verified without a check, or checked without being marked.
 
 `alttp-bot memory list` prints the map. With `--markdown` it prints the table below; a test fails if this page falls out of step with the code.
 

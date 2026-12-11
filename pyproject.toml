@@ -44,4 +44,5 @@ addopts = "--strict-markers"
 markers = [
     "needs_emulator: test drives a real BizHawk instance; skipped unless --emulator is given",
     "journey: a long end-to-end live test; skipped unless --journeys or --reliability is given",
+    "reference: a live test of a fixed fact read from the game, which changes only with the code that reads it; skipped unless --reference is given",
 ]

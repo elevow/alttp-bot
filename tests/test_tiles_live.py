@@ -22,7 +22,7 @@ from alttp_bot.tiles import (
     terrain,
 )
 
-pytestmark = pytest.mark.needs_emulator
+pytestmark = [pytest.mark.needs_emulator, pytest.mark.reference]
 
 FIXTURES = (
     "links_house",

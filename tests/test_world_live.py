@@ -49,6 +49,7 @@ def entrances() -> Entrances:
     return Entrances.load(load_config().rom_path)
 
 
+@pytest.mark.reference
 @pytest.mark.parametrize("name", list(REGIONS))
 def test_every_savestate_is_in_the_region_it_should_be(
     fixtures: StateLibrary,

@@ -104,4 +104,4 @@ state(health=16, lamp=1)  # the house, with two hearts and the lamp
 state(OUTSIDE_VALUES, rupees=50)  # outside the front door, with 50 rupees
 ```
 
-The names are memory map entry names. Under `pytest --emulator`, a test checks that the house dump still equals what the real game gives, that every savestate in the library reads sensibly, and that states read from a [recording](emulator.md) played by the fake emulator equal the ones read from the real game.
+The names are memory map entry names. Under `pytest --emulator --reference`, a test checks that the house dump still equals what the real game gives, that every savestate in the library reads sensibly, and that states read from a [recording](emulator.md) played by the fake emulator equal the ones read from the real game.

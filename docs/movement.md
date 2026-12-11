@@ -118,9 +118,9 @@ Under `pytest --emulator`:
 
 - **Random points.** In four places (Link's house, the flooded passage, a walkway in the castle, the top of the castle wall) Link walks to 25 random points one after another, each in a clear straight line from the one before: 100 walks, all ending within 1 pixel. Ten more in each place with a tolerance of 0 all end on the exact pixel.
 - **Waypoints.** The house lap is walked without one idle frame before the last few pixels, passing within 3 pixels of every waypoint, in no more than a fifth over the time full speed would take.
-- **Speeds.** Plain walking, diagonal walking, wading, carrying a pot and climbing stairs are each timed and compared with `pace`.
-- **Turning.** All four directions in the open leave Link on his pixel. Against the chest he turns without moving, and the chest then opens.
-- **Being stopped.** Walking at the house's north wall ends as `BLOCKED`. A gap exactly as wide as Link, 4 pixels off his line, is reached by letting the game slide him in.
+- **Speeds** (with `--reference`). Plain walking, diagonal walking, wading, carrying a pot and climbing stairs are each timed and compared with `pace`.
+- **Turning.** All four directions in the open leave Link on his pixel (with `--reference`). Against the chest he turns without moving, and the chest then opens.
+- **Being stopped.** Walking at the house's north wall ends as `BLOCKED`. A gap exactly as wide as Link, 4 pixels off his line, is reached by letting the game slide him in (with `--reference`).
 - **The two scenarios**, five attempts each from different starting frames. Run by hand, each passed 100 times out of 100.
 
 Without the game, the same code runs against a small made-up game that moves Link as measured above.

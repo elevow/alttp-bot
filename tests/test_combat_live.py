@@ -45,6 +45,7 @@ def fights(
     return done
 
 
+@pytest.mark.reference
 def test_the_measured_swing_is_the_hitbox_the_game_uses(
     fixtures: StateLibrary, emulator_at: Callable[[str], BizHawkEmulator], sword: SwordTables
 ) -> None:
@@ -64,6 +65,7 @@ def test_the_measured_swing_is_the_hitbox_the_game_uses(
     assert set(SWING) == set(Facing)
 
 
+@pytest.mark.reference
 def test_a_spin_attack_charges_and_hits_all_round(
     fixtures: StateLibrary, emulator_at: Callable[[str], BizHawkEmulator], sword: SwordTables
 ) -> None:

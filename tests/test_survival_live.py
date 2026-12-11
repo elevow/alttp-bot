@@ -101,6 +101,7 @@ def crossings(
     return results
 
 
+@pytest.mark.reference
 def test_a_guards_probe_is_told_from_the_guard(fixtures: StateLibrary, emulator_at: At) -> None:
     emulator = emulator_at("castle_west")
     emulator.step(Button.NONE, 2)
@@ -189,6 +190,7 @@ def dies_standing(emulator: BizHawkEmulator) -> int:
     raise AssertionError("nothing killed Link in 1200 frames")
 
 
+@pytest.mark.reference
 def test_the_game_over_menu_puts_link_back_at_the_castle_door(
     fixtures: StateLibrary, emulator_at: At
 ) -> None:

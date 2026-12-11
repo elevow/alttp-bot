@@ -17,7 +17,7 @@ from alttp_bot.emulator import (
     Recording,
 )
 
-pytestmark = pytest.mark.needs_emulator
+pytestmark = [pytest.mark.needs_emulator, pytest.mark.reference]
 
 LINK_Y = mm.LINK_Y.address
 LINK_X = mm.LINK_X.address

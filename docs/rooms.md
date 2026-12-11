@@ -125,7 +125,7 @@ The `hitboxes` layer of the [overlay](debugging.md#the-overlay) now also marks t
 
 ## How it was checked
 
-Under `pytest --emulator`, in the eight indoor [savestates](tiles.md#how-it-was-checked), which are five rooms:
+Under `pytest --emulator --reference`, in the eight indoor [savestates](tiles.md#how-it-was-checked), which are five rooms:
 
 - **Against the tiles.** The middle of every door is doorway on the grid. Every chest, pot and torch sits on tiles of its own kind, and no such tile is left over that is not listed.
 - **Against pictures.** The lists for each room are held in the tests, and were compared with pictures of the game with the objects marked on them.

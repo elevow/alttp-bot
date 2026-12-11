@@ -104,6 +104,7 @@ def test_link_goes_through_and_is_where_he_should_be(
     assert exits_here(emulator, tiles, entrances), "no way out of the new place was found"
 
 
+@pytest.mark.reference
 def test_a_door_between_rooms_says_where_it_leads_and_a_door_outdoors_does_not(
     fixtures: StateLibrary, emulator_at: Callable[[str], BizHawkEmulator], entrances: Entrances
 ) -> None:
@@ -132,6 +133,7 @@ def test_out_and_back_in_by_the_same_doorway(
     assert again is not None and again.kind is DOOR
 
 
+@pytest.mark.reference
 def test_an_edge_a_guard_will_not_let_link_past_is_reported(
     fixtures: StateLibrary,
     emulator_at: Callable[[str], BizHawkEmulator],

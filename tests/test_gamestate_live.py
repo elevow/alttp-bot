@@ -11,7 +11,7 @@ from alttp_bot.gamestate import STATE_RANGES, Facing, GameState, Plane
 from alttp_bot.states import StateLibrary
 from dumps import HOUSE
 
-pytestmark = pytest.mark.needs_emulator
+pytestmark = [pytest.mark.needs_emulator, pytest.mark.reference]
 
 # Down the room, across to below the chest, up to it, open it, then wait for the text box.
 CHEST_WALK = (

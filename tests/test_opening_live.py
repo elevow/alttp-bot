@@ -91,6 +91,7 @@ def test_from_a_cold_boot_link_reaches_his_uncle_and_has_a_sword(
     assert len(set(frames)) > 1, "the runs were all alike, so they were one run twenty times"
 
 
+@pytest.mark.reference
 def test_the_file_is_made_in_the_first_empty_one(
     bridge: Bridge, empty_cartridge: Callable[[], None]
 ) -> None:
@@ -115,6 +116,7 @@ def test_the_file_is_made_in_the_first_empty_one(
     assert files_in_use(emulator) == (True, True, True)
 
 
+@pytest.mark.reference
 def test_start_new_game_leaves_link_free_to_move(
     bridge: Bridge, empty_cartridge: Callable[[], None]
 ) -> None:

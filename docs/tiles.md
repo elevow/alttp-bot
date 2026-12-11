@@ -133,7 +133,7 @@ Three kinds of check were made.
 
 **By eye.** For 13 of the 14 (all but `castle_guard`, which is the same room as `castle_heart` a moment earlier), a picture of the game was taken with the grid shaded over it and compared with what the picture shows. They all matched: every wall, pot, chest, bush, ledge, stair and door was shaded, and nothing else was. The pictures hold the game's graphics, so they are not kept in the repository; `--overlay collision` makes them again.
 
-**By walking.** Under `pytest --emulator`, Link is walked up, down, left and right from each savestate, about 4,000 frames in all. On every frame his body must not be inside a tile the grid calls a wall, bush, pot, chest or torch. Whenever he stops with the button still held, a tile just ahead of him must be something other than safe ground. This is the check that the grid is in the right place to the pixel, and that Link's body really is the 16 by 16 box the bot takes it to be.
+**By walking.** Under `pytest --emulator --reference`, Link is walked up, down, left and right from each savestate, about 4,000 frames in all. On every frame his body must not be inside a tile the grid calls a wall, bush, pot, chest or torch. Whenever he stops with the button still held, a tile just ahead of him must be something other than safe ground. This is the check that the grid is in the right place to the pixel, and that Link's body really is the 16 by 16 box the bot takes it to be.
 
 **By counting.** The tests hold the number of tiles of each kind that are on screen in several savestates, as seen in the pictures: 12 pot tiles and 4 chest tiles in the house, 51 tiles of moat at the gate, and so on. They also lift the bush over the secret passage and check that its four tiles turn into the hole.
 
