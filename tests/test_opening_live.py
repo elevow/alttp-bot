@@ -38,6 +38,7 @@ SAVE = "CARTRAM"  # the cartridge's save data, as BizHawk names it
 PASSAGE = "room 0055"
 CHEST = "open chest 0 in Link's house"
 UNCLE = "talk to whoever is in the castle's secret passage"
+PASSAGE_CHEST = "open chest 0 in the castle's secret passage"
 
 
 @pytest.fixture
@@ -81,7 +82,10 @@ def test_from_a_cold_boot_link_reaches_his_uncle_and_has_a_sword(
             failed.append(f"run {run}: the file made was {opening.boot.slot}")
         # What each place gave is what the unrandomized game has there. The bot was
         # not told: this is what it read back.
-        elif got != {CHEST: {"lamp"}, UNCLE: {"sword", "shield"}}:
+        elif {CHEST: got.get(CHEST), UNCLE: got.get(UNCLE)} != {
+            CHEST: {"lamp"},
+            UNCLE: {"sword", "shield"},
+        } or PASSAGE_CHEST not in got:
             failed.append(f"run {run}: the checks gave {got}")
     assert failed == []
     assert len(set(frames)) > 1, "the runs were all alike, so they were one run twenty times"
@@ -143,6 +147,6 @@ def test_a_death_on_the_way_to_the_castle_is_come_back_from(
     assert executor.deaths == 1 and executor.replans == 1
     state = GameState.read(emulator)
     assert "sword" in having(state) and state.location.name == PASSAGE
-    assert [find.check for find in opening.finds.made] == [CHEST, UNCLE]
+    assert [find.check for find in opening.finds.made] == [CHEST, UNCLE, PASSAGE_CHEST]
     done = [text for _, kind, text in executor.log if kind == "goal_done"]
     assert done.count(f"{CHEST}: done") == 1

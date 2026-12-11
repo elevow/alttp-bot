@@ -84,6 +84,8 @@ With none of `slot`, `side` and `at`, an edge means the nearest exit of its kind
 needs = ["small_key", ["lamp", "fire_rod"]]   # a small key, and a lamp or the fire rod
 ```
 
+A need can also be met by the ROM: the item randomizer changes a few of the game's own rules, which `romrules.py` reads from the ROM's code, and `load_graph(rules=...)` drops the needs they meet. The shelf behind the throne needs `["lamp", "mantle_moves_without_lamp"]`: the lamp on the unrandomized game, nothing on a seed. See [randomizer seeds](randomizer.md).
+
 The names are not known to the code. `sword`, `lamp` and the rest are the [inventory's](gamestate.md) names so that `having(state)` can supply them, and `zelda_rescued` is just a word that a region's `sets` supplies. This is what the issue asked for: item logic for the randomizer can read the same file and decide for itself what the names mean.
 
 ## What Link has

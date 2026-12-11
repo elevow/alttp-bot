@@ -485,6 +485,16 @@ def test_someone_who_speaks_only_when_touched_is_walked_into() -> None:
     assert action.problem is None and action.spoke and person.spoken == 1
 
 
+def test_someone_who_hands_something_over_without_a_word_has_answered() -> None:
+    # On a randomizer seed the uncle gives his item in a scene, with no text box.
+    game = ThingGame(ARENA, START)
+    person = game.person(10, 10, boxes=0, scene=90)
+    action = Talk(person.slot)
+    reasons = play(game, action)
+    assert action.problem is None and action.spoke and action.times == 1 and person.spoken == 1
+    assert any(reason.startswith("watching") for reason in reasons)
+
+
 def test_someone_with_nothing_to_say_and_nobody_at_all() -> None:
     game = ThingGame(ARENA, START)
     person = game.person(10, 10, boxes=0)

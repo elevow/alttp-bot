@@ -1,6 +1,7 @@
 """Command line entry point. Subcommands are added as the bot grows."""
 
 import argparse
+import dataclasses
 import itertools
 import sys
 from collections.abc import Sequence
@@ -31,7 +32,8 @@ from alttp_bot.overlay import (
     parse_layers,
 )
 from alttp_bot.replay import POWER_ON, Replay, ReplayError, start_replay, wram_sha256
-from alttp_bot.rom import TARGET_NAME, RomError, verify_rom
+from alttp_bot.rom import RomError, inspect_rom, verify_rom
+from alttp_bot.romrules import read_rules
 from alttp_bot.rooms import read_dungeon_items, read_room
 from alttp_bot.runlog import (
     Entry,
@@ -69,6 +71,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument(
         "--config", type=Path, metavar="PATH", help="config file (default: ./config.toml)"
+    )
+    parser.add_argument(
+        "--rom",
+        type=Path,
+        metavar="PATH",
+        help="play this ROM, such as a randomizer seed, in place of the config file's",
     )
     commands = parser.add_subparsers(dest="command", metavar="<command>")
 
@@ -228,17 +236,34 @@ def _add_viewing_options(command: argparse.ArgumentParser) -> None:
     )
 
 
+def _config(args: argparse.Namespace) -> Config:
+    """The config file's settings, with the ROM given by --rom if there is one."""
+    config = load_config(args.config)
+    if args.rom is not None:
+        config = dataclasses.replace(config, rom_path=args.rom.resolve())
+    return config
+
+
+def _library(config: Config) -> StateLibrary:
+    """The savestates for the configured ROM. A savestate belongs to the ROM it was made
+    on, so a randomizer seed keeps its own under `seeds/` in the states folder."""
+    info = inspect_rom(config.rom_path)
+    if info.is_randomizer:
+        return StateLibrary(config.states_dir / "seeds" / info.sha1[:12])
+    return StateLibrary(config.states_dir)
+
+
 def _verify_rom(args: argparse.Namespace) -> int:
-    path = args.path or load_config(args.config).rom_path
+    path = args.path or _config(args).rom_path
     info = verify_rom(path)
-    print(f"OK: {info.path.name} is {TARGET_NAME}.")
+    print(f"OK: {info.path.name} is {info.kind}.")
     if info.has_copier_header:
         print("Note: the file has a 512-byte copier header, which was ignored for the check.")
     return 0
 
 
 def _launch(args: argparse.Namespace) -> int:
-    config = load_config(args.config)
+    config = _config(args)
     if not args.skip_verify:
         verify_rom(config.rom_path)
     with connect(config, launch_timeout=args.timeout) as bridge:
@@ -256,7 +281,7 @@ def _launch(args: argparse.Namespace) -> int:
 
 
 def _benchmark(args: argparse.Namespace) -> int:
-    with BizHawkEmulator.open(load_config(args.config)) as emulator:
+    with BizHawkEmulator.open(_config(args)) as emulator:
         print(format_results(run_benchmark(emulator, frames=args.frames)))
     return 0
 
@@ -268,9 +293,10 @@ def _fast_emulator(config: Config, speed: int = 6400) -> BizHawkEmulator:
 
 
 def _opening(args: argparse.Namespace) -> int:
-    config = load_config()
+    config = _config(args)
     rom = config.rom_path
-    kit = Kit(TileReader(OverworldTables.load(rom)), load_graph(), Entrances.load(rom))
+    graph = load_graph(rules=read_rules(rom))
+    kit = Kit(TileReader(OverworldTables.load(rom)), graph, Entrances.load(rom))
     with _fast_emulator(config, args.speed) as emulator:
         try:
             print("Playing from power-on...")
@@ -335,7 +361,7 @@ def _room_listing(emulator: BizHawkEmulator, state: GameState) -> str:
 
 
 def _state(args: argparse.Namespace) -> int:
-    config = load_config(args.config)
+    config = _config(args)
     library = StateLibrary(config.states_dir)
     if args.action == "list":
         entries = library.entries()
@@ -390,11 +416,21 @@ def _memory(args: argparse.Namespace) -> int:
             mark = "verified" if entry.verified else "-"
             print(f"${entry.address:06X} {size:>5}  {entry.name:<18} {mark:<9} {entry.meaning}")
         return 0
-    config = load_config(args.config)
-    library = StateLibrary(config.states_dir)
+    config = _config(args)
+    library = _library(config)
     with _fast_emulator(config) as emulator:
-        checks = verify_memory(emulator, library)
+        if LINKS_HOUSE not in library:
+            print(f"Savestate {LINKS_HOUSE} does not exist yet for this ROM; playing a new game...")
+            start_new_game(emulator)
+            library.save(emulator, LINKS_HOUSE, LINKS_HOUSE_DESCRIPTION)
+        seed = inspect_rom(config.rom_path).is_randomizer
+        checks = verify_memory(emulator, library, vanilla=not seed)
     print(format_checks(checks))
+    if seed:
+        print(
+            "On a randomizer seed only the checks from Link's house are run: the rest start "
+            "from checkpoints whose routes were recorded on the unrandomized game."
+        )
     return 0 if all(check.ok for check in checks) else 1
 
 
@@ -417,7 +453,7 @@ def _scenario(args: argparse.Namespace) -> int:
         print("error: --repeat must be at least 1", file=sys.stderr)
         return 1
     scenario = SCENARIOS[args.name]
-    config = load_config(args.config)
+    config = _config(args)
     library = StateLibrary(config.states_dir)
     if scenario.state != LINKS_HOUSE:
         library.path(scenario.state)  # fail before starting BizHawk if the state is missing
@@ -459,9 +495,10 @@ def _run(args: argparse.Namespace) -> int:
         print("error: --repeat must be at least 1", file=sys.stderr)
         return 1
     run = RUNS[args.name]
-    config = load_config(args.config)
+    config = _config(args)
     rom = config.rom_path
-    kit = Kit(TileReader(OverworldTables.load(rom)), load_graph(), Entrances.load(rom))
+    graph = load_graph(rules=read_rules(rom))
+    kit = Kit(TileReader(OverworldTables.load(rom)), graph, Entrances.load(rom))
     folder = config.runs_dir / f"{run.name}-{datetime.now():%Y%m%d-%H%M%S}"
     report = Report(run)
     saved: list[Path] = []
@@ -528,7 +565,7 @@ def _replay(args: argparse.Namespace) -> int:
         return 1
     layers = _layers(args.overlay)
 
-    config = load_config(args.config)
+    config = _config(args)
     library = StateLibrary(config.states_dir)
     pictures: list[bytes] = []
     with _fast_emulator(config, args.speed) as emulator:
@@ -639,7 +676,7 @@ def _graph(args: argparse.Namespace) -> int:
             return 1
         print(plan.describe(graph))
         return 0
-    config = load_config(args.config)
+    config = _config(args)
     library = StateLibrary(config.states_dir)
     only = None if args.only is None else (lambda edge: args.only in str(edge))
 

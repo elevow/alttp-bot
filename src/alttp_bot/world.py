@@ -15,7 +15,7 @@ Link has allows. `locate` says which region he is in.
 import heapq
 import tomllib
 from collections.abc import Container, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
@@ -261,6 +261,20 @@ class WorldGraph:
                     raise GraphError(f"edge {edge} is a walk, so both ends must be in one place")
             out[edge.source].append(edge)
         object.__setattr__(self, "_out", {key: tuple(edges) for key, edges in out.items()})
+
+    def under(self, rules: frozenset[str]) -> "WorldGraph":
+        """This graph on a ROM with these rule changes: needs they meet are dropped."""
+        if not rules:
+            return self
+
+        def met(need: Need) -> bool:
+            return need in rules if isinstance(need, str) else bool(rules.intersection(need))
+
+        edges = tuple(
+            replace(edge, needs=tuple(need for need in edge.needs if not met(need)))
+            for edge in self.edges
+        )
+        return WorldGraph(self.regions, edges)
 
     def region(self, key: str) -> Region:
         try:
@@ -536,8 +550,14 @@ def parse_graph(text: str) -> WorldGraph:
     return WorldGraph(regions, tuple(_edge(edge) for edge in raw.get("edges", [])))
 
 
-def load_graph(path: Path | None = None) -> WorldGraph:
-    """Read a graph file. With no path, the one that comes with the bot."""
+def load_graph(path: Path | None = None, rules: frozenset[str] = frozenset()) -> WorldGraph:
+    """Read a graph file. With no path, the one that comes with the bot.
+
+    `rules` are the ROM's changes to the game's own rules, from `romrules`.
+    A need that one of them meets is dropped.
+    """
     if path is None:
-        return parse_graph(files("alttp_bot").joinpath("graph", "hyrule.toml").read_text("utf-8"))
-    return parse_graph(path.read_text("utf-8"))
+        text = files("alttp_bot").joinpath("graph", "hyrule.toml").read_text("utf-8")
+    else:
+        text = path.read_text("utf-8")
+    return parse_graph(text).under(rules)

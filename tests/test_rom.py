@@ -61,3 +61,19 @@ def test_verify_explains_mismatch(tmp_path: Path, data: bytes, expected: str) ->
 def test_missing_file(tmp_path: Path) -> None:
     with pytest.raises(RomError, match="not found"):
         verify_rom(tmp_path / "nope.sfc")
+
+
+def test_a_randomizer_seed_is_accepted_and_named(tmp_path: Path) -> None:
+    path = tmp_path / "seed.sfc"
+    path.write_bytes(fake_rom(b"VT DvW0e82Ayd        ", rom.RANDOMIZER_SIZE))
+    info = verify_rom(path)
+    assert info.is_randomizer and not info.is_target
+    assert info.kind == "an item randomizer seed, DvW0e82Ayd"
+    assert info.sha1 == hashlib.sha1(path.read_bytes()).hexdigest()
+
+
+def test_a_seeds_title_on_a_rom_of_the_wrong_size_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "odd.sfc"
+    path.write_bytes(fake_rom(b"VT DvW0e82Ayd        "))
+    with pytest.raises(RomError):
+        verify_rom(path)

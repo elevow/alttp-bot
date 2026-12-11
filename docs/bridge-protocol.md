@@ -70,6 +70,7 @@ Numbers are decimal. Memory contents are lowercase hex, two digits per byte.
 | `load_file` | path | frame count | |
 | `screenshot` | path, [`overlay`] | | Writes a PNG of the game picture (256 by 224). With `overlay` as the second argument, it is BizHawk's window picture instead, at window size, with the overlay drawings on it |
 | `reset` | | frame count (0) | Power-cycles the console. Cartridge save data is kept |
+| `open_rom` | path | the `info` fields for it | Loads another ROM in place of the one running, from power-on. The bridge script keeps running |
 | `speed` | percent (1 to 6400) | | 100 is real time |
 | `draw_clear` | | | Removes all overlay drawings |
 | `draw_text` | x, y, colour, background, text | | |

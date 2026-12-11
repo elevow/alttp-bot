@@ -60,9 +60,13 @@ ESCAPE_CHECKS = (
     Check("sanctuary", go=True),  # the scene that plays on the way in is what counts
     Check("zelda_cell", chest=0),
     Check("sewer_key", chest=0),
+    Check("castle_cells_1", chest=0),
+    Check("castle_cells_4", chest=0),
 )
 """The checks on the way from Zelda's cell to the sanctuary: the rats in the
-flooded sewer, the priest, and the chests that can be reached on the way."""
+flooded sewer, the priest, and the chests that can be reached on the way. Last
+come the castle's chests passed on the way down: in the unrandomized game
+nothing on the way out is in them, but with the randomizer a key may be."""
 
 SANCTUARY_CHEST = Check("sanctuary", chest=0)
 

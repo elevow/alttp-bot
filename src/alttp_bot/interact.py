@@ -951,9 +951,11 @@ class Talk(Action):
 
     `slot` is their sprite slot. Someone who speaks as soon as Link comes
     near is listened to just the same. `spoke` says whether any text came up
-    at all, and `times` how many separate times it did. Someone who says
-    nothing after three tries ends it with a problem. From the second try on
-    Link walks into them as well, because some speak only when touched.
+    at all, or a scene played once A was pressed, and `times` how many separate
+    times. On a randomizer seed the uncle hands his item over in a scene with
+    no words. Someone who does neither after three tries ends it with a problem.
+    From the second try on Link walks into them as well, because some speak
+    only when touched.
     """
 
     def __init__(self, slot: int, tries: int = 3) -> None:
@@ -991,6 +993,13 @@ class Talk(Action):
             self._quiet = 0
             self.reason = f"listening to {self.what}"
             return self._tap()
+        if state.screen is Screen.CUTSCENE and self._asked:
+            if not self.spoke or self._quiet:
+                self.times += 1
+            self.spoke = True
+            self._quiet = 0
+            self.reason = f"watching {self.what}"
+            return Button.NONE
         if self.spoke:
             self._quiet += 1
             self.reason = f"waiting to see whether {self.what} has more to say"

@@ -25,6 +25,7 @@ from alttp_bot.goals import (
     Executor,
     Go,
     Goal,
+    Handling,
     Kit,
     Look,
     Task,
@@ -120,6 +121,7 @@ class _OnFileSelect(Step):
     def __init__(self) -> None:
         super().__init__()
         self._shown = 0
+        self._passed: list[int] = []  # where the cursor has been on its way to a file
 
     def _ready(self, state: GameState) -> bool:
         """The screen has been up long enough for what the game says of the files to be right.
@@ -131,10 +133,24 @@ class _OnFileSelect(Step):
         return self._shown > _SETTLE
 
     def _pick(self, emulator: Emulator, slot: int, why: str) -> Button:
-        """Move the cursor to a file and press A on it."""
+        """Move the cursor to a file and press A on it.
+
+        It fails if the cursor comes back to where it has been without getting
+        there: the randomizer's file select screen shows one file, and the cursor
+        goes from it to "delete file" and back.
+        """
         cursor = mm.FILE_CURSOR.read(emulator)
         if cursor == slot:
+            self._passed = []
             return self._tap(Button.A, why)
+        if not self._passed or self._passed[-1] != cursor:
+            if cursor in self._passed:
+                return self._fail(
+                    f"the cursor cannot be moved to file {slot + 1} on this file select screen "
+                    "(a randomizer seed has one file: if it is in use, the bot does not erase "
+                    "it, so delete it on the file select screen to make room)"
+                )
+            self._passed.append(cursor)
         return self._tap(Button.DOWN if cursor < slot else Button.UP, f"moving to file {slot + 1}")
 
 
@@ -350,7 +366,11 @@ class Check:
         return talk_to(graph, self.region)
 
 
-OPENING_CHECKS = (Check("links_house", chest=0), Check("secret_passage"))
+OPENING_CHECKS = (
+    Check("links_house", chest=0),
+    Check("secret_passage"),
+    Check("secret_passage", chest=0),  # past the uncle, in his room
+)
 """The checks that can be reached at the start of the game with nothing in hand."""
 
 
@@ -488,6 +508,55 @@ def find(
     return look_for(name or f"find a {want}")
 
 
+def sweep(
+    graph: WorldGraph,
+    checks: Sequence[Check],
+    finds: Finds,
+    *,
+    name: str,
+    budget: int = 20000,
+    trace: Trace | None = None,
+) -> Goal:
+    """Make every check in `checks` not yet made that can be reached, in order.
+
+    It is for the checks left once what was looked for has been found, so that
+    none is passed by: with the randomizer, any of them may hold what is needed
+    later. A check that fails twice is given up on and the rest are made.
+    """
+    given_up: set[str] = set()
+
+    def left(look: Look) -> list[Check]:
+        if look.region is None:
+            return []
+        have = having(look.state) | look.have
+        return [
+            check
+            for check in checks
+            if check.goal(graph).name not in finds.checked | given_up
+            and not isinstance(graph.route(look.region, check.region, have), Blocked)
+        ]
+
+    def give_up(called: str) -> Callable[[Look, str, int], Handling]:
+        def handle(look: Look, problem: str, failures: int) -> Handling:
+            if failures < 2:
+                return Handling.RETRY
+            given_up.add(called)
+            return Handling.SKIP
+
+        return handle
+
+    def parts(look: Look) -> Sequence[Goal]:
+        check = left(look)[0]
+        goal = check.goal(graph)
+        made = replace(noted(goal, finds, trace), on_fail=give_up(goal.name))
+        return (go_to(graph, check.region), made, again())
+
+    def again() -> Goal:
+        return Goal(name, parts=parts, met=lambda look: not left(look), budget=budget, tries=3)
+
+    return again()
+
+
 def first_sword(
     graph: WorldGraph,
     boot: Boot | None = None,
@@ -496,7 +565,11 @@ def first_sword(
     checks: Sequence[Check] = OPENING_CHECKS,
     trace: Trace | None = None,
 ) -> Goal:
-    """From power-on: make a file, get up, and make checks until Link has a sword."""
+    """From power-on: make a file, get up, and make checks until Link has a sword.
+
+    Then the checks left that can be reached are made too, such as the chest
+    past the uncle: none is passed by.
+    """
     boot = boot if boot is not None else Boot()
     finds = finds if finds is not None else Finds()
     return Goal(
@@ -504,6 +577,7 @@ def first_sword(
         parts=(
             *boot_goals(boot),
             find(graph, "sword", checks, finds, every_chest=True, trace=trace),
+            sweep(graph, checks, finds, name="make the checks left nearby", trace=trace),
         ),
         budget=60000,
         tries=1,

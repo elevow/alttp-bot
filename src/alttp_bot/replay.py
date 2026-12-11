@@ -52,6 +52,8 @@ class Replay:
     note: str = ""
     save_data: bytes = b""
     """The cartridge's save data at the start, for a replay from power-on."""
+    rom: str = ""
+    """For a replay from power-on, the ROM it was made on: its name and hash."""
 
     @property
     def frames(self) -> int:
@@ -76,6 +78,8 @@ class Replay:
         }
         if self.save_data:
             data["save"] = self.save_data.hex()
+        if self.rom:
+            data["rom"] = self.rom
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(data) + "\n", encoding="utf-8")
 
@@ -94,6 +98,7 @@ class Replay:
                 success=data["success"],
                 note=data["note"],
                 save_data=bytes.fromhex(data.get("save", "")),
+                rom=data.get("rom", ""),
             )
         except OSError as exc:
             raise ReplayError(f"could not read {path}: {exc.strerror}") from None
@@ -158,6 +163,11 @@ class InputRecorder:
         )
 
 
+def rom_text(name: str, sha1: str) -> str:
+    """A ROM as a replay names it."""
+    return f"{name} (SHA-1 {sha1})"
+
+
 def start_replay(emulator: Emulator, library: StateLibrary, replay: Replay) -> None:
     """Load the savestate a replay starts from, refusing one that has since changed.
 
@@ -166,6 +176,11 @@ def start_replay(emulator: Emulator, library: StateLibrary, replay: Replay) -> N
     if replay.state == POWER_ON:
         if not isinstance(emulator, BizHawkEmulator):
             raise ReplayError("a replay from power-on needs the real game")
+        if replay.rom and rom_text(*emulator.rom()) != replay.rom:
+            raise ReplayError(
+                f"this replay was made on {replay.rom}, and BizHawk is running "
+                f"{rom_text(*emulator.rom())}: pass that ROM with --rom"
+            )
         emulator.write_save(replay.save_data)
         emulator.reset()
         return

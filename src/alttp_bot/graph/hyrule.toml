@@ -674,9 +674,10 @@ checked = true
 
 # Walked from the zelda_rescued checkpoint. The mantle moves only when Zelda
 # follows and Link has the lamp: the game's own code checks both, and Link
-# must walk into it from its left. The dark rooms are crossed by the map in
-# memory, which the dark does not hide; the lamp is asked for there because
-# the game expects it.
+# must walk into it from its left. The item randomizer takes the lamp check
+# out, which the bot reads from the ROM (`mantle_moves_without_lamp`). The dark
+# rooms are crossed by the map in memory, which the dark does not hide, so they
+# need nothing.
 
 [[edges]]
 from = "throne_room"
@@ -684,7 +685,7 @@ to = "sewer_entry"
 by = "door"
 slot = 0
 first = [{push = [716, 2608], to = "right", far = 44}]
-needs = ["zelda_following", "lamp"]
+needs = ["zelda_following", ["lamp", "mantle_moves_without_lamp"]]
 frames = 700
 checked = true
 note = "The mantle stands in front of this door. Walking into it from the left slides it right."
@@ -700,7 +701,6 @@ from = "sewer_dark"
 to = "sewer_key"
 by = "stairs"
 at = [1272, 2080]
-needs = [["lamp", "fire_rod"]]
 checked = true
 
 [[edges]]

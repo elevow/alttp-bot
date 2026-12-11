@@ -1,4 +1,5 @@
 # ROMs and save data: never commit these. Supply your own legally dumped copy.
+/rom/
 *.smc
 *.sfc
 *.swc

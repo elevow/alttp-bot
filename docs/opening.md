@@ -45,7 +45,11 @@ The rest is played without knowing what is where. In the game as it was sold the
 A `Check` is a place where something may be had, and what has to be done there: a region of the [world graph](world.md), and a chest to open, a room to fight through and pick up after (`fight=True`), a place to go into where arriving is what counts (`go=True`, as at the sanctuary), or someone to talk to. It says where and how, and never what.
 
 ```python
-OPENING_CHECKS = (Check("links_house", chest=0), Check("secret_passage"))
+OPENING_CHECKS = (
+    Check("links_house", chest=0),
+    Check("secret_passage"),
+    Check("secret_passage", chest=0),  # past the uncle, in his room
+)
 ```
 
 `find(graph, "sword", checks, finds)` is a goal that is met when Link has a sword, read from his inventory. Its parts are worked out when its turn comes, from what he has by then:
@@ -55,7 +59,9 @@ OPENING_CHECKS = (Check("links_house", chest=0), Check("secret_passage"))
 3. make it, with `open_chest` or `talk_to`;
 4. look again: a goal like this one, for the checks that are left.
 
-Each check is made inside a `Noting` task, which reads what Link has before and after with [`changes`](interact.md) and writes the difference into `Finds`. That is the bot's record of what each place gave. After step 3 the test is only whether Link has a sword now. If the chest had held it, the bot would stop in the house and never go to the castle. If neither check gave one, the goal fails with "no check is left that can be reached, and Link has no sword".
+Each check is made inside a `Noting` task, which reads what Link has before and after with [`changes`](interact.md) and writes the difference into `Finds`. That is the bot's record of what each place gave. After step 3 the test is only whether Link has a sword now. If no check gave one, the goal fails with "no check is left that can be reached, and Link has no sword".
+
+Once the sword is had, `sweep` makes the checks left that can be reached, in order, so that none is passed by: with the randomizer any of them may hold what is needed later. A check that fails twice is given up on and the rest are made. It came from the [randomizer seeds](randomizer.md): Link starts those with a sword, so the search was met at once and the house chest, the uncle and the chest past him were all left. It also opens the chest past the uncle on the unrandomized game, which the bot used to walk by.
 
 `talk_to(graph, region)` is new in [`goals.py`](../src/alttp_bot/goals.py): it talks to whoever is in the region's room, to the end of what they say, and lasts.
 
@@ -70,7 +76,7 @@ All 20 runs passed, with no deaths and nothing planned again. An earlier set of 
 ## What falls short
 
 - **The name is one letter.** Nothing asks for more, and the name entry cursor is not read, so the bot could not spell a name it was given.
-- **Only the first two checks are listed.** `OPENING_CHECKS` is written by hand. The checks belong in the world graph's data, one for every chest and person in the game, and that is still to do.
+- **Only the first three checks are listed.** `OPENING_CHECKS` is written by hand. The checks belong in the world graph's data, one for every chest and person in the game, and that is still to do.
 - **A check that can be reached is assumed to be worth making.** With two of them that is right. Later there will be many, and choosing between them is the randomizer's logic, which is not built.
 - **Dying on the way was not seen.** The executor's [recovery after a death](goals.md#dying-and-being-somewhere-else) is tested on its own, and nothing killed Link in these runs, so the two were not seen together from a cold boot.
 - **No scenario.** The [scenario harness](scenarios.md) starts every run from a savestate, and this starts from a reset. It is a test and a command and does not appear in `scenario list`.

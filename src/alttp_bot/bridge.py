@@ -15,7 +15,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import Self
 
-PROTOCOL_VERSION = 3
+PROTOCOL_VERSION = 4
 GREETING = "hello alttp-bot-bridge"
 BUTTONS = frozenset(
     {"Up", "Down", "Left", "Right", "Select", "Start", "Y", "B", "X", "A", "L", "R"}
@@ -232,6 +232,11 @@ class Bridge:
     def reset(self) -> int:
         """Power-cycle the console. Returns the frame count, which restarts from 0."""
         return int(self._one("reset"))
+
+    def open_rom(self, path: Path) -> dict[str, str]:
+        """Load another ROM from power-on. Returns `info` for it."""
+        reply = self._one("open_rom", str(path.resolve()))
+        return dict(pair.split("=", 1) for pair in reply.split("\t"))
 
     def set_speed(self, percent: int) -> None:
         """100 is real time. BizHawk allows up to 6400."""

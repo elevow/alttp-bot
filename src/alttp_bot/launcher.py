@@ -1,5 +1,6 @@
 """Start BizHawk with the ROM and the Lua bridge, or attach to one that is already running."""
 
+import hashlib
 import json
 import subprocess
 import sys
@@ -8,6 +9,7 @@ from pathlib import Path
 
 from alttp_bot.bridge import Bridge, BridgeListener
 from alttp_bot.config import Config
+from alttp_bot.rom import read_rom
 
 BIZHAWK_VERSION = "2.11.1"
 SNES_CORE = "BSNESv115+"
@@ -96,6 +98,25 @@ def _start_bizhawk(config: Config) -> subprocess.Popen[bytes]:
     )
 
 
+def _with_rom(bridge: Bridge, rom: Path) -> Bridge:
+    """The bridge, with BizHawk running the ROM asked for.
+
+    A BizHawk left waiting may have another ROM loaded, such as a randomizer
+    seed from an earlier run. Then it loads this one, from power-on.
+    """
+    wanted = hashlib.sha1(read_rom(rom)).hexdigest()
+    if bridge.info().get("rom_hash", "").lower() != wanted:
+        try:
+            loaded = bridge.open_rom(rom)
+        except Exception:
+            bridge.close()
+            raise
+        if loaded.get("rom_hash", "").lower() != wanted:
+            bridge.close()
+            raise LaunchError(f"BizHawk did not load {rom}")
+    return bridge
+
+
 def connect(
     config: Config,
     launch_timeout: float = 120.0,
@@ -109,11 +130,11 @@ def connect(
     with BridgeListener(config.host, config.port) as listener:
         bridge = listener.accept(attach_timeout) if attach_timeout > 0 else None
         if bridge is not None:
-            return bridge
+            return _with_rom(bridge, config.rom_path)
         process = _start_bizhawk(config)
         bridge = listener.accept(launch_timeout)
         if bridge is not None:
-            return bridge
+            return _with_rom(bridge, config.rom_path)
     if process.poll() is not None:
         raise LaunchError(f"BizHawk exited with code {process.returncode} before connecting.")
     raise LaunchError(

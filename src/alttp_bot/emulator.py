@@ -191,6 +191,11 @@ class BizHawkEmulator:
     def reset(self) -> None:
         self._frame = self.bridge.reset()
 
+    def rom(self) -> tuple[str, str]:
+        """The loaded ROM's name and hash, as BizHawk gives them."""
+        info = self.bridge.info()
+        return info.get("rom_name", ""), info.get("rom_hash", "").lower()
+
     def read_save(self) -> bytes:
         """The cartridge's save data: the three files."""
         return self.bridge.read(SAVE_DOMAIN, 0, self.bridge.domains()[SAVE_DOMAIN])

@@ -9,6 +9,11 @@ TARGET_SHA256 = "794e040b02c7591b59ad8843b51e7c619b88f87cddc6083a8e7a4027b96a227
 TARGET_MD5 = "03a63945398191337e896e5771f77173"
 TARGET_SIZE = 0x100000
 
+RANDOMIZER_SIZE = 0x200000
+RANDOMIZER_TITLE = "VT "
+"""A seed from the item randomizer (alttpr.com) is built on the target ROM, doubled in
+size, and its internal title is "VT " and the seed's hash."""
+
 # Some dumping tools prepend a 512-byte "copier header" that is not part of the game.
 COPIER_HEADER_SIZE = 512
 _TITLE_OFFSET = 0x7FC0
@@ -27,10 +32,24 @@ class RomInfo:
     sha256: str
     md5: str
     title: str
+    sha1: str = ""
+    """What BizHawk reports as the ROM's hash."""
 
     @property
     def is_target(self) -> bool:
         return self.sha256 == TARGET_SHA256
+
+    @property
+    def is_randomizer(self) -> bool:
+        return self.size == RANDOMIZER_SIZE and self.title.startswith(RANDOMIZER_TITLE)
+
+    @property
+    def kind(self) -> str:
+        if self.is_target:
+            return TARGET_NAME
+        if self.is_randomizer:
+            return f"an item randomizer seed, {self.title[len(RANDOMIZER_TITLE) :]}"
+        return f"an unknown ROM titled {self.title!r}"
 
 
 def _read(path: Path) -> tuple[bytes, bool]:
@@ -60,14 +79,18 @@ def inspect_rom(path: Path) -> RomInfo:
         has_copier_header=has_header,
         sha256=hashlib.sha256(data).hexdigest(),
         md5=hashlib.md5(data).hexdigest(),
+        sha1=hashlib.sha1(data).hexdigest(),
         title=title_bytes.decode("ascii", errors="replace").strip(),
     )
 
 
 def verify_rom(path: Path) -> RomInfo:
-    """Return the ROM's details, or raise RomError explaining why it is not the target."""
+    """Return the ROM's details, or raise RomError explaining why it is not the target.
+
+    A seed from the item randomizer passes too: it is the target ROM, changed.
+    """
     info = inspect_rom(path)
-    if info.is_target:
+    if info.is_target or info.is_randomizer:
         return info
 
     problem = f"{path.name} is not the expected ROM ({TARGET_NAME})."

@@ -20,7 +20,7 @@ from alttp_bot.gamestate import HEART, GameState
 from alttp_bot.goals import Executor, Goal, Kit
 from alttp_bot.opening import Boot, Finds, first_sword, in_game
 from alttp_bot.overlay import Overlay
-from alttp_bot.replay import POWER_ON, InputRecorder, Replay
+from alttp_bot.replay import POWER_ON, InputRecorder, Replay, rom_text
 from alttp_bot.runlog import Entry, RunLog, Trace
 from alttp_bot.world import WorldGraph
 
@@ -45,12 +45,14 @@ class Run:
 
 
 def _escape(graph: WorldGraph, boot: Boot, finds: Finds, trace: Trace) -> Goal:
+    """Every chest on the way is opened: with the randomizer any may hold what is
+    needed further on, and the way back to one is not always open."""
     return Goal(
         "escape Hyrule Castle from power-on",
         parts=(
             first_sword(graph, boot, finds, trace=trace),
-            free_zelda(graph, finds, trace=trace),
-            escape(graph, finds, trace=trace),
+            free_zelda(graph, finds, every_chest=True, trace=trace),
+            escape(graph, finds, every_chest=True, trace=trace),
         ),
         budget=200_000,
         tries=1,
@@ -130,6 +132,7 @@ def play(
     if kit.graph is None:
         raise ValueError("a run needs a world graph to find its way")
     save = emulator.read_save()
+    rom = rom_text(*emulator.rom())
     emulator.reset()
     recorder = InputRecorder(emulator)
     trace, log = Trace(overlay), RunLog()
@@ -176,6 +179,7 @@ def play(
             success=success,
             note=problem or "",
             save_data=save,
+            rom=rom,
         )
     )
     return Outcome(

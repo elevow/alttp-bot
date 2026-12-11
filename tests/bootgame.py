@@ -6,7 +6,8 @@ It goes as the real game was seen to:
 - The file select screen can be used a few frames after it comes up, and says
   which files are in use a few frames after that. The cursor goes round five
   lines: three files, copy and erase. A on an empty file asks for a name; A on
-  one in use starts it.
+  one in use starts it. A randomizer seed's screen shows one file, and its
+  cursor goes between that file and erase: `BootGame(lines=(0, 4))`.
 - Name entry takes a letter for each A, and Start ends it if there is a letter.
 - A started file loads, puts a text box up that wants A three times, and then
   has Link in bed until A is pressed.
@@ -29,8 +30,9 @@ _BOXES = 3
 
 
 class BootGame:
-    def __init__(self, used: Sequence[int] = ()) -> None:
+    def __init__(self, used: Sequence[int] = (), lines: Sequence[int] = (0, 1, 2, 3, 4)) -> None:
         self._start = set(used)
+        self.lines = list(lines)
         self.pressed: list[tuple[object, ...]] = []
         self.reset()
 
@@ -65,10 +67,11 @@ class BootGame:
         elif self.screen == "files":
             if self.age <= _UP:
                 return
+            line = self.lines.index(self.cursor)
             if Button.DOWN in down:
-                self.cursor = (self.cursor + 1) % 5
+                self.cursor = self.lines[(line + 1) % len(self.lines)]
             if Button.UP in down:
-                self.cursor = (self.cursor - 1) % 5
+                self.cursor = self.lines[(line - 1) % len(self.lines)]
             if Button.A in down:
                 if self.cursor == 3:
                     self.pressed.append(("copy",))

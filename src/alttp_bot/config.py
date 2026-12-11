@@ -22,6 +22,8 @@ class Config:
     port: int = DEFAULT_PORT
     states_dir: Path = Path("states")
     runs_dir: Path = Path("runs")
+    seeds_dir: Path = Path("rom")
+    """Randomizer seeds to test against, as .sfc files. Kept out of the repository."""
 
 
 def _table(data: dict[str, Any], name: str, source: Path) -> dict[str, Any]:
@@ -63,8 +65,11 @@ def load_config(path: Path | None = None) -> Config:
     folders = _table(data, "data", source)
     states = folders.get("states", "states")
     runs = folders.get("runs", "runs")
+    seeds = _table(data, "rom", source).get("seeds", "rom")
     if not isinstance(states, str) or not isinstance(runs, str):
         raise ConfigError(f"{source}: [data] states and runs must be folder paths")
+    if not isinstance(seeds, str):
+        raise ConfigError(f"{source}: [rom] seeds must be a folder path")
 
     return Config(
         bizhawk_path=_path(_table(data, "bizhawk", source), "bizhawk", source),
@@ -73,4 +78,5 @@ def load_config(path: Path | None = None) -> Config:
         port=port,
         states_dir=(source.parent / Path(states).expanduser()).resolve(),
         runs_dir=(source.parent / Path(runs).expanduser()).resolve(),
+        seeds_dir=(source.parent / Path(seeds).expanduser()).resolve(),
     )

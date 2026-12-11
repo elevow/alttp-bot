@@ -21,6 +21,7 @@ from alttp_bot.tiles import TileReader
 HOUSE_ROOM = 0x0104
 HOUSE_SCREEN = 0x2C  # the overworld screen outside Link's house
 START_HEALTH = 24  # three hearts
+HOUSE_DOOR_X = 2431  # where Link stands in line with the house's door
 SCREEN_WIDTH, SCREEN_HEIGHT = 256, 224
 
 
@@ -75,8 +76,18 @@ def _first_hit(emulator: Emulator) -> int | None:
     return None
 
 
-def verify_memory(emulator: Emulator, library: StateLibrary) -> list[Check]:
-    """Run every check and return them all, passed or not."""
+def verify_memory(
+    emulator: Emulator, library: StateLibrary, *, vanilla: bool = True
+) -> list[Check]:
+    """Run every check and return them all, passed or not.
+
+    Not `vanilla`, as on a randomizer seed, only the checks from Link's house
+    are run, and of those not the ones that count on what the unrandomized game
+    holds: an empty inventory at the start, and the lamp in the chest with its
+    text box. The rest start from checkpoints that the recorded routes make, and
+    those routes are button presses recorded on the unrandomized game: on a
+    seed, whose text runs faster, they go astray.
+    """
     check = _Checker(emulator)
     house_flags = mm.ROOM_FLAGS.at(HOUSE_ROOM)
     left, top = _grid_origin(HOUSE_ROOM, mm.ROOMS_PER_ROW)
@@ -123,10 +134,11 @@ def verify_memory(emulator: Emulator, library: StateLibrary) -> list[Check]:
     check.equal(mm.ANCILLA_X_HIGH.at(0), 0x09)
     check.equal(mm.ANCILLA_Y_LOW.at(0), 0x62)
     check.equal(mm.ANCILLA_Y_HIGH.at(0), 0x21)
-    empty = mm.INVENTORY.read_all(emulator)
-    check.checks.append(
-        Check(mm.INVENTORY.name, check.when, "every slot 0", sum(empty), not any(empty))
-    )
+    if vanilla:
+        empty = mm.INVENTORY.read_all(emulator)
+        check.checks.append(
+            Check(mm.INVENTORY.name, check.when, "every slot 0", sum(empty), not any(empty))
+        )
 
     check.when = "after 6 frames with nothing held"
     before = mm.FRAME_COUNTER.read(emulator)
@@ -172,53 +184,16 @@ def verify_memory(emulator: Emulator, library: StateLibrary) -> list[Check]:
     check.when = "just after opening the chest in Link's house"
     check.test(mm.ROOM_ITEMS_TAKEN, "bit 01 set: chest 0 opened", lambda v: v & 0x01 != 0)
     check.test(house_flags, "chest 0 opened", lambda v: v & mm.chest_bit(0) != 0)
-    check.equal(mm.LAMP, 1)
-    slots = mm.INVENTORY.read_all(emulator)
-    check.checks.append(
-        Check(
-            mm.INVENTORY.name,
-            check.when,
-            "only the lamp slot is not 0",
-            sum(slots),
-            [i for i, v in enumerate(slots) if v] == [mm.ITEM_NAMES.index("lamp")],
-        )
-    )
-    check.test(mm.CUTSCENE, "not 0: Link holds the item up", lambda v: v != 0)
-    emulator.step(frames=60)
-    check.when = "while the chest's text box is showing"
-    check.equal(mm.MODE, mm.MODE_TEXT)
-    check.test(mm.SUBMODE, "not 0", lambda v: v != 0)
-    advance_dialog(emulator)
-    wait_for_control(emulator)
-    check.when = "with the lamp just taken from the chest"
-    check.equal(mm.EQUIPPED, mm.EQUIP_NUMBERS["lamp"])
-    check.equal(mm.MENU_STEP, 0)
-    emulator.step(Button.START, 2)
-    emulator.step(frames=45)
-    check.when = "with the item menu open, 47 frames after pressing START"
-    check.equal(mm.SUBMODE, mm.TEXT_ITEM_MENU)
-    check.equal(mm.MENU_STEP, mm.MENU_OPEN)
-    check.equal(mm.MENU_CURSOR, mm.MENU_ITEMS.index("lamp") + 1)
+    if vanilla:
+        _lamp_from_the_chest(check, emulator)
 
     library.load(emulator, LINKS_HOUSE)
+    _line_up(emulator, HOUSE_DOOR_X)
     emulator.step(Button.DOWN, 300)
-    check.when = "outside, after walking out of the door"
-    left, top = _grid_origin(HOUSE_SCREEN, mm.SCREENS_PER_ROW)
-    check.equal(mm.MODE, mm.MODE_OVERWORLD)
-    check.equal(mm.SUBMODE, 0)
-    check.equal(mm.INDOORS, 0)
-    check.equal(mm.OVERWORLD_SCREEN, HOUSE_SCREEN)
-    check.within(mm.LINK_X, left, mm.ROOM_SIZE, "inside the screen")
-    check.within(mm.LINK_Y, top, mm.ROOM_SIZE, "inside the screen")
-    check.camera_shows_link()
-    check.equal(mm.FACING, mm.FACING_DOWN)
-    check.equal(mm.LINK_STATE, mm.LINK_GROUND)
+    _outside(check, emulator)
 
-    emulator.step(Button.DOWN, 20)
-    check.when = "while hopping off the ledge below the house"
-    check.equal(mm.LINK_STATE, mm.LINK_HOP_SOUTH)
-    check.equal(mm.RECOIL, 2)
-
+    if not vanilla:
+        return check.checks
     build_fixtures(emulator, library)
     library.load(emulator, "castle_gate")
     check.when = "at the castle gate, where a guard stands at (2048,2192)"
@@ -330,6 +305,65 @@ def verify_memory(emulator: Emulator, library: StateLibrary) -> list[Check]:
     check.equal(mm.SPRITE_FACING.at(1), 0)  # right
     check.equal(mm.SPRITE_FACING.at(2), 1)  # left
     return check.checks
+
+
+def _lamp_from_the_chest(check: "_Checker", emulator: Emulator) -> None:
+    """What the unrandomized game's chest in the house gives: the lamp, and its text."""
+    slots = mm.INVENTORY.read_all(emulator)
+    check.equal(mm.LAMP, 1)
+    check.checks.append(
+        Check(
+            mm.INVENTORY.name,
+            check.when,
+            "only the lamp slot is not 0",
+            sum(slots),
+            [i for i, v in enumerate(slots) if v] == [mm.ITEM_NAMES.index("lamp")],
+        )
+    )
+    check.test(mm.CUTSCENE, "not 0: Link holds the item up", lambda v: v != 0)
+    emulator.step(frames=60)
+    check.when = "while the chest's text box is showing"
+    check.equal(mm.MODE, mm.MODE_TEXT)
+    check.test(mm.SUBMODE, "not 0", lambda v: v != 0)
+    advance_dialog(emulator)
+    wait_for_control(emulator)
+    check.when = "with the lamp just taken from the chest"
+    check.equal(mm.EQUIPPED, mm.EQUIP_NUMBERS["lamp"])
+    check.equal(mm.MENU_STEP, 0)
+    emulator.step(Button.START, 2)
+    emulator.step(frames=45)
+    check.when = "with the item menu open, 47 frames after pressing START"
+    check.equal(mm.SUBMODE, mm.TEXT_ITEM_MENU)
+    check.equal(mm.MENU_STEP, mm.MENU_OPEN)
+    check.equal(mm.MENU_CURSOR, mm.MENU_ITEMS.index("lamp") + 1)
+
+
+def _line_up(emulator: Emulator, x: int) -> None:
+    """Walk Link left or right to x. A new game on a seed leaves him a little to one side."""
+    for _ in range(60):
+        here = mm.LINK_X.read(emulator)
+        if here == x:
+            return
+        emulator.step(Button.LEFT if here > x else Button.RIGHT)
+
+
+def _outside(check: "_Checker", emulator: Emulator) -> None:
+    check.when = "outside, after walking out of the door"
+    left, top = _grid_origin(HOUSE_SCREEN, mm.SCREENS_PER_ROW)
+    check.equal(mm.MODE, mm.MODE_OVERWORLD)
+    check.equal(mm.SUBMODE, 0)
+    check.equal(mm.INDOORS, 0)
+    check.equal(mm.OVERWORLD_SCREEN, HOUSE_SCREEN)
+    check.within(mm.LINK_X, left, mm.ROOM_SIZE, "inside the screen")
+    check.within(mm.LINK_Y, top, mm.ROOM_SIZE, "inside the screen")
+    check.camera_shows_link()
+    check.equal(mm.FACING, mm.FACING_DOWN)
+    check.equal(mm.LINK_STATE, mm.LINK_GROUND)
+
+    emulator.step(Button.DOWN, 20)
+    check.when = "while hopping off the ledge below the house"
+    check.equal(mm.LINK_STATE, mm.LINK_HOP_SOUTH)
+    check.equal(mm.RECOIL, 2)
 
 
 def checked_entries(checks: list[Check]) -> set[str]:

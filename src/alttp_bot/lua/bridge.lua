@@ -4,7 +4,7 @@
 -- sends requests and this script answers each one; the emulator only advances a
 -- frame when a request says so. The protocol is described in docs/bridge-protocol.md.
 
-local PROTOCOL_VERSION = 3
+local PROTOCOL_VERSION = 4
 
 -- How long one wait for a request may block BizHawk's window, in milliseconds.
 local RECEIVE_TIMEOUT_MS = 50
@@ -236,6 +236,12 @@ end
 function commands.reset()
     client.reboot_core()
     return tostring(emu.framecount())
+end
+
+-- open_rom <path>: load another ROM in place of this one, from power-on.
+function commands.open_rom(args)
+    client.openrom(required(args[1], "path"))
+    return info_fields()
 end
 
 -- speed <percent>: 100 is real time; higher runs faster.

@@ -87,6 +87,8 @@ class Person:
     boxes: int = 2
     touch: bool = False
     """Speaks when Link touches them, and not to A."""
+    scene: int = 0
+    """Frames of a scene with no words that A starts in place of text, as an item handed over."""
     spoken: int = 0
 
     @property
@@ -288,7 +290,10 @@ class ThingGame(FightGame):
             person = self._person_near()
             if person is not None and not person.touch:
                 person.spoken += 1
-                self.text = person.boxes
+                if person.scene:
+                    self.busy = person.scene
+                else:
+                    self.text = person.boxes
 
     def _at_lever(self) -> bool:
         if self.lever is None or Facing(self.facing) is not Facing.UP:

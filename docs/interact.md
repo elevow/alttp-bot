@@ -35,7 +35,7 @@ A randomizer puts any item in any chest, under any pot and in any guard's pocket
 | `StepOn` | A floor switch, or a tile | Walks onto it and stands there | |
 | `Collect` | A pickup's sprite slot | Waits for it to land if it is falling, and walks onto it | `taken` |
 | `Drops` | Nothing | Picks up everything lying on Link's layer, nearest first, and presses past a text box that comes with one, as the big key's does | `taken`, `left` |
-| `Talk` | A person's sprite slot | Stands beside them, presses A, and presses past the text to the end | `spoke`, `times` |
+| `Talk` | A person's sprite slot | Stands beside them, presses A, and presses past the text to the end. A scene with no words after A counts as an answer: on a randomizer seed the uncle hands his item over that way | `spoke`, `times` |
 
 `liftables(grid)` lists the bushes, rocks and signs in a grid; `signs=True` gives the signs only. Pots indoors come from the room's list. `pickups(state)` lists what is lying on Link's layer, nearest first. `Collect` stands where Link touches a pickup, his head included, as it is for the game: a key that fell against a wall is taken from below it.
 

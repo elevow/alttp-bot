@@ -94,6 +94,16 @@ def test_with_every_file_in_use_it_stops_and_says_so() -> None:
     assert game.used == {0, 1, 2}
 
 
+def test_a_file_the_cursor_cannot_reach_is_given_up_at_once() -> None:
+    """A seed's screen has one file. With it in use, the bot says so and erases nothing."""
+    game = BootGame(used=[0], lines=(0, 4))
+    run_step(game, LeaveTitle(), limit=600)
+    with pytest.raises(EmulatorError, match=r"cannot be moved to file 2"):
+        run_step(game, CreateFile(Boot()), limit=600)
+    assert game.pressed == []
+    assert game.used == {0}
+
+
 def test_the_new_file_is_not_named_twice() -> None:
     """The game says a file is in use a few frames late. It is waited for."""
     game = BootGame()

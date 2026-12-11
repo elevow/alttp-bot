@@ -83,7 +83,7 @@ The way out was walked in the game a room at a time.
 What it took:
 
 - **Pushing and pulling on the way.** An edge can say `first = [{ push = [x, y], to = "right", far = 44 }]`: Link stands at that point and walks that way until he has gone `far` pixels, because what he pushes moves with him. `{ pull = [x, y], to = "down" }` does the same holding A, for a lever. [`Shift`](interact.md#the-actions) does it, and waits a moment after for what moved to come to rest. The shelf, the block and the lever are all done this way. The distances were found in the game: the shelf slides 34 pixels and stops, and Link walks 15 before he touches it.
-- **The shelf wants the lamp.** The game's own code moves the shelf only when Zelda is following, Link owns the lamp and is not dashing, and he walks into it from the left. So the edge needs `zelda_following` and `lamp`. Without the lamp the shelf does not move, which is what the checkpoint found.
+- **The shelf wants the lamp.** The game's own code moves the shelf only when Zelda is following, Link owns the lamp and is not dashing, and he walks into it from the left. So the edge needs `zelda_following` and `lamp`. Without the lamp the shelf does not move, which is what the checkpoint found. The item randomizer takes the lamp check out of that code, which the bot reads from the ROM: on a seed the edge needs only Zelda. See [randomizer seeds](randomizer.md).
 - **Shutters that open when Link comes near.** Coming back up through the north-west room, its two shutters were shut with no guard left in it. They open once Link is in that part of the room. The traveller now walks up to a shut shutter and waits there for it before it gives the edge up. See [the journey](world.md#following-a-route).
 - **The room's doors, read again.** The word the game keeps the room's door count in is used for other things once Link has stood in a doorway or read a text box: it reads 0. The doors are then read from the list itself, which is still whole. Before that, a door Link had just unlocked was nowhere, and so was the lever room's shutter.
 - **A key against a wall.** The rat's key can fall where its middle is in the wall. The game counts Link's head when he walks onto a pickup, so [`over`](interact.md#the-actions) now does too, and he takes it standing below.
@@ -91,7 +91,7 @@ What it took:
 - **Text boxes between tasks.** Zelda speaks in the lever room, and once as a fight ended. The executor waits for Link to be free before it starts the next task, and nothing pressed A. It now presses past a text box while it waits.
 - **Zelda rescued as something Link has.** `having(state)` gives `zelda_rescued` once the game's story value is 2 or more.
 
-The dark rooms needed nothing. The bot reads the map from memory, and the dark does not hide that. The edge into them still needs the lamp, as the game expects.
+The dark rooms needed nothing. The bot reads the map from memory, and the dark does not hide that, so the edge into them needs nothing either.
 
 ### Checks on the way out
 
@@ -102,7 +102,7 @@ The dark rooms needed nothing. The bot reads the map from memory, and the dark d
 - the chest in Zelda's cell;
 - the chest in the sewer's key room.
 
-From the checkpoint nothing but a chest can be reached: the shelf needs the lamp. So the chest in Zelda's cell is opened first, and it gives the lamp. The key room's door is then the next thing in the way, so its chest is opened, and gives a key. That reaches the rats, whose key reaches the sanctuary. As in the castle, nothing here says what any check gives: it is all read from the game as it happens.
+From the checkpoint nothing but a chest can be reached: the shelf needs the lamp. So the chest in Zelda's cell is opened first, and it gives the lamp. The key room's door is then the next thing in the way, so its chest is opened, and gives a key. That reaches the rats, whose key reaches the sanctuary. As in the castle, nothing here says what any check gives: it is all read from the game as it happens. After the checks on the way, the escape tries the castle's chests passed on the way down: on the unrandomized game they hold nothing it needs, but on a seed a key may be in one.
 
 The sanctuary's chest is tried twice and then gone on without. The priest stands below it. The only way to it is round under him and up its left side, and the bot's boxes for people are larger than what stops Link, so it does not find that way. Zelda is rescued either way.
 

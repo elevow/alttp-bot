@@ -6,6 +6,8 @@ path = "BizHawk/EmuHawk.exe"
 
 [rom]
 path = "Zelda no Densetsu (V1.0) (J).smc"
+# Item randomizer seeds to test against (docs/randomizer.md). Git-ignored.
+seeds = "rom"
 
 [bridge]
 # The bot listens here and BizHawk connects to it. Change the port if it is taken.
