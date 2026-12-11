@@ -2,6 +2,8 @@
 
 The seeds are the .sfc files in the config file's seeds folder (`rom` unless it
 says otherwise), and docs/randomizer.md lists the ones the bot was checked on.
+Where a seed's spoiler log is beside it, what each check gave is set beside the
+log (docs/locations.md).
 They are not in the repository, so with none there the test is skipped.
 """
 
@@ -16,6 +18,7 @@ from alttp_bot.emulator import BizHawkEmulator
 from alttp_bot.fullrun import RUNS, play
 from alttp_bot.gamestate import GameState
 from alttp_bot.goals import Kit
+from alttp_bot.locations import against_spoiler, load_locations, read_spoiler, spoiler_for
 from alttp_bot.romrules import MANTLE_WITHOUT_LAMP, read_rules
 from alttp_bot.tiles import OverworldTables, TileReader
 from alttp_bot.transitions import Entrances
@@ -61,7 +64,14 @@ def test_zelda_is_taken_to_the_sanctuary_on_a_seed(
     emulator = on_seed(seed)
     rules = read_rules(seed)
     assert MANTLE_WITHOUT_LAMP in rules
-    kit = Kit(TileReader(OverworldTables.load(seed)), load_graph(rules=rules), Entrances.load(seed))
+    graph = load_graph(rules=rules)
+    kit = Kit(TileReader(OverworldTables.load(seed)), graph, Entrances.load(seed))
     outcome = play(emulator, kit, RUNS["escape"])
     assert outcome.success, f"{outcome.problem} while: {' > '.join(outcome.failing)}"
     assert GameState.read(emulator).progress == 2
+    # Issue 33: every place the bot checked gave what the seed's spoiler log says it holds.
+    if spoiler_for(seed).is_file():
+        spoiler = read_spoiler(spoiler_for(seed))
+        compared = against_spoiler(outcome.finds, load_locations(), graph, spoiler)
+        assert len(compared) >= 7, [str(each) for each in compared]
+        assert [str(each) for each in compared if not each.agrees] == []

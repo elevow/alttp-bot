@@ -10,6 +10,7 @@ from alttp_bot.emulator import Button, EmulatorError
 from alttp_bot.gamestate import GameState, Screen
 from alttp_bot.goals import Act, Executor, Fault, Goal, Kit, Look
 from alttp_bot.interact import OpenChest
+from alttp_bot.itemids import ITEM_IDS
 from alttp_bot.newgame import start_new_game
 from alttp_bot.opening import (
     OPENING_CHECKS,
@@ -310,6 +311,27 @@ def test_what_a_check_gave_is_read_from_the_game() -> None:
     assert [str(each) for each in finds.made] == ["open the chest: lamp"]
     assert finds.made[0].got == {"lamp": (0, 1)}
     assert finds.checked == {"open the chest"}
+
+
+def test_the_item_handed_over_is_read_by_its_id() -> None:
+    """Rupees or keys say little by what Link has after: the game's own id says which."""
+    game = GoalGame(ARENA, START)
+    thing = game.put("chest", 30, 3, gives=mm.LAMP, item=ITEM_IDS["Lamp"])
+    finds = Finds()
+    opening = Goal("open the chest", task=lambda look: Act(OpenChest(game.chest(thing))))
+    run(game, Executor(noted(opening, finds), game_kit(game), interrupts=()))
+    assert finds.made[0].items == (ITEM_IDS["Lamp"],)
+    assert str(finds.made[0]) == "open the chest: lamp (Lamp)"
+
+
+def test_an_id_left_from_before_is_not_taken_for_an_item() -> None:
+    game = GoalGame(ARENA, START)
+    game.received = ITEM_IDS["Lamp"]
+    thing = game.put("chest", 30, 3)
+    finds = Finds()
+    opening = Goal("open the chest", task=lambda look: Act(OpenChest(game.chest(thing))))
+    run(game, Executor(noted(opening, finds), game_kit(game), interrupts=()))
+    assert finds.made[0].items == ()
 
 
 def test_a_check_that_failed_is_not_written_down() -> None:

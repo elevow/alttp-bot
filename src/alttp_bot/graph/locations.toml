@@ -1,0 +1,1941 @@
+# Every place an item can be: the item randomizer's locations, by the names its
+# spoiler logs use. See docs/locations.md.
+#
+# name     the randomizer's name for it, as in a spoiler log
+# area     the spoiler log's heading it is under
+# kind     how it is had: chest, big_chest, npc, standing, boss, dash, dig,
+#          tablet, pedestal, game (a game played for it)
+# region   the world graph region it is in, where the graph has one
+# room     the dungeon or house room it is in (underworld)
+# chest    for a chest, its slot in the room: its place among the room's
+#          entries in the game's chest table, which is the order the game
+#          numbers a room's chests in
+# screen   the overworld screen it is on
+# flag     what marks it as had, in the save data in memory:
+#            ["room", room, mask]       the room's word at $7EF000 + 2 * room
+#            ["overworld", screen]      bit 0x40 of $7EF280 + screen
+#            ["npc", mask]              the word at $7EF410
+#            ["save", address, mask]    the byte at that address
+# address  where a seed's ROM holds the item's id (file offset, no header).
+#          For a chest it is the item byte of its entry in the chest table.
+#
+# Made from the randomizer's own list of locations (sporchia/alttp_vt_randomizer,
+# app/Region/Standard), the chest table of the Japanese v1.0 ROM, and the flags an
+# Archipelago client reads to see what has been collected (worlds/alttp/Client.py).
+# tests/test_locations.py checks it against the ROM and, where there are seeds,
+# against their spoiler logs.
+
+# --- Dark World ---
+
+[[locations]]
+name = "Superbunny Cave - Top"
+area = "Dark World"
+kind = "chest"
+room = 0xF8
+chest = 0
+flag = ["room", 0xF8, 0x10]
+address = 0xEA7C
+
+[[locations]]
+name = "Superbunny Cave - Bottom"
+area = "Dark World"
+kind = "chest"
+room = 0xF8
+chest = 1
+flag = ["room", 0xF8, 0x20]
+address = 0xEA7F
+
+[[locations]]
+name = "Hookshot Cave - Top Right"
+area = "Dark World"
+kind = "chest"
+room = 0x3C
+chest = 0
+flag = ["room", 0x3C, 0x10]
+address = 0xEB51
+
+[[locations]]
+name = "Hookshot Cave - Top Left"
+area = "Dark World"
+kind = "chest"
+room = 0x3C
+chest = 1
+flag = ["room", 0x3C, 0x20]
+address = 0xEB54
+
+[[locations]]
+name = "Hookshot Cave - Bottom Left"
+area = "Dark World"
+kind = "chest"
+room = 0x3C
+chest = 2
+flag = ["room", 0x3C, 0x40]
+address = 0xEB57
+
+[[locations]]
+name = "Hookshot Cave - Bottom Right"
+area = "Dark World"
+kind = "chest"
+room = 0x3C
+chest = 3
+flag = ["room", 0x3C, 0x80]
+address = 0xEB5A
+
+[[locations]]
+name = "Spike Cave"
+area = "Dark World"
+kind = "chest"
+room = 0x117
+chest = 0
+flag = ["room", 0x117, 0x10]
+address = 0xEA8B
+
+[[locations]]
+name = "Mire Shed - Left"
+area = "Dark World"
+kind = "chest"
+room = 0x10D
+chest = 0
+flag = ["room", 0x10D, 0x10]
+address = 0xEA73
+
+[[locations]]
+name = "Mire Shed - Right"
+area = "Dark World"
+kind = "chest"
+room = 0x10D
+chest = 1
+flag = ["room", 0x10D, 0x20]
+address = 0xEA76
+
+[[locations]]
+name = "Catfish"
+area = "Dark World"
+kind = "standing"
+flag = ["npc", 0x20]
+address = 0xEE185
+
+[[locations]]
+name = "Pyramid"
+area = "Dark World"
+kind = "standing"
+screen = 0x5B
+flag = ["overworld", 0x5B]
+address = 0x180147
+
+[[locations]]
+name = "Pyramid Fairy - Left"
+area = "Dark World"
+kind = "chest"
+room = 0x116
+chest = 0
+flag = ["room", 0x116, 0x10]
+address = 0xE980
+
+[[locations]]
+name = "Pyramid Fairy - Right"
+area = "Dark World"
+kind = "chest"
+room = 0x116
+chest = 1
+flag = ["room", 0x116, 0x20]
+address = 0xE983
+
+[[locations]]
+name = "Brewery"
+area = "Dark World"
+kind = "chest"
+room = 0x106
+chest = 0
+flag = ["room", 0x106, 0x10]
+address = 0xE9EC
+
+[[locations]]
+name = "C-Shaped House"
+area = "Dark World"
+kind = "chest"
+room = 0x11C
+chest = 0
+flag = ["room", 0x11C, 0x10]
+address = 0xE9EF
+
+[[locations]]
+name = "Chest Game"
+area = "Dark World"
+kind = "game"
+room = 0x106
+flag = ["room", 0x106, 0x400]
+address = 0xEDA8
+
+[[locations]]
+name = "Hammer Pegs"
+area = "Dark World"
+kind = "standing"
+room = 0x127
+flag = ["room", 0x127, 0x400]
+address = 0x180006
+
+[[locations]]
+name = "Bumper Cave"
+area = "Dark World"
+kind = "standing"
+screen = 0x4A
+flag = ["overworld", 0x4A]
+address = 0x180146
+
+[[locations]]
+name = "Blacksmith"
+area = "Dark World"
+kind = "npc"
+flag = ["npc", 0x400]
+address = 0x18002A
+
+[[locations]]
+name = "Purple Chest"
+area = "Dark World"
+kind = "npc"
+flag = ["save", 0x7EF3C9, 0x10]
+address = 0x33D68
+
+[[locations]]
+name = "Hype Cave - Top"
+area = "Dark World"
+kind = "chest"
+room = 0x11E
+chest = 0
+flag = ["room", 0x11E, 0x10]
+address = 0xEB1E
+
+[[locations]]
+name = "Hype Cave - Middle Right"
+area = "Dark World"
+kind = "chest"
+room = 0x11E
+chest = 1
+flag = ["room", 0x11E, 0x20]
+address = 0xEB21
+
+[[locations]]
+name = "Hype Cave - Middle Left"
+area = "Dark World"
+kind = "chest"
+room = 0x11E
+chest = 2
+flag = ["room", 0x11E, 0x40]
+address = 0xEB24
+
+[[locations]]
+name = "Hype Cave - Bottom"
+area = "Dark World"
+kind = "chest"
+room = 0x11E
+chest = 3
+flag = ["room", 0x11E, 0x80]
+address = 0xEB27
+
+[[locations]]
+name = "Stumpy"
+area = "Dark World"
+kind = "npc"
+flag = ["npc", 8]
+address = 0x330C7
+
+[[locations]]
+name = "Hype Cave - NPC"
+area = "Dark World"
+kind = "npc"
+room = 0x11E
+flag = ["room", 0x11E, 0x400]
+address = 0x180011
+
+[[locations]]
+name = "Digging Game"
+area = "Dark World"
+kind = "dig"
+screen = 0x68
+flag = ["overworld", 0x68]
+address = 0x180148
+
+# --- Desert Palace ---
+
+[[locations]]
+name = "Desert Palace - Big Chest"
+area = "Desert Palace"
+kind = "big_chest"
+room = 0x73
+chest = 0
+flag = ["room", 0x73, 0x10]
+address = 0xE98F
+
+[[locations]]
+name = "Desert Palace - Map Chest"
+area = "Desert Palace"
+kind = "chest"
+room = 0x74
+chest = 0
+flag = ["room", 0x74, 0x10]
+address = 0xE9B6
+
+[[locations]]
+name = "Desert Palace - Torch"
+area = "Desert Palace"
+kind = "dash"
+room = 0x73
+flag = ["room", 0x73, 0x400]
+address = 0x180160
+
+[[locations]]
+name = "Desert Palace - Big Key Chest"
+area = "Desert Palace"
+kind = "chest"
+room = 0x75
+chest = 0
+flag = ["room", 0x75, 0x10]
+address = 0xE9C2
+
+[[locations]]
+name = "Desert Palace - Compass Chest"
+area = "Desert Palace"
+kind = "chest"
+room = 0x85
+chest = 0
+flag = ["room", 0x85, 0x10]
+address = 0xE9CB
+
+[[locations]]
+name = "Desert Palace - Boss"
+area = "Desert Palace"
+kind = "boss"
+room = 0x33
+flag = ["room", 0x33, 0x800]
+address = 0x180151
+
+# --- Eastern Palace ---
+
+[[locations]]
+name = "Eastern Palace - Compass Chest"
+area = "Eastern Palace"
+kind = "chest"
+room = 0xA8
+chest = 0
+flag = ["room", 0xA8, 0x10]
+address = 0xE977
+
+[[locations]]
+name = "Eastern Palace - Big Chest"
+area = "Eastern Palace"
+kind = "big_chest"
+room = 0xA9
+chest = 0
+flag = ["room", 0xA9, 0x10]
+address = 0xE97D
+
+[[locations]]
+name = "Eastern Palace - Cannonball Chest"
+area = "Eastern Palace"
+kind = "chest"
+room = 0xB9
+chest = 0
+flag = ["room", 0xB9, 0x10]
+address = 0xE9B3
+
+[[locations]]
+name = "Eastern Palace - Big Key Chest"
+area = "Eastern Palace"
+kind = "chest"
+room = 0xB8
+chest = 0
+flag = ["room", 0xB8, 0x10]
+address = 0xE9B9
+
+[[locations]]
+name = "Eastern Palace - Map Chest"
+area = "Eastern Palace"
+kind = "chest"
+room = 0xAA
+chest = 0
+flag = ["room", 0xAA, 0x10]
+address = 0xE9F5
+
+[[locations]]
+name = "Eastern Palace - Boss"
+area = "Eastern Palace"
+kind = "boss"
+room = 0xC8
+flag = ["room", 0xC8, 0x800]
+address = 0x180150
+
+# --- Ganons Tower ---
+
+[[locations]]
+name = "Ganon's Tower - Bob's Torch"
+area = "Ganons Tower"
+kind = "dash"
+room = 0x8C
+flag = ["room", 0x8C, 0x400]
+address = 0x180161
+
+[[locations]]
+name = "Ganon's Tower - DMs Room - Top Left"
+area = "Ganons Tower"
+kind = "chest"
+room = 0x7B
+chest = 0
+flag = ["room", 0x7B, 0x10]
+address = 0xEAB8
+
+[[locations]]
+name = "Ganon's Tower - DMs Room - Top Right"
+area = "Ganons Tower"
+kind = "chest"
+room = 0x7B
+chest = 1
+flag = ["room", 0x7B, 0x20]
+address = 0xEABB
+
+[[locations]]
+name = "Ganon's Tower - DMs Room - Bottom Left"
+area = "Ganons Tower"
+kind = "chest"
+room = 0x7B
+chest = 2
+flag = ["room", 0x7B, 0x40]
+address = 0xEABE
+
+[[locations]]
+name = "Ganon's Tower - DMs Room - Bottom Right"
+area = "Ganons Tower"
+kind = "chest"
+room = 0x7B
+chest = 3
+flag = ["room", 0x7B, 0x80]
+address = 0xEAC1
+
+[[locations]]
+name = "Ganon's Tower - Randomizer Room - Top Left"
+area = "Ganons Tower"
+kind = "chest"
+room = 0x7C
+chest = 0
+flag = ["room", 0x7C, 0x10]
+address = 0xEAC4
+
+[[locations]]
+name = "Ganon's Tower - Randomizer Room - Top Right"
+area = "Ganons Tower"
+kind = "chest"
+room = 0x7C
+chest = 1
+flag = ["room", 0x7C, 0x20]
+address = 0xEAC7
+
+[[locations]]
+name = "Ganon's Tower - Randomizer Room - Bottom Left"
+area = "Ganons Tower"
+kind = "chest"
+room = 0x7C
+chest = 2
+flag = ["room", 0x7C, 0x40]
+address = 0xEACA
+
+[[locations]]
+name = "Ganon's Tower - Randomizer Room - Bottom Right"
+area = "Ganons Tower"
+kind = "chest"
+room = 0x7C
+chest = 3
+flag = ["room", 0x7C, 0x80]
+address = 0xEACD
+
+[[locations]]
+name = "Ganon's Tower - Firesnake Room"
+area = "Ganons Tower"
+kind = "chest"
+room = 0x7D
+chest = 0
+flag = ["room", 0x7D, 0x10]
+address = 0xEAD0
+
+[[locations]]
+name = "Ganon's Tower - Map Chest"
+area = "Ganons Tower"
+kind = "chest"
+room = 0x8B
+chest = 0
+flag = ["room", 0x8B, 0x10]
+address = 0xEAD3
+
+[[locations]]
+name = "Ganon's Tower - Big Chest"
+area = "Ganons Tower"
+kind = "big_chest"
+room = 0x8C
+chest = 0
+flag = ["room", 0x8C, 0x10]
+address = 0xEAD6
+
+[[locations]]
+name = "Ganon's Tower - Hope Room - Left"
+area = "Ganons Tower"
+kind = "chest"
+room = 0x8C
+chest = 1
+flag = ["room", 0x8C, 0x20]
+address = 0xEAD9
+
+[[locations]]
+name = "Ganon's Tower - Hope Room - Right"
+area = "Ganons Tower"
+kind = "chest"
+room = 0x8C
+chest = 2
+flag = ["room", 0x8C, 0x40]
+address = 0xEADC
+
+[[locations]]
+name = "Ganon's Tower - Bob's Chest"
+area = "Ganons Tower"
+kind = "chest"
+room = 0x8C
+chest = 3
+flag = ["room", 0x8C, 0x80]
+address = 0xEADF
+
+[[locations]]
+name = "Ganon's Tower - Tile Room"
+area = "Ganons Tower"
+kind = "chest"
+room = 0x8D
+chest = 0
+flag = ["room", 0x8D, 0x10]
+address = 0xEAE2
+
+[[locations]]
+name = "Ganon's Tower - Compass Room - Top Left"
+area = "Ganons Tower"
+kind = "chest"
+room = 0x9D
+chest = 0
+flag = ["room", 0x9D, 0x10]
+address = 0xEAE5
+
+[[locations]]
+name = "Ganon's Tower - Compass Room - Top Right"
+area = "Ganons Tower"
+kind = "chest"
+room = 0x9D
+chest = 1
+flag = ["room", 0x9D, 0x20]
+address = 0xEAE8
+
+[[locations]]
+name = "Ganon's Tower - Compass Room - Bottom Left"
+area = "Ganons Tower"
+kind = "chest"
+room = 0x9D
+chest = 2
+flag = ["room", 0x9D, 0x40]
+address = 0xEAEB
+
+[[locations]]
+name = "Ganon's Tower - Compass Room - Bottom Right"
+area = "Ganons Tower"
+kind = "chest"
+room = 0x9D
+chest = 3
+flag = ["room", 0x9D, 0x80]
+address = 0xEAEE
+
+[[locations]]
+name = "Ganon's Tower - Big Key Chest"
+area = "Ganons Tower"
+kind = "chest"
+room = 0x1C
+chest = 0
+flag = ["room", 0x1C, 0x10]
+address = 0xEAF1
+
+[[locations]]
+name = "Ganon's Tower - Big Key Room - Left"
+area = "Ganons Tower"
+kind = "chest"
+room = 0x1C
+chest = 1
+flag = ["room", 0x1C, 0x20]
+address = 0xEAF4
+
+[[locations]]
+name = "Ganon's Tower - Big Key Room - Right"
+area = "Ganons Tower"
+kind = "chest"
+room = 0x1C
+chest = 2
+flag = ["room", 0x1C, 0x40]
+address = 0xEAF7
+
+[[locations]]
+name = "Ganon's Tower - Mini Helmasaur Room - Left"
+area = "Ganons Tower"
+kind = "chest"
+room = 0x3D
+chest = 0
+flag = ["room", 0x3D, 0x10]
+address = 0xEAFD
+
+[[locations]]
+name = "Ganon's Tower - Mini Helmasaur Room - Right"
+area = "Ganons Tower"
+kind = "chest"
+room = 0x3D
+chest = 1
+flag = ["room", 0x3D, 0x20]
+address = 0xEB00
+
+[[locations]]
+name = "Ganon's Tower - Pre-Moldorm Chest"
+area = "Ganons Tower"
+kind = "chest"
+room = 0x3D
+chest = 2
+flag = ["room", 0x3D, 0x40]
+address = 0xEB03
+
+[[locations]]
+name = "Ganon's Tower - Moldorm Chest"
+area = "Ganons Tower"
+kind = "chest"
+room = 0x4D
+chest = 0
+flag = ["room", 0x4D, 0x10]
+address = 0xEB06
+
+# --- Hyrule Castle ---
+
+[[locations]]
+name = "Sanctuary"
+area = "Hyrule Castle"
+kind = "chest"
+region = "sanctuary"
+room = 0x12
+chest = 0
+flag = ["room", 0x12, 0x10]
+address = 0xEA79
+
+[[locations]]
+name = "Sewers - Secret Room - Left"
+area = "Hyrule Castle"
+kind = "chest"
+room = 0x11
+chest = 0
+flag = ["room", 0x11, 0x10]
+address = 0xEB5D
+
+[[locations]]
+name = "Sewers - Secret Room - Middle"
+area = "Hyrule Castle"
+kind = "chest"
+room = 0x11
+chest = 1
+flag = ["room", 0x11, 0x20]
+address = 0xEB60
+
+[[locations]]
+name = "Sewers - Secret Room - Right"
+area = "Hyrule Castle"
+kind = "chest"
+room = 0x11
+chest = 2
+flag = ["room", 0x11, 0x40]
+address = 0xEB63
+
+[[locations]]
+name = "Sewers - Dark Cross"
+area = "Hyrule Castle"
+kind = "chest"
+region = "sewer_key"
+room = 0x32
+chest = 0
+flag = ["room", 0x32, 0x10]
+address = 0xE96E
+
+[[locations]]
+name = "Hyrule Castle - Boomerang Chest"
+area = "Hyrule Castle"
+kind = "chest"
+region = "castle_cells_4"
+room = 0x71
+chest = 0
+flag = ["room", 0x71, 0x10]
+address = 0xE974
+
+[[locations]]
+name = "Hyrule Castle - Map Chest"
+area = "Hyrule Castle"
+kind = "chest"
+region = "castle_cells_1"
+room = 0x72
+chest = 0
+flag = ["room", 0x72, 0x10]
+address = 0xEB0C
+
+[[locations]]
+name = "Hyrule Castle - Zelda's Cell"
+area = "Hyrule Castle"
+kind = "chest"
+region = "zelda_cell"
+room = 0x80
+chest = 0
+flag = ["room", 0x80, 0x10]
+address = 0xEB09
+
+[[locations]]
+name = "Link's Uncle"
+area = "Hyrule Castle"
+kind = "npc"
+region = "secret_passage"
+flag = ["save", 0x7EF3C6, 1]
+address = 0x2DF45
+
+[[locations]]
+name = "Secret Passage"
+area = "Hyrule Castle"
+kind = "chest"
+region = "secret_passage"
+room = 0x55
+chest = 0
+flag = ["room", 0x55, 0x10]
+address = 0xE971
+
+# --- Castle Tower ---
+
+[[locations]]
+name = "Castle Tower - Room 03"
+area = "Castle Tower"
+kind = "chest"
+room = 0xE0
+chest = 0
+flag = ["room", 0xE0, 0x10]
+address = 0xEAB5
+
+[[locations]]
+name = "Castle Tower - Dark Maze"
+area = "Castle Tower"
+kind = "chest"
+room = 0xD0
+chest = 0
+flag = ["room", 0xD0, 0x10]
+address = 0xEAB2
+
+# --- Ice Palace ---
+
+[[locations]]
+name = "Ice Palace - Big Key Chest"
+area = "Ice Palace"
+kind = "chest"
+room = 0x1F
+chest = 0
+flag = ["room", 0x1F, 0x10]
+address = 0xE9A4
+
+[[locations]]
+name = "Ice Palace - Compass Chest"
+area = "Ice Palace"
+kind = "chest"
+room = 0x2E
+chest = 0
+flag = ["room", 0x2E, 0x10]
+address = 0xE9D4
+
+[[locations]]
+name = "Ice Palace - Map Chest"
+area = "Ice Palace"
+kind = "chest"
+room = 0x3F
+chest = 0
+flag = ["room", 0x3F, 0x10]
+address = 0xE9DD
+
+[[locations]]
+name = "Ice Palace - Spike Room"
+area = "Ice Palace"
+kind = "chest"
+room = 0x5F
+chest = 0
+flag = ["room", 0x5F, 0x10]
+address = 0xE9E0
+
+[[locations]]
+name = "Ice Palace - Freezor Chest"
+area = "Ice Palace"
+kind = "chest"
+room = 0x7E
+chest = 0
+flag = ["room", 0x7E, 0x10]
+address = 0xE995
+
+[[locations]]
+name = "Ice Palace - Iced T Room"
+area = "Ice Palace"
+kind = "chest"
+room = 0xAE
+chest = 0
+flag = ["room", 0xAE, 0x10]
+address = 0xE9E3
+
+[[locations]]
+name = "Ice Palace - Big Chest"
+area = "Ice Palace"
+kind = "big_chest"
+room = 0x9E
+chest = 0
+flag = ["room", 0x9E, 0x10]
+address = 0xE9AA
+
+[[locations]]
+name = "Ice Palace - Boss"
+area = "Ice Palace"
+kind = "boss"
+room = 0xDE
+flag = ["room", 0xDE, 0x800]
+address = 0x180157
+
+# --- Death Mountain ---
+
+[[locations]]
+name = "Spiral Cave"
+area = "Death Mountain"
+kind = "chest"
+room = 0xFE
+chest = 0
+flag = ["room", 0xFE, 0x10]
+address = 0xE9BF
+
+[[locations]]
+name = "Mimic Cave"
+area = "Death Mountain"
+kind = "chest"
+room = 0x10C
+chest = 0
+flag = ["room", 0x10C, 0x10]
+address = 0xE9C5
+
+[[locations]]
+name = "Paradox Cave Lower - Far Left"
+area = "Death Mountain"
+kind = "chest"
+room = 0xEF
+chest = 0
+flag = ["room", 0xEF, 0x10]
+address = 0xEB2A
+
+[[locations]]
+name = "Paradox Cave Lower - Left"
+area = "Death Mountain"
+kind = "chest"
+room = 0xEF
+chest = 1
+flag = ["room", 0xEF, 0x20]
+address = 0xEB2D
+
+[[locations]]
+name = "Paradox Cave Lower - Right"
+area = "Death Mountain"
+kind = "chest"
+room = 0xEF
+chest = 2
+flag = ["room", 0xEF, 0x40]
+address = 0xEB30
+
+[[locations]]
+name = "Paradox Cave Lower - Far Right"
+area = "Death Mountain"
+kind = "chest"
+room = 0xEF
+chest = 3
+flag = ["room", 0xEF, 0x80]
+address = 0xEB33
+
+[[locations]]
+name = "Paradox Cave Lower - Middle"
+area = "Death Mountain"
+kind = "chest"
+room = 0xEF
+chest = 4
+flag = ["room", 0xEF, 0x100]
+address = 0xEB36
+
+[[locations]]
+name = "Paradox Cave Upper - Left"
+area = "Death Mountain"
+kind = "chest"
+room = 0xFF
+chest = 0
+flag = ["room", 0xFF, 0x10]
+address = 0xEB39
+
+[[locations]]
+name = "Paradox Cave Upper - Right"
+area = "Death Mountain"
+kind = "chest"
+room = 0xFF
+chest = 1
+flag = ["room", 0xFF, 0x20]
+address = 0xEB3C
+
+[[locations]]
+name = "Floating Island"
+area = "Death Mountain"
+kind = "standing"
+screen = 5
+flag = ["overworld", 5]
+address = 0x180141
+
+[[locations]]
+name = "Old Man"
+area = "Death Mountain"
+kind = "npc"
+flag = ["npc", 1]
+address = 0xF69FA
+
+[[locations]]
+name = "Spectacle Rock Cave"
+area = "Death Mountain"
+kind = "standing"
+room = 0xEA
+flag = ["room", 0xEA, 0x400]
+address = 0x180002
+
+[[locations]]
+name = "Ether Tablet"
+area = "Death Mountain"
+kind = "tablet"
+flag = ["npc", 0x100]
+address = 0x180016
+
+[[locations]]
+name = "Spectacle Rock"
+area = "Death Mountain"
+kind = "standing"
+screen = 3
+flag = ["overworld", 3]
+address = 0x180140
+
+# --- Light World ---
+
+[[locations]]
+name = "Sahasrahla's Hut - Left"
+area = "Light World"
+kind = "chest"
+room = 0x105
+chest = 0
+flag = ["room", 0x105, 0x10]
+address = 0xEA82
+
+[[locations]]
+name = "Sahasrahla's Hut - Middle"
+area = "Light World"
+kind = "chest"
+room = 0x105
+chest = 1
+flag = ["room", 0x105, 0x20]
+address = 0xEA85
+
+[[locations]]
+name = "Sahasrahla's Hut - Right"
+area = "Light World"
+kind = "chest"
+room = 0x105
+chest = 2
+flag = ["room", 0x105, 0x40]
+address = 0xEA88
+
+[[locations]]
+name = "Sahasrahla"
+area = "Light World"
+kind = "npc"
+flag = ["npc", 0x10]
+address = 0x2F1FC
+
+[[locations]]
+name = "King Zora"
+area = "Light World"
+kind = "npc"
+flag = ["npc", 2]
+address = 0xEE1C3
+
+[[locations]]
+name = "Potion Shop"
+area = "Light World"
+kind = "npc"
+flag = ["npc", 0x2000]
+address = 0x180014
+
+[[locations]]
+name = "Zora's Ledge"
+area = "Light World"
+kind = "standing"
+screen = 0x81
+flag = ["overworld", 0x81]
+address = 0x180149
+
+[[locations]]
+name = "Waterfall Fairy - Left"
+area = "Light World"
+kind = "chest"
+room = 0x114
+chest = 0
+flag = ["room", 0x114, 0x10]
+address = 0xE9B0
+
+[[locations]]
+name = "Waterfall Fairy - Right"
+area = "Light World"
+kind = "chest"
+room = 0x114
+chest = 1
+flag = ["room", 0x114, 0x20]
+address = 0xE9D1
+
+[[locations]]
+name = "Master Sword Pedestal"
+area = "Light World"
+kind = "pedestal"
+screen = 0x80
+flag = ["overworld", 0x80]
+address = 0x289B0
+
+[[locations]]
+name = "King's Tomb"
+area = "Light World"
+kind = "chest"
+room = 0x113
+chest = 0
+flag = ["room", 0x113, 0x10]
+address = 0xE97A
+
+[[locations]]
+name = "Kakariko Tavern"
+area = "Light World"
+kind = "chest"
+room = 0x103
+chest = 0
+flag = ["room", 0x103, 0x10]
+address = 0xE9CE
+
+[[locations]]
+name = "Chicken House"
+area = "Light World"
+kind = "chest"
+room = 0x108
+chest = 0
+flag = ["room", 0x108, 0x10]
+address = 0xE9E9
+
+[[locations]]
+name = "Kakariko Well - Top"
+area = "Light World"
+kind = "chest"
+room = 0x2F
+chest = 0
+flag = ["room", 0x2F, 0x10]
+address = 0xEA8E
+
+[[locations]]
+name = "Kakariko Well - Left"
+area = "Light World"
+kind = "chest"
+room = 0x2F
+chest = 1
+flag = ["room", 0x2F, 0x20]
+address = 0xEA91
+
+[[locations]]
+name = "Kakariko Well - Middle"
+area = "Light World"
+kind = "chest"
+room = 0x2F
+chest = 2
+flag = ["room", 0x2F, 0x40]
+address = 0xEA94
+
+[[locations]]
+name = "Kakariko Well - Right"
+area = "Light World"
+kind = "chest"
+room = 0x2F
+chest = 3
+flag = ["room", 0x2F, 0x80]
+address = 0xEA97
+
+[[locations]]
+name = "Kakariko Well - Bottom"
+area = "Light World"
+kind = "chest"
+room = 0x2F
+chest = 4
+flag = ["room", 0x2F, 0x100]
+address = 0xEA9A
+
+[[locations]]
+name = "Blind's Hideout - Top"
+area = "Light World"
+kind = "chest"
+room = 0x11D
+chest = 0
+flag = ["room", 0x11D, 0x10]
+address = 0xEB0F
+
+[[locations]]
+name = "Blind's Hideout - Left"
+area = "Light World"
+kind = "chest"
+room = 0x11D
+chest = 1
+flag = ["room", 0x11D, 0x20]
+address = 0xEB12
+
+[[locations]]
+name = "Blind's Hideout - Right"
+area = "Light World"
+kind = "chest"
+room = 0x11D
+chest = 2
+flag = ["room", 0x11D, 0x40]
+address = 0xEB15
+
+[[locations]]
+name = "Blind's Hideout - Far Left"
+area = "Light World"
+kind = "chest"
+room = 0x11D
+chest = 3
+flag = ["room", 0x11D, 0x80]
+address = 0xEB18
+
+[[locations]]
+name = "Blind's Hideout - Far Right"
+area = "Light World"
+kind = "chest"
+room = 0x11D
+chest = 4
+flag = ["room", 0x11D, 0x100]
+address = 0xEB1B
+
+[[locations]]
+name = "Pegasus Rocks"
+area = "Light World"
+kind = "chest"
+room = 0x124
+chest = 0
+flag = ["room", 0x124, 0x10]
+address = 0xEB3F
+
+[[locations]]
+name = "Bottle Merchant"
+area = "Light World"
+kind = "npc"
+flag = ["save", 0x7EF3C9, 2]
+address = 0x2EB18
+
+[[locations]]
+name = "Magic Bat"
+area = "Light World"
+kind = "npc"
+flag = ["npc", 0x8000]
+address = 0x180015
+
+[[locations]]
+name = "Sick Kid"
+area = "Light World"
+kind = "npc"
+flag = ["npc", 4]
+address = 0x339CF
+
+[[locations]]
+name = "Lost Woods Hideout"
+area = "Light World"
+kind = "standing"
+room = 0xE1
+flag = ["room", 0xE1, 0x200]
+address = 0x180000
+
+[[locations]]
+name = "Lumberjack Tree"
+area = "Light World"
+kind = "standing"
+room = 0xE2
+flag = ["room", 0xE2, 0x200]
+address = 0x180001
+
+[[locations]]
+name = "Graveyard Ledge"
+area = "Light World"
+kind = "standing"
+room = 0x11B
+flag = ["room", 0x11B, 0x200]
+address = 0x180004
+
+[[locations]]
+name = "Mushroom"
+area = "Light World"
+kind = "standing"
+flag = ["npc", 0x1000]
+address = 0x180013
+
+[[locations]]
+name = "Floodgate Chest"
+area = "Light World"
+kind = "chest"
+room = 0x10B
+chest = 0
+flag = ["room", 0x10B, 0x10]
+address = 0xE98C
+
+[[locations]]
+name = "Link's House"
+area = "Light World"
+kind = "chest"
+region = "links_house"
+room = 0x104
+chest = 0
+flag = ["room", 0x104, 0x10]
+address = 0xE9BC
+
+[[locations]]
+name = "Aginah's Cave"
+area = "Light World"
+kind = "chest"
+room = 0x10A
+chest = 0
+flag = ["room", 0x10A, 0x10]
+address = 0xE9F2
+
+[[locations]]
+name = "Mini Moldorm Cave - Far Left"
+area = "Light World"
+kind = "chest"
+room = 0x123
+chest = 0
+flag = ["room", 0x123, 0x10]
+address = 0xEB42
+
+[[locations]]
+name = "Mini Moldorm Cave - Left"
+area = "Light World"
+kind = "chest"
+room = 0x123
+chest = 1
+flag = ["room", 0x123, 0x20]
+address = 0xEB45
+
+[[locations]]
+name = "Mini Moldorm Cave - Right"
+area = "Light World"
+kind = "chest"
+room = 0x123
+chest = 2
+flag = ["room", 0x123, 0x40]
+address = 0xEB48
+
+[[locations]]
+name = "Mini Moldorm Cave - Far Right"
+area = "Light World"
+kind = "chest"
+room = 0x123
+chest = 3
+flag = ["room", 0x123, 0x80]
+address = 0xEB4B
+
+[[locations]]
+name = "Ice Rod Cave"
+area = "Light World"
+kind = "chest"
+room = 0x120
+chest = 0
+flag = ["room", 0x120, 0x10]
+address = 0xEB4E
+
+[[locations]]
+name = "Hobo"
+area = "Light World"
+kind = "npc"
+flag = ["save", 0x7EF3C9, 1]
+address = 0x33E7D
+
+[[locations]]
+name = "Bombos Tablet"
+area = "Light World"
+kind = "tablet"
+flag = ["npc", 0x200]
+address = 0x180017
+
+[[locations]]
+name = "Cave 45"
+area = "Light World"
+kind = "standing"
+room = 0x11B
+flag = ["room", 0x11B, 0x400]
+address = 0x180003
+
+[[locations]]
+name = "Checkerboard Cave"
+area = "Light World"
+kind = "standing"
+room = 0x126
+flag = ["room", 0x126, 0x200]
+address = 0x180005
+
+[[locations]]
+name = "Mini Moldorm Cave - NPC"
+area = "Light World"
+kind = "npc"
+room = 0x123
+flag = ["room", 0x123, 0x400]
+address = 0x180010
+
+[[locations]]
+name = "Library"
+area = "Light World"
+kind = "dash"
+flag = ["npc", 0x80]
+address = 0x180012
+
+[[locations]]
+name = "Maze Race"
+area = "Light World"
+kind = "standing"
+screen = 0x28
+flag = ["overworld", 0x28]
+address = 0x180142
+
+[[locations]]
+name = "Desert Ledge"
+area = "Light World"
+kind = "standing"
+screen = 0x30
+flag = ["overworld", 0x30]
+address = 0x180143
+
+[[locations]]
+name = "Lake Hylia Island"
+area = "Light World"
+kind = "standing"
+screen = 0x35
+flag = ["overworld", 0x35]
+address = 0x180144
+
+[[locations]]
+name = "Sunken Treasure"
+area = "Light World"
+kind = "standing"
+screen = 0x3B
+flag = ["overworld", 0x3B]
+address = 0x180145
+
+[[locations]]
+name = "Flute Spot"
+area = "Light World"
+kind = "dig"
+screen = 0x2A
+flag = ["overworld", 0x2A]
+address = 0x18014A
+
+# --- Misery Mire ---
+
+[[locations]]
+name = "Misery Mire - Big Chest"
+area = "Misery Mire"
+kind = "big_chest"
+room = 0xC3
+chest = 0
+flag = ["room", 0xC3, 0x10]
+address = 0xEA67
+
+[[locations]]
+name = "Misery Mire - Main Lobby"
+area = "Misery Mire"
+kind = "chest"
+room = 0xC2
+chest = 0
+flag = ["room", 0xC2, 0x10]
+address = 0xEA5E
+
+[[locations]]
+name = "Misery Mire - Big Key Chest"
+area = "Misery Mire"
+kind = "chest"
+room = 0xD1
+chest = 0
+flag = ["room", 0xD1, 0x10]
+address = 0xEA6D
+
+[[locations]]
+name = "Misery Mire - Compass Chest"
+area = "Misery Mire"
+kind = "chest"
+room = 0xC1
+chest = 0
+flag = ["room", 0xC1, 0x10]
+address = 0xEA64
+
+[[locations]]
+name = "Misery Mire - Bridge Chest"
+area = "Misery Mire"
+kind = "chest"
+room = 0xA2
+chest = 0
+flag = ["room", 0xA2, 0x10]
+address = 0xEA61
+
+[[locations]]
+name = "Misery Mire - Map Chest"
+area = "Misery Mire"
+kind = "chest"
+room = 0xC3
+chest = 1
+flag = ["room", 0xC3, 0x20]
+address = 0xEA6A
+
+[[locations]]
+name = "Misery Mire - Spike Chest"
+area = "Misery Mire"
+kind = "chest"
+room = 0xB3
+chest = 0
+flag = ["room", 0xB3, 0x10]
+address = 0xE9DA
+
+[[locations]]
+name = "Misery Mire - Boss"
+area = "Misery Mire"
+kind = "boss"
+room = 0x90
+flag = ["room", 0x90, 0x800]
+address = 0x180158
+
+# --- Dark Palace ---
+
+[[locations]]
+name = "Palace of Darkness - Shooter Room"
+area = "Dark Palace"
+kind = "chest"
+room = 9
+chest = 0
+flag = ["room", 9, 0x10]
+address = 0xEA5B
+
+[[locations]]
+name = "Palace of Darkness - Big Key Chest"
+area = "Dark Palace"
+kind = "chest"
+room = 0x3A
+chest = 0
+flag = ["room", 0x3A, 0x10]
+address = 0xEA37
+
+[[locations]]
+name = "Palace of Darkness - The Arena - Ledge"
+area = "Dark Palace"
+kind = "chest"
+room = 0x2A
+chest = 0
+flag = ["room", 0x2A, 0x10]
+address = 0xEA3A
+
+[[locations]]
+name = "Palace of Darkness - The Arena - Bridge"
+area = "Dark Palace"
+kind = "chest"
+room = 0x2A
+chest = 1
+flag = ["room", 0x2A, 0x20]
+address = 0xEA3D
+
+[[locations]]
+name = "Palace of Darkness - Stalfos Basement"
+area = "Dark Palace"
+kind = "chest"
+room = 0xA
+chest = 0
+flag = ["room", 0xA, 0x10]
+address = 0xEA49
+
+[[locations]]
+name = "Palace of Darkness - Map Chest"
+area = "Dark Palace"
+kind = "chest"
+room = 0x2B
+chest = 0
+flag = ["room", 0x2B, 0x10]
+address = 0xEA52
+
+[[locations]]
+name = "Palace of Darkness - Big Chest"
+area = "Dark Palace"
+kind = "big_chest"
+room = 0x1A
+chest = 0
+flag = ["room", 0x1A, 0x10]
+address = 0xEA40
+
+[[locations]]
+name = "Palace of Darkness - Compass Chest"
+area = "Dark Palace"
+kind = "chest"
+room = 0x1A
+chest = 1
+flag = ["room", 0x1A, 0x20]
+address = 0xEA43
+
+[[locations]]
+name = "Palace of Darkness - Harmless Hellway"
+area = "Dark Palace"
+kind = "chest"
+room = 0x1A
+chest = 2
+flag = ["room", 0x1A, 0x40]
+address = 0xEA46
+
+[[locations]]
+name = "Palace of Darkness - Dark Basement - Left"
+area = "Dark Palace"
+kind = "chest"
+room = 0x6A
+chest = 0
+flag = ["room", 0x6A, 0x10]
+address = 0xEA4C
+
+[[locations]]
+name = "Palace of Darkness - Dark Basement - Right"
+area = "Dark Palace"
+kind = "chest"
+room = 0x6A
+chest = 1
+flag = ["room", 0x6A, 0x20]
+address = 0xEA4F
+
+[[locations]]
+name = "Palace of Darkness - Dark Maze - Top"
+area = "Dark Palace"
+kind = "chest"
+room = 0x19
+chest = 0
+flag = ["room", 0x19, 0x10]
+address = 0xEA55
+
+[[locations]]
+name = "Palace of Darkness - Dark Maze - Bottom"
+area = "Dark Palace"
+kind = "chest"
+room = 0x19
+chest = 1
+flag = ["room", 0x19, 0x20]
+address = 0xEA58
+
+[[locations]]
+name = "Palace of Darkness - Boss"
+area = "Dark Palace"
+kind = "boss"
+room = 0x5A
+flag = ["room", 0x5A, 0x800]
+address = 0x180153
+
+# --- Skull Woods ---
+
+[[locations]]
+name = "Skull Woods - Big Chest"
+area = "Skull Woods"
+kind = "big_chest"
+room = 0x58
+chest = 0
+flag = ["room", 0x58, 0x10]
+address = 0xE998
+
+[[locations]]
+name = "Skull Woods - Big Key Chest"
+area = "Skull Woods"
+kind = "chest"
+room = 0x57
+chest = 0
+flag = ["room", 0x57, 0x10]
+address = 0xE99E
+
+[[locations]]
+name = "Skull Woods - Compass Chest"
+area = "Skull Woods"
+kind = "chest"
+room = 0x67
+chest = 0
+flag = ["room", 0x67, 0x10]
+address = 0xE992
+
+[[locations]]
+name = "Skull Woods - Map Chest"
+area = "Skull Woods"
+kind = "chest"
+room = 0x58
+chest = 1
+flag = ["room", 0x58, 0x20]
+address = 0xE99B
+
+[[locations]]
+name = "Skull Woods - Bridge Room"
+area = "Skull Woods"
+kind = "chest"
+room = 0x59
+chest = 0
+flag = ["room", 0x59, 0x10]
+address = 0xE9FE
+
+[[locations]]
+name = "Skull Woods - Pot Prison"
+area = "Skull Woods"
+kind = "chest"
+room = 0x57
+chest = 1
+flag = ["room", 0x57, 0x20]
+address = 0xE9A1
+
+[[locations]]
+name = "Skull Woods - Pinball Room"
+area = "Skull Woods"
+kind = "chest"
+room = 0x68
+chest = 0
+flag = ["room", 0x68, 0x10]
+address = 0xE9C8
+
+[[locations]]
+name = "Skull Woods - Boss"
+area = "Skull Woods"
+kind = "boss"
+room = 0x29
+flag = ["room", 0x29, 0x800]
+address = 0x180155
+
+# --- Swamp Palace ---
+
+[[locations]]
+name = "Swamp Palace - Entrance"
+area = "Swamp Palace"
+kind = "chest"
+room = 0x28
+chest = 0
+flag = ["room", 0x28, 0x10]
+address = 0xEA9D
+
+[[locations]]
+name = "Swamp Palace - Big Chest"
+area = "Swamp Palace"
+kind = "big_chest"
+room = 0x36
+chest = 0
+flag = ["room", 0x36, 0x10]
+address = 0xE989
+
+[[locations]]
+name = "Swamp Palace - Big Key Chest"
+area = "Swamp Palace"
+kind = "chest"
+room = 0x35
+chest = 0
+flag = ["room", 0x35, 0x10]
+address = 0xEAA6
+
+[[locations]]
+name = "Swamp Palace - Map Chest"
+area = "Swamp Palace"
+kind = "chest"
+room = 0x37
+chest = 0
+flag = ["room", 0x37, 0x10]
+address = 0xE986
+
+[[locations]]
+name = "Swamp Palace - West Chest"
+area = "Swamp Palace"
+kind = "chest"
+room = 0x34
+chest = 0
+flag = ["room", 0x34, 0x10]
+address = 0xEAA3
+
+[[locations]]
+name = "Swamp Palace - Compass Chest"
+area = "Swamp Palace"
+kind = "chest"
+room = 0x46
+chest = 0
+flag = ["room", 0x46, 0x10]
+address = 0xEAA0
+
+[[locations]]
+name = "Swamp Palace - Flooded Room - Left"
+area = "Swamp Palace"
+kind = "chest"
+room = 0x76
+chest = 0
+flag = ["room", 0x76, 0x10]
+address = 0xEAA9
+
+[[locations]]
+name = "Swamp Palace - Flooded Room - Right"
+area = "Swamp Palace"
+kind = "chest"
+room = 0x76
+chest = 1
+flag = ["room", 0x76, 0x20]
+address = 0xEAAC
+
+[[locations]]
+name = "Swamp Palace - Waterfall Room"
+area = "Swamp Palace"
+kind = "chest"
+room = 0x66
+chest = 0
+flag = ["room", 0x66, 0x10]
+address = 0xEAAF
+
+[[locations]]
+name = "Swamp Palace - Boss"
+area = "Swamp Palace"
+kind = "boss"
+room = 6
+flag = ["room", 6, 0x800]
+address = 0x180154
+
+# --- Thieves Town ---
+
+[[locations]]
+name = "Thieves' Town - Attic"
+area = "Thieves Town"
+kind = "chest"
+room = 0x65
+chest = 0
+flag = ["room", 0x65, 0x10]
+address = 0xEA0D
+
+[[locations]]
+name = "Thieves' Town - Big Key Chest"
+area = "Thieves Town"
+kind = "chest"
+room = 0xDB
+chest = 1
+flag = ["room", 0xDB, 0x20]
+address = 0xEA04
+
+[[locations]]
+name = "Thieves' Town - Map Chest"
+area = "Thieves Town"
+kind = "chest"
+room = 0xDB
+chest = 0
+flag = ["room", 0xDB, 0x10]
+address = 0xEA01
+
+[[locations]]
+name = "Thieves' Town - Compass Chest"
+area = "Thieves Town"
+kind = "chest"
+room = 0xDC
+chest = 0
+flag = ["room", 0xDC, 0x10]
+address = 0xEA07
+
+[[locations]]
+name = "Thieves' Town - Ambush Chest"
+area = "Thieves Town"
+kind = "chest"
+room = 0xCB
+chest = 0
+flag = ["room", 0xCB, 0x10]
+address = 0xEA0A
+
+[[locations]]
+name = "Thieves' Town - Big Chest"
+area = "Thieves Town"
+kind = "big_chest"
+room = 0x44
+chest = 0
+flag = ["room", 0x44, 0x10]
+address = 0xEA10
+
+[[locations]]
+name = "Thieves' Town - Blind's Cell"
+area = "Thieves Town"
+kind = "chest"
+room = 0x45
+chest = 0
+flag = ["room", 0x45, 0x10]
+address = 0xEA13
+
+[[locations]]
+name = "Thieves' Town - Boss"
+area = "Thieves Town"
+kind = "boss"
+room = 0xAC
+flag = ["room", 0xAC, 0x800]
+address = 0x180156
+
+# --- Tower Of Hera ---
+
+[[locations]]
+name = "Tower of Hera - Big Key Chest"
+area = "Tower Of Hera"
+kind = "chest"
+room = 0x87
+chest = 0
+flag = ["room", 0x87, 0x10]
+address = 0xE9E6
+
+[[locations]]
+name = "Tower of Hera - Basement Cage"
+area = "Tower Of Hera"
+kind = "standing"
+room = 0x87
+flag = ["room", 0x87, 0x400]
+address = 0x180162
+
+[[locations]]
+name = "Tower of Hera - Map Chest"
+area = "Tower Of Hera"
+kind = "chest"
+room = 0x77
+chest = 0
+flag = ["room", 0x77, 0x10]
+address = 0xE9AD
+
+[[locations]]
+name = "Tower of Hera - Compass Chest"
+area = "Tower Of Hera"
+kind = "chest"
+room = 0x27
+chest = 1
+flag = ["room", 0x27, 0x20]
+address = 0xE9FB
+
+[[locations]]
+name = "Tower of Hera - Big Chest"
+area = "Tower Of Hera"
+kind = "big_chest"
+room = 0x27
+chest = 0
+flag = ["room", 0x27, 0x10]
+address = 0xE9F8
+
+[[locations]]
+name = "Tower of Hera - Boss"
+area = "Tower Of Hera"
+kind = "boss"
+room = 7
+flag = ["room", 7, 0x800]
+address = 0x180152
+
+# --- Turtle Rock ---
+
+[[locations]]
+name = "Turtle Rock - Chain Chomps"
+area = "Turtle Rock"
+kind = "chest"
+room = 0xB6
+chest = 0
+flag = ["room", 0xB6, 0x10]
+address = 0xEA16
+
+[[locations]]
+name = "Turtle Rock - Compass Chest"
+area = "Turtle Rock"
+kind = "chest"
+room = 0xD6
+chest = 0
+flag = ["room", 0xD6, 0x10]
+address = 0xEA22
+
+[[locations]]
+name = "Turtle Rock - Roller Room - Left"
+area = "Turtle Rock"
+kind = "chest"
+room = 0xB7
+chest = 0
+flag = ["room", 0xB7, 0x10]
+address = 0xEA1C
+
+[[locations]]
+name = "Turtle Rock - Roller Room - Right"
+area = "Turtle Rock"
+kind = "chest"
+room = 0xB7
+chest = 1
+flag = ["room", 0xB7, 0x20]
+address = 0xEA1F
+
+[[locations]]
+name = "Turtle Rock - Big Chest"
+area = "Turtle Rock"
+kind = "big_chest"
+room = 0x24
+chest = 0
+flag = ["room", 0x24, 0x10]
+address = 0xEA19
+
+[[locations]]
+name = "Turtle Rock - Big Key Chest"
+area = "Turtle Rock"
+kind = "chest"
+room = 0x14
+chest = 0
+flag = ["room", 0x14, 0x10]
+address = 0xEA25
+
+[[locations]]
+name = "Turtle Rock - Crystaroller Room"
+area = "Turtle Rock"
+kind = "chest"
+room = 4
+chest = 0
+flag = ["room", 4, 0x10]
+address = 0xEA34
+
+[[locations]]
+name = "Turtle Rock - Eye Bridge - Bottom Left"
+area = "Turtle Rock"
+kind = "chest"
+room = 0xD5
+chest = 3
+flag = ["room", 0xD5, 0x80]
+address = 0xEA31
+
+[[locations]]
+name = "Turtle Rock - Eye Bridge - Bottom Right"
+area = "Turtle Rock"
+kind = "chest"
+room = 0xD5
+chest = 2
+flag = ["room", 0xD5, 0x40]
+address = 0xEA2E
+
+[[locations]]
+name = "Turtle Rock - Eye Bridge - Top Left"
+area = "Turtle Rock"
+kind = "chest"
+room = 0xD5
+chest = 1
+flag = ["room", 0xD5, 0x20]
+address = 0xEA2B
+
+[[locations]]
+name = "Turtle Rock - Eye Bridge - Top Right"
+area = "Turtle Rock"
+kind = "chest"
+room = 0xD5
+chest = 0
+flag = ["room", 0xD5, 0x10]
+address = 0xEA28
+
+[[locations]]
+name = "Turtle Rock - Boss"
+area = "Turtle Rock"
+kind = "boss"
+room = 0xA4
+flag = ["room", 0xA4, 0x800]
+address = 0x180159

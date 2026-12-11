@@ -16,7 +16,7 @@ A seed is made on alttpr.com from the Japanese v1.0 ROM, the one the bot already
 | `dMEp8a7xG1` | Beginner |
 | `kveDjmPeMm` | Beginner |
 
-The hash is the seed's name on alttpr.com, and the end of its file name. Put the files in the seeds folder, `rom/` unless `config.toml` says otherwise under `[rom] seeds`, and `tests/test_randomizer_live.py` plays the escape on each with `pytest --emulator --journeys`. With no seeds there, the test is skipped.
+The hash is the seed's name on alttpr.com, and the end of its file name. Each seed's spoiler log is kept beside it, as `<the seed's name>.json`, from `https://alttpr.com/hash/<hash>`: with it, what the bot finds at each place is set beside what the log says is there (see [item locations](locations.md)). Put the files in the seeds folder, `rom/` unless `config.toml` says otherwise under `[rom] seeds`, and `tests/test_randomizer_live.py` plays the escape on each with `pytest --emulator --journeys`. With no seeds there, the test is skipped.
 
 ## Playing a seed
 
@@ -81,5 +81,5 @@ From power-on, `alttp-bot --rom <seed> run escape`, one run on each seed:
 - **The opening looks for a sword.** On these seeds Link starts with one. A seed where the sword is somewhere else would need the search to look for any weapon.
 - **One run a seed.** The escape's bar on the unrandomized game is 8 of 10. On the seeds it is one run each so far.
 - **Quality-of-life changes are taken as they come.** Faster text and the like have not got in the bot's way so far, since it reads the screen it is on rather than counting frames. The item menu on a seed has not been tried.
-- **The sewers' secret room is passed by.** In the sewer room with the rats and keese (room 0011, below the stairs to the sanctuary), a wall can be bombed, or run through with the boots, into a side room with three chests. The bot can put a bomb down, but the world graph has no way to say "bomb this wall first", and it cannot dash with the boots yet. On a seed Link may have bombs or boots by then, so those three checks are missed.
+- **The sewers' secret room is passed by.** In the sewer room with the rats and keese (room 0011, below the stairs to the sanctuary), a wall can be bombed, or run through with the boots, into a side room with three chests. The bot can put a bomb down, but the world graph has no way to say "bomb this wall first", and it cannot dash with the boots yet. On a seed Link may have bombs or boots by then, so those three checks are missed. Issue #39 is for them.
 - **Replays from before** this change carry no ROM, and are taken to be from the configured one.

@@ -33,7 +33,7 @@ from alttp_bot.movement import VECTOR
 from alttp_bot.pathfinding import Costs
 from alttp_bot.rooms import Chest, Door, Side
 from alttp_bot.tiles import ROOM_TILES, TileGrid, room_grid
-from dumps import sprite
+from dumps import ancilla, sprite
 from fightgame import HEART_SHAPE, SHAPE, Enemy, FightGame
 from test_pathfinding import ROOM, X0, Y0, at, tiles_of
 from walkgame import Box, WalkGame
@@ -72,6 +72,8 @@ class Thing:
     """For a block: the ways it may be pushed."""
     gives: mm.Entry | None = None
     """For a chest: the item slot it fills."""
+    item: int | None = None
+    """For a chest: the item id the game says it handed over, if any."""
     big: bool = False
 
     @property
@@ -138,6 +140,10 @@ class ThingGame(FightGame):
         """Text boxes still to dismiss."""
         self.busy = 0
         """Frames for which the game holds Link."""
+        self.received = 0
+        """The id of the item last handed over."""
+        self.showing = 0
+        """Frames the item handed over is still held up."""
         self.after: list[int] = []
         """Text boxes, then frames held, still to come once `busy` runs out."""
         self.carrying = False
@@ -279,6 +285,8 @@ class ThingGame(FightGame):
                 self.opened |= 1 << thing.slot
                 if thing.gives is not None:
                     self.items[thing.gives] = 1
+                if thing.item is not None:
+                    self.received, self.showing = thing.item, 30
                 self._hold(30, 1, 10)
         elif thing is not None and thing.kind == "sign" and facing is Facing.UP:
             self.text = 1
@@ -312,6 +320,7 @@ class ThingGame(FightGame):
                     self.busy = self.after.pop(0)
             WalkGame.step(self, Button.NONE)
             return
+        self.showing = max(self.showing - 1, 0)
         if self.busy:
             self.busy -= 1
             if not self.busy and self.after:
@@ -431,6 +440,9 @@ class ThingGame(FightGame):
         values[mm.ROOM_DOORS_OPENED] = self.unlocked
         values[mm.SWORD] = 1 if self.sword else 0
         values.update(self.items)
+        values[mm.RECEIVED_ITEM] = self.received
+        if self.showing:
+            values.update(ancilla(0, mm.ITEM_RECEIPT, self.px, self.py - 16))
         if self.text:
             values[mm.MODE], values[mm.SUBMODE] = 0x0E, 0x02
         elif self.busy:

@@ -817,6 +817,15 @@ TORCH_TIMERS = _add(
 )
 TORCHES_LIT = _add("torches_lit", 0x7E045A, 1, "LIGHT", "How many torches are lit in the room")
 FOLLOWER = _add("follower", 0x7EF3CC, 1, "FOLLOWER", "Who follows Link; 0 for nobody")
+RECEIVED_ITEM = _add(
+    "received_item",
+    0x7E02D8,
+    1,
+    "-",
+    "The item Link was last handed, from a chest, a person or the ground, by its item id "
+    "(itemids.py). Set as it is handed over and left there after",
+)
+ITEM_RECEIPT = 0x22  # the ancilla that holds an item up over Link as he is handed it
 FOLLOWER_ZELDA = 0x01  # seen on the real game once she was spoken to in her cell
 PROGRESS_ZELDA_RESCUED = 2  # seen on the real game once the priest had spoken in the sanctuary
 
@@ -839,6 +848,14 @@ OVERWORLD_FLAGS = _add(
     "One byte per overworld screen. Bits: item taken 40, overlay 20, bomb wall 02",
     count=0x80,
 )
+NPC_FLAGS = _add(
+    "npc_flags",
+    0x7EF410,
+    2,
+    "-",
+    "The people and places that have handed their item over, a bit each. See locations.toml",
+)
+OVERWORLD_ITEM_TAKEN = 0x40  # the bit of a screen's OVERWORLD_FLAGS for its item
 
 ROOM_FLAG_QUADRANTS = 0x000F  # quadrants visited: north-west 8, north-east 4, south-west 2
 ROOM_FLAG_CHEST_0 = 0x0010  # chests 0 to 5 are bits 4 to 9

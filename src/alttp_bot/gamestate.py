@@ -75,6 +75,7 @@ STATE_ENTRIES: tuple[mm.Entry, ...] = (
     mm.EQUIPPED,
     mm.A_ACTION,
     mm.TORCHES_LIT,
+    mm.RECEIVED_ITEM,
     mm.SPRITE_Y_LOW,
     mm.SPRITE_X_LOW,
     mm.SPRITE_Y_HIGH,
@@ -565,11 +566,14 @@ class GameState:
     menu_cursor: str | None = None
     """The item the menu's cursor is on. It stays there after the menu is shut."""
     menu_open: bool = False
+    """The item menu is up and taking input, which is later than its screen first showing."""
     carrying: bool = False
     """Link holds something over his head: a pot, a bush, a bomb."""
     torches_lit: int = 0
     """How many torches burn in the room, as the game counts them."""
-    """The item menu is up and taking input, which is later than its screen first showing."""
+    received: int = 0
+    """The id of the item Link was last handed (see `itemids`). It stays after, so it
+    says what was handed over only while the item is being held up."""
 
     @classmethod
     def parse(cls, memory: mm.MemoryView) -> Self:
@@ -648,6 +652,7 @@ class GameState:
             equipped=_EQUIPPED.get(value(mm.EQUIPPED)),
             carrying=value(mm.A_ACTION) & mm.A_CARRYING != 0,
             torches_lit=value(mm.TORCHES_LIT),
+            received=value(mm.RECEIVED_ITEM),
             menu_cursor=(
                 mm.MENU_ITEMS[cursor - 1]
                 if 1 <= (cursor := value(mm.MENU_CURSOR)) <= len(mm.MENU_ITEMS)

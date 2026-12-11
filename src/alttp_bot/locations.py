@@ -1,0 +1,272 @@
+"""Every place an item can be, as data: the item randomizer's locations.
+
+`graph/locations.toml` lists them by the names a seed's spoiler log uses, with
+where each is, what kind of place it is, and what in the save data marks it as
+had. docs/locations.md says where the table came from and how it was checked.
+
+The bot never reads what a place holds before it is had: in play, what a check
+gave is read from the game after (see `opening.Noting`). `item_in_rom` reads a
+seed's ROM, and is for checking the table and the bot against a spoiler log.
+"""
+
+from __future__ import annotations
+
+import json
+import tomllib
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from importlib.resources import files
+from pathlib import Path
+
+from alttp_bot import memory_map as mm
+from alttp_bot.emulator import Emulator
+from alttp_bot.itemids import ids_of, item_name
+from alttp_bot.opening import Check, Find
+from alttp_bot.world import WorldGraph
+
+KINDS = (
+    "chest",
+    "big_chest",
+    "npc",
+    "standing",
+    "boss",
+    "dash",
+    "dig",
+    "tablet",
+    "pedestal",
+    "game",
+)
+
+HOW: dict[str, str] = {
+    "chest": "open it: opening.Check(region, chest=slot), with goals.open_chest",
+    "big_chest": "open it with the dungeon's big key: as a chest",
+    "npc": "talk to whoever is there: opening.Check(region), with goals.talk_to",
+    "boss": "beat the boss and pick up the heart it leaves: not yet",
+    "standing": "walk onto it: not yet",
+    "dash": "run into it with the boots: not yet",
+    "dig": "dig with the shovel: not yet",
+    "tablet": "read it with the book and a raised sword: not yet",
+    "pedestal": "pull the sword with the three pendants: not yet",
+    "game": "play the game there and win: not yet",
+}
+"""How each kind of place is had, by the bot's primitives, and which it cannot do yet."""
+
+FLAG_KINDS = ("room", "overworld", "npc", "save")
+
+
+class LocationError(ValueError):
+    """The location table is not as it should be."""
+
+
+@dataclass(frozen=True)
+class Flag:
+    """What marks a place as had, in the save data in memory."""
+
+    kind: str
+    """room: a bit of a room's word of `ROOM_FLAGS`. overworld: the item bit of a
+    screen's byte of `OVERWORLD_FLAGS`. npc: a bit of `NPC_FLAGS`. save: a bit of
+    a byte of the save data."""
+    number: int = 0
+    """The room or screen, or for `save` the address."""
+    mask: int = 0
+
+    def address(self) -> tuple[int, int]:
+        """Where it is: (address, size in bytes)."""
+        if self.kind == "room":
+            return mm.ROOM_FLAGS.address + 2 * self.number, 2
+        if self.kind == "overworld":
+            return mm.OVERWORLD_FLAGS.address + self.number, 1
+        if self.kind == "npc":
+            return mm.NPC_FLAGS.address, 2
+        return self.number, 1
+
+    @property
+    def bits(self) -> int:
+        return mm.OVERWORLD_ITEM_TAKEN if self.kind == "overworld" else self.mask
+
+    def set_in(self, data: bytes) -> bool:
+        """Whether it is set in the bytes read from `address`."""
+        return int.from_bytes(data, "little") & self.bits != 0
+
+
+@dataclass(frozen=True)
+class Location:
+    name: str
+    """The randomizer's name for it, as in a spoiler log."""
+    area: str
+    """The spoiler log's heading it is under."""
+    kind: str
+    """One of `KINDS`."""
+    flag: Flag
+    address: int
+    """Where a seed's ROM holds the id of its item (a file offset, without a header)."""
+    region: str | None = None
+    """The world graph region it is in, where the graph has one."""
+    room: int | None = None
+    chest: int | None = None
+    """For a chest, its slot in the room."""
+    screen: int | None = None
+
+    def check(self) -> Check | None:
+        """The check the bot makes here, if it can make one yet."""
+        if self.region is None:
+            return None
+        if self.kind in ("chest", "big_chest"):
+            return Check(self.region, chest=self.chest)
+        if self.kind == "npc":
+            return Check(self.region)
+        return None
+
+    def collected(self, emulator: Emulator) -> bool:
+        """Whether the save data in memory says it has been had."""
+        address, size = self.flag.address()
+        return self.flag.set_in(emulator.read(address, size))
+
+
+def _flag(raw: object, where: str) -> Flag:
+    if not isinstance(raw, list) or not raw or raw[0] not in FLAG_KINDS:
+        raise LocationError(f"{where}: flag is one of {', '.join(FLAG_KINDS)} and its numbers")
+    kind, *numbers = raw
+    wanted = {"room": 2, "overworld": 1, "npc": 1, "save": 2}[kind]
+    if len(numbers) != wanted or not all(isinstance(n, int) for n in numbers):
+        raise LocationError(f"{where}: a {kind} flag has {wanted} numbers")
+    if kind == "room":
+        return Flag(kind, numbers[0], numbers[1])
+    if kind == "overworld":
+        return Flag(kind, numbers[0])
+    if kind == "npc":
+        return Flag(kind, 0, numbers[0])
+    return Flag(kind, numbers[0], numbers[1])
+
+
+_FIELDS = {"name", "area", "kind", "region", "room", "chest", "screen", "flag", "address"}
+
+
+def parse_locations(text: str) -> tuple[Location, ...]:
+    raw = tomllib.loads(text).get("locations", [])
+    found: list[Location] = []
+    for number, entry in enumerate(raw, start=1):
+        where = f"location {entry.get('name', number)!r}"
+        unknown = set(entry) - _FIELDS
+        if unknown:
+            raise LocationError(f"{where} has fields that are not known: {sorted(unknown)}")
+        if entry.get("kind") not in KINDS:
+            raise LocationError(f"{where}: kind is one of {', '.join(KINDS)}")
+        chest = entry.get("chest")
+        if (chest is not None) != (entry["kind"] in ("chest", "big_chest")):
+            raise LocationError(f"{where}: a chest has a slot, and nothing else has")
+        location = Location(
+            name=entry["name"],
+            area=entry["area"],
+            kind=entry["kind"],
+            flag=_flag(entry.get("flag"), where),
+            address=entry["address"],
+            region=entry.get("region"),
+            room=entry.get("room"),
+            chest=chest,
+            screen=entry.get("screen"),
+        )
+        if chest is not None and location.flag != Flag(
+            "room", location.room or 0, mm.chest_bit(chest)
+        ):
+            raise LocationError(f"{where}: a chest's flag is its slot's bit of its room's word")
+        found.append(location)
+    names = [location.name for location in found]
+    if len(set(names)) != len(names):
+        raise LocationError("two locations have the same name")
+    return tuple(found)
+
+
+def load_locations(path: Path | None = None) -> tuple[Location, ...]:
+    """Read the location table. With no path, the one that comes with the bot."""
+    if path is None:
+        text = files("alttp_bot").joinpath("graph", "locations.toml").read_text("utf-8")
+    else:
+        text = path.read_text("utf-8")
+    return parse_locations(text)
+
+
+def at(locations: Iterable[Location], check: Check) -> Location | None:
+    """The location a check is made at, if it is one."""
+    for location in locations:
+        if location.region is not None and location.check() == check:
+            return location
+    return None
+
+
+def item_in_rom(location: Location, rom: bytes) -> int:
+    """The id of the item a seed's ROM has there. `rom` is the file, with or without
+    a copier header. Not for play: the bot finds out what a place holds by having it."""
+    return rom[len(rom) % 0x8000 + location.address]
+
+
+def read_spoiler(path: Path) -> dict[str, str]:
+    """What a spoiler log says each location holds: location name to item name.
+
+    The file is the one alttpr.com gives for a seed, which has the log under
+    "spoiler", or the log alone. The counts it adds to names (`:1`) are left off.
+    """
+    data = json.loads(path.read_text("utf-8"))
+    log = data.get("spoiler", data)
+    if not isinstance(log, dict):
+        raise LocationError(f"{path} has no spoiler log")
+    places: dict[str, str] = {}
+    for heading, section in log.items():
+        if heading in ("meta", "playthrough", "Bosses", "Shops", "Equipped", "Special"):
+            continue
+        if isinstance(section, dict):
+            for place, item in section.items():
+                places[place.rsplit(":", 1)[0]] = str(item).rsplit(":", 1)[0]
+    return places
+
+
+def spoiler_for(seed: Path) -> Path:
+    """Where a seed's spoiler log is kept: beside it, as a .json of the same name."""
+    return seed.with_suffix(".json")
+
+
+def by_name(locations: Sequence[Location]) -> dict[str, Location]:
+    return {location.name: location for location in locations}
+
+
+@dataclass(frozen=True)
+class Compared:
+    """One check, set beside what the spoiler log says is there."""
+
+    location: Location
+    said: str
+    """The spoiler log's item."""
+    got: tuple[int, ...]
+    """The ids of what the game handed over."""
+
+    @property
+    def agrees(self) -> bool:
+        return len(self.got) == 1 and self.got[0] in ids_of(self.said)
+
+    def __str__(self) -> str:
+        got = ", ".join(item_name(item) for item in self.got) or "nothing"
+        mark = "same" if self.agrees else "DIFFERS"
+        return f"{mark:<8} {self.location.name}: got {got}, the spoiler log says {self.said}"
+
+
+def against_spoiler(
+    finds: Iterable[Find],
+    locations: Sequence[Location],
+    graph: WorldGraph,
+    spoiler: dict[str, str],
+) -> list[Compared]:
+    """Each find made at a randomizer location, beside what the spoiler log says it holds.
+
+    A find is matched to its location by its check's goal: the same check makes
+    the same goal. Finds made elsewhere, as by a fight, are left out.
+    """
+    named = {}
+    for location in locations:
+        check = location.check()
+        if check is not None:
+            named[check.goal(graph).name] = location
+    return [
+        Compared(named[find.check], spoiler[named[find.check].name], find.items)
+        for find in finds
+        if find.check in named and named[find.check].name in spoiler
+    ]

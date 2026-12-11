@@ -18,7 +18,7 @@ from alttp_bot.control import step
 from alttp_bot.emulator import BizHawkEmulator, Button, EmulatorError
 from alttp_bot.gamestate import HEART, GameState
 from alttp_bot.goals import Executor, Goal, Kit
-from alttp_bot.opening import Boot, Finds, first_sword, in_game
+from alttp_bot.opening import Boot, Find, Finds, first_sword, in_game
 from alttp_bot.overlay import Overlay
 from alttp_bot.replay import POWER_ON, InputRecorder, Replay, rom_text
 from alttp_bot.runlog import Entry, RunLog, Trace
@@ -91,7 +91,8 @@ class Outcome:
     replans: int
     damage: int
     """Health lost, in eighths of a heart, as the game counts it."""
-    finds: tuple[str, ...]
+    finds: tuple[Find, ...]
+    """What each check gave, in the order they were made."""
     replay: Replay
     log: list[Entry] = field(default_factory=list)
 
@@ -191,7 +192,7 @@ def play(
         deaths=executor.deaths,
         replans=executor.replans,
         damage=damage,
-        finds=tuple(str(found) for found in finds.made),
+        finds=tuple(finds.made),
         replay=replay,
         log=log.entries,
     )

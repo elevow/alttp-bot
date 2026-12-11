@@ -36,6 +36,7 @@ from alttp_bot.goals import (
     talk_to,
 )
 from alttp_bot.interact import changes
+from alttp_bot.itemids import item_name
 from alttp_bot.runlog import Trace
 from alttp_bot.world import Blocked, WorldGraph, having
 
@@ -383,9 +384,14 @@ class Find:
     place: str
     got: dict[str, tuple[int, int]]
     """What Link has that he did not, each as (before, after). See `interact.changes`."""
+    items: tuple[int, ...] = ()
+    """The id of each item the game handed over, in turn (see `itemids`). This says
+    which item it was where `got` cannot: rupees, bombs and keys of a kind."""
 
     def __str__(self) -> str:
         got = ", ".join(self.got) or "nothing"
+        if self.items:
+            got += f" ({', '.join(item_name(item) for item in self.items)})"
         return f"{self.check}: {got}"
 
 
@@ -419,6 +425,8 @@ class Noting(Task):
         self.finds = finds
         self.trace = trace
         self._before: GameState | None = None
+        self._items: list[int] = []
+        self._showing = False
 
     @property
     def heading(self) -> tuple[int, int] | None:
@@ -427,6 +435,11 @@ class Noting(Task):
     def update(self, look: Look) -> Button:
         if self._before is None:
             self._before = look.state
+        # An item held up is one handed over: its id is read once, as it goes up.
+        showing = any(thing.kind == mm.ITEM_RECEIPT for thing in look.state.ancillae)
+        if showing and not self._showing:
+            self._items.append(look.state.received)
+        self._showing = showing
         buttons = self.task.update(look)
         self.reason, self.have = self.task.reason, self.task.have
         if self.task.done:
@@ -434,9 +447,11 @@ class Noting(Task):
             if self.problem is None:
                 got = changes(self._before, look.state)
                 got = {name: pair for name, pair in got.items() if name not in _NOT_GOT}
-                self.finds.made.append(Find(self.check, look.place, got))
+                items = tuple(self._items)
+                self.finds.made.append(Find(self.check, look.place, got, items))
                 if self.trace is not None:
-                    self.trace.event("found", check=self.check, got=sorted(got))
+                    names = [item_name(item) for item in items]
+                    self.trace.event("found", check=self.check, got=sorted(got), items=names)
         return buttons
 
 

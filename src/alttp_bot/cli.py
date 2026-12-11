@@ -21,6 +21,7 @@ from alttp_bot.goals import Kit
 from alttp_bot.harness import RunResult, draw_surroundings, run_scenario
 from alttp_bot.journey import EdgeCheck, Verdict, validate
 from alttp_bot.launcher import SNES_CORE, LaunchError, connect
+from alttp_bot.locations import against_spoiler, load_locations, read_spoiler, spoiler_for
 from alttp_bot.memory_map import ENTRIES, markdown_table
 from alttp_bot.newgame import LINKS_HOUSE, LINKS_HOUSE_DESCRIPTION, start_new_game
 from alttp_bot.opening import play_opening
@@ -419,12 +420,21 @@ def _memory(args: argparse.Namespace) -> int:
     config = _config(args)
     library = _library(config)
     with _fast_emulator(config) as emulator:
-        if LINKS_HOUSE not in library:
-            print(f"Savestate {LINKS_HOUSE} does not exist yet for this ROM; playing a new game...")
-            start_new_game(emulator)
-            library.save(emulator, LINKS_HOUSE, LINKS_HOUSE_DESCRIPTION)
-        seed = inspect_rom(config.rom_path).is_randomizer
-        checks = verify_memory(emulator, library, vanilla=not seed)
+        # A new game makes a file, and a savestate carries the save data it was made
+        # with. The save data is left as it was found.
+        found = emulator.read_save()
+        try:
+            if LINKS_HOUSE not in library:
+                print(
+                    f"Savestate {LINKS_HOUSE} does not exist yet for this ROM; "
+                    "playing a new game..."
+                )
+                start_new_game(emulator)
+                library.save(emulator, LINKS_HOUSE, LINKS_HOUSE_DESCRIPTION)
+            seed = inspect_rom(config.rom_path).is_randomizer
+            checks = verify_memory(emulator, library, vanilla=not seed)
+        finally:
+            emulator.write_save(found)
     print(format_checks(checks))
     if seed:
         print(
@@ -501,6 +511,9 @@ def _run(args: argparse.Namespace) -> int:
     kit = Kit(TileReader(OverworldTables.load(rom)), graph, Entrances.load(rom))
     folder = config.runs_dir / f"{run.name}-{datetime.now():%Y%m%d-%H%M%S}"
     report = Report(run)
+    # A seed with its spoiler log beside it: each run's checks are set beside the log.
+    spoiler = read_spoiler(spoiler_for(rom)) if spoiler_for(rom).is_file() else None
+    locations = load_locations()
     saved: list[Path] = []
     with _fast_emulator(config, args.speed) as emulator:
         found = emulator.read_save()
@@ -511,6 +524,9 @@ def _run(args: argparse.Namespace) -> int:
                 outcome = play(emulator, kit, run, index, overlay)
                 report.outcomes.append(outcome)
                 print(outcome.line(), flush=True)
+                if spoiler is not None:
+                    for compared in against_spoiler(outcome.finds, locations, graph, spoiler):
+                        print(f"       {compared}", flush=True)
                 if args.save_all or not outcome.success:
                     word = "ok" if outcome.success else "fail"
                     path = folder / f"{run.name}-{index:03d}-{word}.replay.json"

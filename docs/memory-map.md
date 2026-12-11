@@ -83,6 +83,7 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `joypad_held_2` | `$7E00F2` | 1 | Buttons held: A 80, X 40, L 20, R 10 | `JOY1BALL` | yes |
 | `menu_step` | `$7E0200` | 1 | How far a menu has got; 4 while the item menu is open and takes input | `INTSUB` | yes |
 | `menu_cursor` | `$7E0202` | 1 | The item the menu's cursor is on: 1 to 20 in inventory order, 0 for none | `YSEL` | yes |
+| `received_item` | `$7E02D8` | 1 | The item Link was last handed, from a chest, a person or the ground, by its item id (itemids.py). Set as it is handed over and left there after | `-` | no |
 | `bunny` | `$7E02E0` | 1 | 1 while Link is a bunny | `BUNNY` | no |
 | `cutscene` | `$7E02E4` | 1 | Not 0 while a cutscene holds Link still | `CUTSCENE` | yes |
 | `equipped` | `$7E0303` | 1 | The item Y uses, by the game's own number | `CURY` | yes |
@@ -189,3 +190,4 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `spawn_point` | `$7EF3C8` | 1 | Where a loaded game starts: 0 house, 1 sanctuary | `SPAWNPT` | no |
 | `saved_world` | `$7EF3CA` | 1 | 40 in the Dark World, else 0 | `SAVEWORLD` | no |
 | `follower` | `$7EF3CC` | 1 | Who follows Link; 0 for nobody | `FOLLOWER` | no |
+| `npc_flags` | `$7EF410` | 2 | The people and places that have handed their item over, a bit each. See locations.toml | `-` | no |
