@@ -831,14 +831,18 @@ class BreakWall(Action):
 
 
 _AHEAD = 32  # pixels past the runway that rocks to dash into are looked for
+_FALLS = 240  # frames given a treetop to come down after the bonk: its leaves blow about first
+DASH_ITEM = 0x3B  # the sprite a run knocks down: the treetop over the lumberjacks' hole, a key
 
 
 class Bonk(Action):
-    """Runs into rocks that give way to a dash: a pile of the breakable tiles,
-    such as the one over a cave by the sanctuary. Link stands at `at`, faces
-    `facing`, and holds A until he runs; the rocks are taken to have given way
-    when no breakable tile is left in the way ahead of him. With none there to
-    begin with, there is nothing to do and it is done at once.
+    """Runs into something that gives way to a dash: a pile of the breakable
+    tiles, such as the one over a cave by the sanctuary, or the top of the
+    lumberjacks' tree, a sprite (`DASH_ITEM`) that stands over the hole beneath
+    it once Agahnim is beaten. Link stands at `at`, faces `facing`, and holds A
+    until he runs; it has given way when no breakable tile and no such sprite is
+    left in the way ahead of him. With none there to begin with, there is
+    nothing to do and it is done at once.
 
     It needs the boots: without them it ends with a problem.
     """
@@ -879,6 +883,22 @@ class Bonk(Action):
                     return True
         return False
 
+    def treetop(self, state: GameState) -> bool:
+        """Whether a sprite that a run knocks down is left in the way ahead."""
+        x, y, width, height = self._ahead()
+        return any(
+            sprite.kind == DASH_ITEM
+            and sprite.state != 0
+            and sprite.box[0] < x + width
+            and x < sprite.box[0] + sprite.box[2]
+            and sprite.box[1] < y + height
+            and y < sprite.box[1] + sprite.box[3]
+            for sprite in state.sprites
+        )
+
+    def blocked(self, state: GameState, grid: TileGrid) -> bool:
+        return self.rocks(grid) or self.treetop(state)
+
     def _choose(self, reach: Reach, state: GameState) -> Spot | None:
         return reach.spot_at(self.at, self.layer, self.facing)
 
@@ -888,20 +908,22 @@ class Bonk(Action):
                 self.reason = "waiting to look round"
                 return Button.NONE
             self._looked = True
-            if not self.rocks(grid):
+            if not self.rocks(grid) and self.treetop(state):
+                self.what = "the treetop"
+            if not self.blocked(state, grid):
                 self.broke = True
-                return self._finish(state, f"{self.what} have given way already")
+                return self._finish(state, f"the way through {self.what} is open already")
             if not can_dash(state):
-                return self._fail(f"{self.what} need the boots, and Link has none")
+                return self._fail(f"running into {self.what} needs the boots, and Link has none")
         if self._ran:
-            # Over: look at the tiles afresh until the rocks are gone, or give up.
+            # Over: look afresh until the way is clear, or give up.
             self._waited += 1
-            if grid is not None and not self.rocks(grid) and self._let_go(state):
+            if grid is not None and not self.blocked(state, grid) and self._let_go(state):
                 self.broke = True
                 self.reread = True
                 return self._finish(state, f"ran through {self.what}")
-            if self._waited > _OPENS:
-                return self._fail(f"ran into {self.what}, and they did not give way")
+            if self._waited > (_FALLS if self.what == "the treetop" else _OPENS):
+                return self._fail(f"ran into {self.what}, and the way did not open")
             self.reread = self._waited % 15 == 1
             self.reason = f"waiting for {self.what} to give way"
             return Button.NONE

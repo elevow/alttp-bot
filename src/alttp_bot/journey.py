@@ -212,8 +212,8 @@ class Breaker:
 
 
 class Basher:
-    """Runs into the rocks an edge names, as `Breaker` opens a wall. Rocks that
-    have given way already need nothing done."""
+    """Runs into the rocks or the treetop an edge names, as `Breaker` opens a
+    wall. What has given way already needs nothing done."""
 
     def __init__(self, bonking: Bonking) -> None:
         way = next(facing for facing, button in BUTTON.items() if button is bonking.way)

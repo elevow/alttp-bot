@@ -68,7 +68,7 @@ An edge has:
 | `slot` | For a door, its number in the room |
 | `side` | `up`, `down`, `left` or `right`: the way Link walks to go through, when that picks the exit out |
 | `at` | Where the exit is, when a place has several of a kind |
-| `first` | What to do before going: clear a bush with `{ lift = [x, y] }` or `{ cut = [x, y] }`, unlock a door of the room with `{ unlock = number }`, open a big-key gate that is not a door with `{ gate = [x, y] }`, open a wall that gives way to a bomb or a run with the boots with `{ blast = number }` (see [items](items.md#walls-that-give-way)), run into rocks outdoors with `{ bonk = [x, y], to = "up" }`, standing at that point and running that way (see [items](items.md#rocks-that-give-way)), or push or pull something with `{ push = [x, y], to = "right" }` or `{ pull = [x, y], to = "down" }`: Link stands at that point and walks that way, holding A for a pull, until he has gone `far` pixels (8 if not given) |
+| `first` | What to do before going: clear a bush with `{ lift = [x, y] }` or `{ cut = [x, y] }`, unlock a door of the room with `{ unlock = number }`, open a big-key gate that is not a door with `{ gate = [x, y] }`, open a wall that gives way to a bomb or a run with the boots with `{ blast = number }` (see [items](items.md#walls-that-give-way)), run into rocks or the lumberjacks' treetop outdoors with `{ bonk = [x, y], to = "up" }`, standing at that point and running that way (see [items](items.md#rocks-that-give-way)), or push or pull something with `{ push = [x, y], to = "right" }` or `{ pull = [x, y], to = "down" }`: Link stands at that point and walks that way, holding A for a pull, until he has gone `far` pixels (8 if not given) |
 | `needs` | What Link must have. See below |
 | `frames` | About how long it takes, for choosing between routes. 300 if left out |
 | `checked` | Whether the validator has walked it |
@@ -90,7 +90,7 @@ The names are not known to the code. `sword`, `lamp` and the rest are the [inven
 
 ## What Link has
 
-`route(start, goal, have)` uses only edges whose needs `have` meets. `having(state)` reads `have` from the game: every item held, `small_key` if Link holds a key of the dungeon he is in, `big_key` if he holds its big key, `zelda_following` if Zelda follows him, and `zelda_rescued` once the game's story has passed her rescue.
+`route(start, goal, have)` uses only edges whose needs `have` meets. `having(state)` reads `have` from the game: every item held, `small_key` if Link holds a key of the dungeon he is in, `big_key` if he holds its big key, `zelda_following` if Zelda follows him, `zelda_rescued` once the game's story has passed her rescue, and `agahnim_defeated` once it has passed Agahnim's defeat (story value 3).
 
 An edge that unlocks a door needs its key only until the door is open. The traveller notes the event `opened: <edge>` when it opens the door, or finds it open, and with that the edge's `small_key` or `big_key` need is met. The key was spent on the door, so the bot could not get through again without it otherwise.
 
@@ -162,18 +162,18 @@ It loads savestates, so it is a [testing tool](scenarios.md) and no part of play
 
 ## What is in the graph
 
-The file has 51 regions in 44 rooms and areas, and 89 edges. It is in two parts.
+The file has 54 regions in 47 rooms and areas, and 95 edges. It is in two parts.
 
 **Walked: 31 regions and 55 edges.** Link's house and the fields by it, the four regions round the castle, the secret passage, the castle's ground floor, its upper floor, the throne room, the castle dungeon down to Zelda's cell, and the sewers out to the sanctuary. The validator passes the first 33. The dungeon's 14 were walked by the [rescue](castle.md), and the sewers' 8 by the [escape](castle.md#out-to-the-sanctuary), one room at a time and then end to end; they are marked `checked` from that.
 
-**Not walked: 20 regions and 34 edges.** Outside the sanctuary, the way east and the Eastern Palace to the room before its boss. The sewer's secret room and the two edges to and from it are among them: the validator has not walked them, but the escape's tests have, with bombs and with the boots. So are the bonk rocks west of the sanctuary, their cave and the area with the pond that leads to them, and their six edges: `tests/test_bonk_live.py` walks there from the sanctuary with the boots written in, opens the cave's chest and walks back, but no savestate is near enough for the validator.
+**Not walked: 23 regions and 40 edges.** Outside the sanctuary, the way east and the Eastern Palace to the room before its boss. The sewer's secret room and the two edges to and from it are among them: the validator has not walked them, but the escape's tests have, with bombs and with the boots. So are the bonk rocks west of the sanctuary, their cave and the area with the pond that leads to them, and their six edges: `tests/test_bonk_live.py` walks there from the sanctuary with the boots written in, opens the cave's chest and walks back, but no savestate is near enough for the validator. So are the lumberjacks' clearing, the cave under their tree, the area below the mountain that leads there, and their six edges: `tests/test_lumberjack_live.py` walks there from the sanctuary with Agahnim's defeat and the boots written in, runs into the tree, drops into the cave, takes what stands there and walks back.
 
 ## What has not been checked, and what is missing
 
 - **The route to the Eastern Palace is not validated.** The issue's "done when" asks for a valid plan from Link's bed to the palace's boss door, and for the validator to pass every edge. `route` returns that plan, and 29 of its 49 edges are walked.
 - **The unwalked part may be wrong.** Its staircases are from the game's room headers and should hold. Its doors are guessed from the grid of rooms, and what each needs is from memory. Several rooms there will turn out to be more than one region. The dungeon was like that: walking it found a room in two parts, two passages with no door where doors had been guessed, and a gate that is not a door.
 - **Keys are a flag, not a count.** `small_key` means Link holds at least one. A route through three locked doors does not know it takes three keys, or that a key from one dungeon is no use in another.
-- **Most events cannot be read from the game.** `zelda_following` and `zelda_rescued` are read now, from who follows Link and how far the story has gone. Others are set by passing through a region in a plan, and have to be passed in at the start of a run.
+- **Most events cannot be read from the game.** `zelda_following`, `zelda_rescued` and `agahnim_defeated` are read now, from who follows Link and how far the story has gone. Others are set by passing through a region in a plan, and have to be passed in at the start of a run.
 - **The validator cannot walk the dungeon.** Its edges need keys that only fights give, and the validator does not fight. The rescue walked them instead.
 - **`vanilla` is not item logic.** It is a list per region, enough to plan the unrandomized game. Chests, drops and what a randomizer does with them belong to the item logic milestone.
 - **Open randomizer logic was not used.** The two best known, the entrance randomizer and the VT randomizer, are both under the MIT licence, so they could be. But their graphs are of logical regions with rules written as code. They have no rooms, doors or positions, which is most of what this graph is. They are a good check on `needs` later, not a seed.

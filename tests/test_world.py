@@ -259,6 +259,11 @@ def test_zelda_rescued_is_read_from_how_far_the_story_has_gone() -> None:
     assert "zelda_rescued" in having(state(progress=3))
 
 
+def test_agahnim_defeated_is_read_from_how_far_the_story_has_gone() -> None:
+    assert "agahnim_defeated" not in having(state(progress=mm.PROGRESS_ZELDA_RESCUED))
+    assert "agahnim_defeated" in having(state(progress=mm.PROGRESS_AGAHNIM_DEFEATED))
+
+
 LOCKED = SMALL.replace(
     'needs = ["small_key", ["lamp", "fire_rod"]]',
     'first = [{ unlock = 2 }]\nneeds = ["small_key"]',
@@ -321,6 +326,24 @@ def test_the_bonk_rocks_cave_is_reached_from_the_west_and_needs_the_boots() -> N
     assert [edge.target for edge in way.edges] == ["west_pond", "bonk_rocks", "bonk_cave"]
     assert way.edges[-1].first == (Bonking((1592, 1240), Button.UP),)
     assert plan(graph.route("bonk_cave", "sanctuary_yard", [])).edges
+
+
+def test_the_lumberjacks_tree_needs_agahnim_beaten_and_the_boots() -> None:
+    """Issue 41: the hole is there only once Agahnim is beaten, under a treetop
+    that only a run knocks off."""
+    graph = load_graph()
+    for have in ([], ["boots"], ["agahnim_defeated"]):
+        assert isinstance(graph.route("sanctuary_yard", "lumberjack_cave", have), Blocked)
+    way = plan(graph.route("sanctuary_yard", "lumberjack_cave", ["boots", "agahnim_defeated"]))
+    assert [edge.target for edge in way.edges] == [
+        "west_pond",
+        "mountain_foot",
+        "lumberjacks",
+        "lumberjack_cave",
+    ]
+    assert way.edges[-1].first == (Bonking((1224, 344), Button.UP),)
+    back = plan(graph.route("lumberjack_cave", "sanctuary_yard", []))
+    assert [edge.target for edge in back.edges][:2] == ["lumberjacks", "mountain_foot"]
 
 
 def test_an_edge_can_push_or_pull_something_first() -> None:
@@ -530,7 +553,7 @@ def test_the_command_line_lists_the_graph_and_plans_across_it(
     assert "links_house          room 0104     Link's house" in listing
     assert "    ok -> house_yard           by door 0" in listing
     assert "       -> castle_bridge        by edge right  needs zelda_rescued" in listing
-    assert "51 regions, 89 edges, 55 of them checked" in listing and "problem" not in listing
+    assert "54 regions, 95 edges, 55 of them checked" in listing and "problem" not in listing
 
     assert main(["graph", "route", "links_house", "throne_room", "--have", "sword, lamp"]) == 0
     steps = capsys.readouterr().out

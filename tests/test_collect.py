@@ -94,6 +94,18 @@ def test_the_bonk_rocks_wait_for_the_boots() -> None:
     assert "Pegasus Rocks" not in without and "Pegasus Rocks" in with_boots
 
 
+def test_the_lumberjacks_tree_waits_for_agahnim_and_the_boots() -> None:
+    """Issue 41: what stands in the cave under the tree is a target once Agahnim
+    is beaten and the boots are had, and not before."""
+    named = {target.name: target for target in place_targets(LOCATIONS.values())}
+    assert named["Lumberjack Tree"].check == Check("lumberjack_cave", pick=True)
+    known = {**LOGIC.events, "Link's House": "PegasusBoots"}
+    for had in (["Zelda", "Link's House"], ["Zelda", "Agahnim"]):
+        assert "Lumberjack Tree" not in LOGIC.reachable(inventory(had, known), known)
+    both = inventory(["Zelda", "Agahnim", "Link's House"], known)
+    assert "Lumberjack Tree" in LOGIC.reachable(both, known)
+
+
 def test_the_inventory_is_the_start_and_what_the_places_had_hold() -> None:
     placement = {"Link's House": "Lamp", "Sanctuary": "Hookshot"}
     have = inventory(["Link's House"], placement)

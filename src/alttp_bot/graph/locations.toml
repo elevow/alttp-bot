@@ -1167,6 +1167,7 @@ address = 0x180000
 name = "Lumberjack Tree"
 area = "Light World"
 kind = "standing"
+region = "lumberjack_cave"
 room = 0xE2
 flag = ["room", 0xE2, 0x200]
 address = 0x180001

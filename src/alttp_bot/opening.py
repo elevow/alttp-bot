@@ -32,11 +32,12 @@ from alttp_bot.goals import (
     clear_room,
     go_to,
     open_chest,
+    pick_up,
     pursue,
     talk_to,
 )
 from alttp_bot.interact import changes
-from alttp_bot.itemids import item_name
+from alttp_bot.itemids import ITEM_IDS, item_name
 from alttp_bot.runlog import Trace
 from alttp_bot.world import Blocked, WorldGraph, having
 
@@ -378,6 +379,9 @@ class Check:
     go: bool = False
     """Only get there: arriving is what makes it, as at the sanctuary, where
     a scene plays on the way in."""
+    pick: bool = False
+    """Pick up what lies in the room, as the item standing in the cave under the
+    lumberjacks' tree."""
     health: int = field(default=0, compare=False)
     """The least health Link must have for it to be tried (8 is a heart). It is
     for a check nothing else waits on, off the way: close to dying, going in
@@ -393,6 +397,8 @@ class Check:
             return open_chest(graph, self.region, self.chest)
         if self.fight:
             return clear_room(graph, self.region)
+        if self.pick:
+            return pick_up(graph, self.region)
         if self.go:
             region = self.region
             return Goal(
@@ -450,6 +456,16 @@ class Finds:
 
 
 _NOT_GOT = frozenset({"health", "magic"})  # these change by themselves
+PIECE_OF_HEART = ITEM_IDS["PieceOfHeart"]
+
+
+def unshown(got: dict[str, tuple[int, int]]) -> tuple[int, ...]:
+    """What was had without being held up, from what changed: on the unrandomized
+    game a heart piece is taken with only a text box. The fourth piece makes a
+    heart, and the count goes back to none."""
+    if "heart_pieces" in got:
+        return (PIECE_OF_HEART,)
+    return ()
 
 
 class Noting(Task):
@@ -485,7 +501,7 @@ class Noting(Task):
             if self.problem is None:
                 got = changes(self._before, look.state)
                 got = {name: pair for name, pair in got.items() if name not in _NOT_GOT}
-                items = tuple(self._items)
+                items = tuple(self._items) or unshown(got)
                 self.finds.made.append(Find(self.check, look.place, got, items))
                 if self.trace is not None:
                     names = [item_name(item) for item in items]

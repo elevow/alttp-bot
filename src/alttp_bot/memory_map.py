@@ -828,6 +828,7 @@ RECEIVED_ITEM = _add(
 ITEM_RECEIPT = 0x22  # the ancilla that holds an item up over Link as he is handed it
 FOLLOWER_ZELDA = 0x01  # seen on the real game once she was spoken to in her cell
 PROGRESS_ZELDA_RESCUED = 2  # seen on the real game once the priest had spoken in the sanctuary
+PROGRESS_AGAHNIM_DEFEATED = 3  # what the game sets as Link leaves Agahnim's tower
 
 # --- Save data: what has been done where ---
 
@@ -855,6 +856,7 @@ NPC_FLAGS = _add(
     "-",
     "The people and places that have handed their item over, a bit each. See locations.toml",
 )
+ROOM_TAKEN_SHIFT = 4  # ROOM_ITEMS_TAKEN, so shifted, is those bits of the room's word
 OVERWORLD_ITEM_TAKEN = 0x40  # the bit of a screen's OVERWORLD_FLAGS for its item
 
 ROOM_FLAG_QUADRANTS = 0x000F  # quadrants visited: north-west 8, north-east 4, south-west 2

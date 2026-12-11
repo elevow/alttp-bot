@@ -398,6 +398,16 @@ def test_a_heart_is_picked_up_and_what_it_gave_is_read() -> None:
     assert game.loot == []
 
 
+def test_a_heart_piece_is_picked_up_past_the_text_box_it_brings() -> None:
+    """Issue 41: the one standing in the cave under the lumberjacks' tree."""
+    game = ThingGame(ARENA, START)
+    piece = game.drop("heart piece", 10, 10)
+    action = Collect(piece.slot)
+    play(game, action)
+    assert action.problem is None and action.reason == "picked up the heart piece"
+    assert game.text == 0 and game.items[mm.HEART_PIECES] == 1
+
+
 def test_a_key_still_falling_is_waited_for() -> None:
     game = ThingGame(ARENA, START)
     key = game.drop("key", 21, 14, z=40)
@@ -456,6 +466,21 @@ def test_drops_takes_everything_it_can_and_says_what_it_left() -> None:
     assert action.problem is None
     assert sorted(action.taken) == ["heart", "small key"] and action.left == ["heart"]
     assert game.keys == 1 and game.health == 16
+
+    strict = ThingGame(HALVES, at(10, 5))
+    strict.put("door", 18, 13)
+    strict.drop("heart", 10, 22)
+    action = Drops(strict=True)
+    play(strict, action)
+    assert action.problem == "could not get to the heart"
+
+    fairy = ThingGame(ARENA, START)
+    fairy.drop("fairy", 6, 6)
+    fairy.drop("heart piece", 20, 12)
+    action = Drops(strict=True, ignore=frozenset({0xE3}))
+    play(fairy, action)
+    assert action.problem is None and action.taken == ["heart piece"] and action.left == []
+    assert [loot.kind for loot in fairy.loot] == ["fairy"]
 
     empty = ThingGame(ARENA, START)
     action = Drops(wait=10)

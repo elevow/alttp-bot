@@ -29,6 +29,7 @@ from alttp_bot.opening import (
     in_game,
     noted,
     run_step,
+    unshown,
 )
 from alttp_bot.tiles import TileReader
 from alttp_bot.world import Blocked, load_graph
@@ -360,3 +361,11 @@ def test_a_check_that_failed_is_not_written_down() -> None:
     run(game, executor)
     assert executor.problem is not None
     assert finds.made == []
+
+
+def test_a_heart_piece_taken_without_being_held_up_is_named_from_the_count() -> None:
+    """Issue 41: on the unrandomized game the one in the cave under the
+    lumberjacks' tree comes with a text box, and is never held up."""
+    assert unshown({"heart_pieces": (0, 1)}) == (ITEM_IDS["PieceOfHeart"],)
+    assert unshown({"heart_pieces": (3, 0), "max_health": (24, 32)}) == (ITEM_IDS["PieceOfHeart"],)
+    assert unshown({"rupees": (0, 20)}) == ()

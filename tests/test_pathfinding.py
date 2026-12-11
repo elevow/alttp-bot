@@ -385,8 +385,33 @@ def test_an_outdoor_ledge_is_a_one_way_hop() -> None:
     assert other.plan(place(2, 1), at(2, 6)) is None
 
 
-def test_indoor_ledges_are_not_crossed() -> None:
-    assert NavGrid(room(LEDGE.replace("#..#", "####"))).plan(place(2, 1), at(2, 6)) is None
+def test_an_indoor_ledge_with_a_wall_past_it_is_hopped_from_its_side() -> None:
+    # Indoors the tile says only that the edge runs east to west, so either type
+    # is jumped off southward; the wall past it says which side is the high one.
+    for ledge in ("v", "n"):
+        nav = NavGrid(room(LEDGE.replace("v", ledge).replace("#..#", "####")))
+        down = nav.plan(place(2, 1), at(2, 6))
+        assert kinds(down) == [LegKind.HOP]
+        assert down is not None and down.legs[0].button is Button.DOWN
+        assert nav.plan(place(2, 6), at(2, 1)) is None
+
+
+SHELF = """
+##########
+#........#
+#........#
+#vvvvvvvv#
+#........#
+#........#
+##########
+"""
+
+
+def test_an_indoor_ledge_with_floor_past_it_is_not_crossed() -> None:
+    # Which side is high cannot be told, so neither way is taken.
+    nav = NavGrid(room(SHELF))
+    assert nav.plan(place(2, 1), at(2, 5)) is None
+    assert nav.plan(place(2, 5), at(2, 1)) is None
 
 
 DOORS = """

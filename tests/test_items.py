@@ -6,8 +6,10 @@ from alttp_bot import memory_map as mm
 from alttp_bot.emulator import Button
 from alttp_bot.gamestate import Facing, GameState
 from alttp_bot.items import (
+    DASH_ITEM,
     ITEMS,
     Bomb,
+    Bonk,
     Equip,
     Item,
     LightTorch,
@@ -19,7 +21,7 @@ from alttp_bot.items import (
     register,
 )
 from alttp_bot.pathfinding import NavGrid
-from dumps import state
+from dumps import HOUSE_VALUES, memory, sprite, state
 from fightgame import Enemy
 from itemgame import ItemGame, corner
 from test_combat import ARENA
@@ -358,3 +360,18 @@ def test_no_bombs_is_a_problem() -> None:
     action = Bomb()
     play(game, action)
     assert action.problem == "Link has no bombs" and not game.held
+
+
+# --- running into things ---
+
+
+def test_a_treetop_ahead_is_in_the_way_until_it_is_gone() -> None:
+    """Issue 41: the lumberjacks' tree, whose top stands over the hole beneath."""
+    bonk = Bonk((1224, 344), Facing.UP)
+    top = sprite(0, DASH_ITEM, 1232, 288, shape=7)  # the box is 32 by 40, from (1224,272)
+    assert bonk.treetop(GameState.parse(memory({**HOUSE_VALUES, **top})))
+    assert not bonk.treetop(state())
+    off = sprite(0, DASH_ITEM, 1332, 288, shape=7)  # a tree to the right is not ahead
+    assert not bonk.treetop(GameState.parse(memory({**HOUSE_VALUES, **off})))
+    down = Bonk((1224, 344), Facing.DOWN)  # nor is one behind
+    assert not down.treetop(GameState.parse(memory({**HOUSE_VALUES, **top})))

@@ -497,6 +497,21 @@ name = "the ground round the pond west of the sanctuary"
 place = "overworld 12"
 anchor = [1504, 1240]
 
+[regions.mountain_foot]
+name = "the ground north of the pond, below the mountain"
+place = "overworld 0A"
+anchor = [1424, 984]
+
+[regions.lumberjacks]
+name = "the lumberjacks' clearing"
+place = "overworld 02"
+anchor = [1240, 344]
+
+[regions.lumberjack_cave]
+name = "the cave under the lumberjacks' tree"
+place = "room 00E2"
+anchor = [1312, 7416]
+
 [regions.graveyard]
 name = "the graveyard"
 place = "overworld 14"
@@ -827,6 +842,65 @@ to = "bonk_rocks"
 by = "door"
 slot = 1
 frames = 200
+
+# --- The lumberjacks, north of the pond ---
+# Once Agahnim is beaten the tree south-west of their house is hollow, with a
+# hole under its top; a run with the boots knocks the top off. The cave below
+# comes out by a door north of the house.
+
+[[edges]]
+from = "west_pond"
+to = "mountain_foot"
+by = "edge"
+side = "up"
+at = [1304, 1016]
+frames = 700
+checked = false
+
+[[edges]]
+from = "mountain_foot"
+to = "west_pond"
+by = "edge"
+side = "down"
+frames = 700
+checked = false
+
+[[edges]]
+from = "mountain_foot"
+to = "lumberjacks"
+by = "edge"
+side = "up"
+at = [1232, 504]
+frames = 700
+checked = false
+
+[[edges]]
+from = "lumberjacks"
+to = "mountain_foot"
+by = "edge"
+side = "down"
+frames = 700
+checked = false
+
+[[edges]]
+from = "lumberjacks"
+to = "lumberjack_cave"
+by = "hole"
+at = [1224, 296]
+first = [{bonk = [1224, 344], to = "up"}]
+needs = ["boots", "agahnim_defeated"]
+frames = 500
+checked = false
+note = "The hole is under the treetop, which only a run knocks off; the hole is there only once Agahnim is beaten. Walked by tests/test_lumberjack_live.py, not the validator."
+
+[[edges]]
+from = "lumberjack_cave"
+to = "lumberjacks"
+by = "door"
+slot = 1
+frames = 900
+checked = false
+note = "Over the ledge into the second pool, down its stairs and out by the door at the bottom."
 
 # --- East to the palace ---
 

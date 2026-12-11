@@ -477,6 +477,32 @@ def clear_room(graph: WorldGraph, region: str) -> Goal:
     )
 
 
+FAIRIES = frozenset({0xE3})  # the sprite of a fairy
+
+
+def pick_up(graph: WorldGraph, region: str) -> Goal:
+    """Pick up what lies in the room a region is in: an item left standing there.
+
+    What it was is read from the game. Something that cannot be walked to is
+    left, and the goal fails, so that the check is tried again or given up.
+    Fairies are let be: they fly about, and the cave under the lumberjacks'
+    tree has four.
+    """
+    place = graph.region(region).place
+
+    def needs(look: Look) -> str | None:
+        return None if look.place == place else f"Link is in {look.place}, not {place}"
+
+    return Goal(
+        f"pick up what lies in {graph.region(region).name}",
+        task=lambda look: Act(Drops(strict=True, ignore=FAIRIES)),
+        needs=needs,
+        budget=3000,
+        tries=2,
+        lasting=True,
+    )
+
+
 def fetch(
     graph: WorldGraph, region: str, back: str, slot: int = 0, *, fault: int | None = None
 ) -> Goal:

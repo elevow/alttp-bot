@@ -50,6 +50,7 @@ FLOOR, POT, BLOCK, BUSH, SIGN, CHEST, LOCKED, DOORWAY, SWITCH = (
     0x23,
 )
 KEY, HEART_KIND, PERSON, LEVER = 0xE4, 0xD8, 0x73, 0x04
+LOOT_KINDS = {"key": KEY, "heart": HEART_KIND, "heart piece": 0xEB, "fairy": 0xE3}
 PERSON_SHAPE = 0x00
 SMALL_KEY_DOOR, BIG_KEY_DOOR = 0x1C, 0x1E
 _WALKABLE = Costs().table()
@@ -410,6 +411,9 @@ class ThingGame(FightGame):
                 self.loot.remove(loot)
                 if loot.kind == "key":
                     self.keys += 1
+                elif loot.kind == "heart piece":
+                    self.items[mm.HEART_PIECES] = self.items.get(mm.HEART_PIECES, 0) + 1
+                    self.text = 1  # the game says what it is, in a text box
                 else:
                     self.health = min(self.health + 8, 24)
 
@@ -456,5 +460,5 @@ class ThingGame(FightGame):
                 x, y = loot.dying
                 values.update(sprite(loot.slot, 0x4B, x, y, state=mm.SPRITE_DYING, shape=SHAPE))
             else:
-                kind = KEY if loot.kind == "key" else HEART_KIND
+                kind = LOOT_KINDS[loot.kind]
                 values.update(sprite(loot.slot, kind, loot.x, loot.y, shape=HEART_SHAPE, z=loot.z))

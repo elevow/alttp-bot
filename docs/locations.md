@@ -13,7 +13,7 @@ Each place has:
 | `name` | the randomizer's name, as in a spoiler log |
 | `area` | the heading it is under in the log: Light World, Hyrule Castle, Eastern Palace, ... |
 | `kind` | how it is had: `chest`, `big_chest`, `npc`, `standing`, `boss`, `dash`, `dig`, `tablet`, `pedestal`, `game` |
-| `region` | the [world graph](world.md) region it is in, where the graph has one: so far the eleven between Link's house and the sanctuary, the sewer's secret room among them, and the bonk rocks' cave west of the sanctuary |
+| `region` | the [world graph](world.md) region it is in, where the graph has one: so far the eleven between Link's house and the sanctuary, the sewer's secret room among them, the bonk rocks' cave west of the sanctuary, and the cave under the lumberjacks' tree |
 | `room` | the dungeon or house room it is in |
 | `chest` | for a chest, its slot in the room |
 | `screen` | the overworld screen it is on |
@@ -40,7 +40,7 @@ Each place has:
 | `chest`, `big_chest` | open it, a big one with the dungeon's big key: `Check(region, chest=slot)`, with `open_chest` | yes |
 | `npc` | talk to whoever is there: `Check(region)`, with `talk_to` | yes |
 | `boss` | beat the boss and pick up the heart it leaves | not yet |
-| `standing` | walk onto it | not yet |
+| `standing` | walk onto it: `Check(region, pick=True)`, with `pick_up` | yes |
 | `dash` | run into it with the boots | not yet |
 | `dig` | dig with the shovel | not yet |
 | `tablet` | read it with the book and a raised sword | not yet |
@@ -51,7 +51,7 @@ Each place has:
 
 ## Which item was received
 
-What Link has after a check, against what he had before ([`changes`](interact.md)), says what kind of thing a check gave, but not always which: five rupees can come in as one rupee and then four, a small key just adds a key, and a progressive glove looks like any glove. The game says exactly. As Link is handed an item, `$7E02D8` is set to its id and the item is held up over his head by an ancilla of its own (`0x22`). `Noting` reads the id as the item goes up, once for each item held up, into `Find.items`. Both are kept: the difference is what the bot plans with, the id is what it compares.
+What Link has after a check, against what he had before ([`changes`](interact.md)), says what kind of thing a check gave, but not always which: five rupees can come in as one rupee and then four, a small key just adds a key, and a progressive glove looks like any glove. The game says exactly. As Link is handed an item, `$7E02D8` is set to its id and the item is held up over his head by an ancilla of its own (`0x22`). `Noting` reads the id as the item goes up, once for each item held up, into `Find.items`. A heart piece on the unrandomized game is not held up, only told of in a text box, so when nothing was held up and the count of heart pieces changed, the find is named a piece of heart (id 0x17). Both are kept: the difference is what the bot plans with, the id is what it compares.
 
 The ids are the game's own, with the names the randomizer gives them, in [`itemids.py`](../src/alttp_bot/itemids.py): 164 of them. A progressive item is handed over as the next of its kind: the ROM and the log say `ProgressiveGlove`, and the game hands over `PowerGlove`. `ids_of` gives every id a log's item may come in as.
 
@@ -84,6 +84,7 @@ It was put together from three sources, and is kept as data rather than made aga
 ## What falls short
 
 - **Coordinates.** A chest is found by its slot: the bot reads where the room's chests are when it is in the room. The rest have a room or a screen but no position yet. Those will be needed when the bot learns to have them.
-- **Most kinds cannot be had yet.** Only chests and people. And only the twelve places the world graph reaches have a region.
+- **Most kinds cannot be had yet.** Only chests, people and items standing on the ground. And only the thirteen places the world graph reaches have a region.
+- **A room's word is saved as Link leaves.** For an item standing in a room, the bit is set only then. So `collected` also reads what has been taken in the room Link is in (`$7E0403`, which is the same bits shifted down by four), or was last in.
 - **The prizes.** The dungeons' pendants and crystals are in the logs but not in the table: they are what beating a dungeon gives, and the randomizer keeps them elsewhere.
 - **One preset.** The table is the Beginner preset's: standard mode, dungeon items in their dungeons, no key drops or pots shuffled. Other settings add places.

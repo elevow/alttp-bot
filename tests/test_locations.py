@@ -3,12 +3,14 @@ seeds are, what their ROMs and spoiler logs say is at each place."""
 
 from collections import Counter
 from pathlib import Path
+from typing import cast
 
 import pytest
 
 from alttp_bot import memory_map as mm
 from alttp_bot.castle import CASTLE_CHECKS, ESCAPE_CHECKS, SANCTUARY_CHEST
 from alttp_bot.config import load_config
+from alttp_bot.emulator import Emulator
 from alttp_bot.itemids import ITEM_IDS, ITEM_NAMES, ids_of, item_name
 from alttp_bot.locations import (
     HOW,
@@ -92,6 +94,40 @@ def test_where_each_flag_is_read() -> None:
     assert Flag("overworld", 0x2A).set_in(bytes([mm.OVERWORLD_ITEM_TAKEN]))
     assert not Flag("room", 0x80, 0x10).set_in(bytes([0x0F, 0xF0]))
     assert Flag("npc", 0, 0x0400).set_in(bytes([0x00, 0x04]))
+
+
+class Ram:
+    """Memory to read the save data from: zero but for the bytes given."""
+
+    def __init__(self, **values: tuple[int, int, int]) -> None:
+        self.bytes: dict[int, int] = {}
+        for address, size, value in values.values():
+            for offset, byte in enumerate(value.to_bytes(size, "little")):
+                self.bytes[address + offset] = byte
+
+    def read(self, address: int, size: int) -> bytes:
+        return bytes(self.bytes.get(address + offset, 0) for offset in range(size))
+
+
+def test_what_stands_in_a_room_is_had_once_taken_before_the_room_is_left() -> None:
+    """Issue 41: a room's word is saved as Link leaves it, so for the room he is
+    in what has been taken there counts too."""
+    tree = NAMED["Lumberjack Tree"]
+    assert tree.check() == Check("lumberjack_cave", pick=True)
+    word, room, taken = (
+        mm.ROOM_FLAGS.address + 2 * 0xE2,
+        mm.ROOM.address,
+        mm.ROOM_ITEMS_TAKEN.address,
+    )
+
+    def had(ram: Ram) -> bool:
+        return tree.collected(cast(Emulator, ram))
+
+    assert not had(Ram())
+    assert had(Ram(saved=(word, 2, 0x200)))
+    assert had(Ram(room=(room, 2, 0xE2), taken=(taken, 1, 0x20)))
+    assert not had(Ram(room=(room, 2, 0xE1), taken=(taken, 1, 0x20)))  # another room's
+    assert not had(Ram(room=(room, 2, 0xE2), taken=(taken, 1, 0x40)))  # its key, not this
 
 
 def test_a_chest_is_marked_by_its_slots_bit() -> None:

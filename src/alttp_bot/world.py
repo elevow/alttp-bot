@@ -419,8 +419,8 @@ def having(state: GameState) -> frozenset[str]:
 
     `small_key` is any small key of the dungeon he is in, `big_key` its big key.
     `zelda_following` is read too, from who follows him, and `zelda_rescued`
-    from how far the story has gone. Other events are not read: pass those to
-    `route` yourself.
+    and `agahnim_defeated` from how far the story has gone. Other events are
+    not read: pass those to `route` yourself.
     """
     names = set(state.inventory.owned)
     if state.inventory.keys:
@@ -431,6 +431,8 @@ def having(state: GameState) -> frozenset[str]:
         names.add("zelda_following")
     if state.progress >= mm.PROGRESS_ZELDA_RESCUED:
         names.add("zelda_rescued")
+    if state.progress >= mm.PROGRESS_AGAHNIM_DEFEATED:
+        names.add("agahnim_defeated")
     return frozenset(names)
 
 

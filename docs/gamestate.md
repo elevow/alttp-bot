@@ -39,7 +39,7 @@ progress 0, pendants 00, crystals 00
 | `cutscene` | True while a cutscene holds Link still |
 | `link` | Position, height off the ground, facing, layer, health, and what Link is doing |
 | `location` | Indoors or not, the room or overworld screen, the dungeon and floor, and the plane |
-| `inventory` | Every item slot, bottles, rupees, keys, arrows, magic, pendants and crystals |
+| `inventory` | Every item slot, bottles, rupees, keys, arrows, magic, pendants, crystals and heart pieces |
 | `room` | What has been taken and which doors are open in the room Link is in |
 | `sprites`, `ancillae` | Enemies, people, pickups and thrown things in the room. See [sprites](sprites.md) |
 | `camera` | World position of the top left of the picture |

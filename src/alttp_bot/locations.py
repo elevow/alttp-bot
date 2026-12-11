@@ -42,7 +42,7 @@ HOW: dict[str, str] = {
     "big_chest": "open it with the dungeon's big key: as a chest",
     "npc": "talk to whoever is there: opening.Check(region), with goals.talk_to",
     "boss": "beat the boss and pick up the heart it leaves: not yet",
-    "standing": "walk onto it: not yet",
+    "standing": "walk onto it: opening.Check(region, pick=True), with goals.pick_up",
     "dash": "run into it with the boots: not yet",
     "dig": "dig with the shovel: not yet",
     "tablet": "read it with the book and a raised sword: not yet",
@@ -115,12 +115,24 @@ class Location:
             return Check(self.region, chest=self.chest)
         if self.kind == "npc":
             return Check(self.region)
+        if self.kind == "standing":
+            return Check(self.region, pick=True)
         return None
 
     def collected(self, emulator: Emulator) -> bool:
-        """Whether the save data in memory says it has been had."""
+        """Whether the save data in memory says it has been had.
+
+        A room's word is saved as Link leaves it, so for the room he is in, or
+        was last in, what has been taken there so far counts too.
+        """
         address, size = self.flag.address()
-        return self.flag.set_in(emulator.read(address, size))
+        if self.flag.set_in(emulator.read(address, size)):
+            return True
+        if self.flag.kind != "room":
+            return False
+        if mm.ROOM.read(emulator) != self.flag.number:
+            return False
+        return (mm.ROOM_ITEMS_TAKEN.read(emulator) << mm.ROOM_TAKEN_SHIFT) & self.flag.mask != 0
 
 
 def _flag(raw: object, where: str) -> Flag:

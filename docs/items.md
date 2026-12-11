@@ -98,6 +98,10 @@ class Grapple(Use):
 - **The ground by the rocks is a step up** from the sanctuary's. It is not reached from the sanctuary yard, but from the west: down out of the yard, west into the area with the pond, north along its east side, and east again at (1520,1224). Coming back, Link can drop off the ledges at its foot.
 - **Only these rocks have been tried.** Other piles elsewhere would be lined up the same way, but are untried.
 
+The same run knocks the top off the lumberjacks' tree. Once Agahnim is beaten the game puts a hole in the tree south-west of their house (it sets the screen's overlay bit, `0x20` of overworld flag 02, as Link leaves Agahnim's tower), and a sprite of type 0x3B (`DASH_ITEM`) draws the treetop over it. The game's code for that sprite (`Sprite_LumberjackTree` in the [zelda3](https://github.com/snesrev/zelda3) reimplementation) pushes Link back while the top is on. A bonk within reach of it shakes the top off as four sprites of leaves, which blow about for some 100 frames and go. So `Bonk` also counts a sprite of that type whose box is in the strip ahead as in the way, and waits up to 240 frames for it and its leaves to be gone. From (1224,344), facing up, the run takes the top off, and the hole at (1224,296) is open.
+
+- **Before Agahnim the tree is only a tree.** The treetop sprite is not there, nor is the hole. A run into it bonks and nothing more.
+
 ## Scenarios
 
 ```sh

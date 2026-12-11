@@ -168,7 +168,7 @@ Without the game, the same code runs on rooms drawn by hand, and the navigator o
 The issue's "done when" asks for every room fixture of the castle and palace milestones. Those do not exist yet. What exists is five rooms of the castle and Link's house.
 
 - **Holes.** A pit is never walked on, and a route never drops through one to the floor below. [Transitions](transitions.md) can take a pit as an exit when asked to.
-- **Indoor ledges.** Indoors the tile does not say which side of a ledge is the high one, so no indoor ledge is crossed. The castle's hall has balconies Link could jump down from, and the search does not know it.
+- **Indoor ledges.** Indoors the tile says only whether the edge runs across or along, not which side is the high one. A ledge is hopped only where a wall lies just past it, which is how a drop into a pool looks from above, as in the cave under the lumberjacks' tree, where Link jumps east off a walkway into the second pool. Where floor lies past it, it is not crossed either way. The castle's hall has balconies Link could jump down from, and the search does not know it.
 - **Ledges that face left, right or diagonally.** Down and up were hopped in the game. Left and right use the same code and were not. Diagonal ledges are treated as walls.
 - **Conveyors, ice, spikes, switches.** The first hours of the game have none. Their costs are tested only on rooms drawn by hand, and the walker does not allow for a conveyor or ice moving Link.
 - **Doorways that change Link's layer.** The castle's hall has some under its balconies. They are walked through as plain doorways and the layer change is not modelled.

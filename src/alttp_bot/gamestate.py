@@ -60,6 +60,7 @@ STATE_ENTRIES: tuple[mm.Entry, ...] = (
     mm.INVENTORY,
     mm.BOTTLE_CONTENTS,
     mm.RUPEES,
+    mm.HEART_PIECES,
     mm.MAX_HEALTH,
     mm.HEALTH,
     mm.MAGIC,
@@ -349,6 +350,8 @@ class Inventory:
     crystals: int
     big_key: bool = False
     """Whether Link holds the big key of the dungeon he is in."""
+    heart_pieces: int = 0
+    """Pieces toward the next heart, 0 to 3: the fourth makes a heart and goes."""
 
     def level(self, item: str) -> int:
         """What the game stores for an item: 0 for none, else its level or count."""
@@ -636,6 +639,7 @@ class GameState:
                 magic=value(mm.MAGIC),
                 pendants=value(mm.PENDANTS),
                 crystals=value(mm.CRYSTALS),
+                heart_pieces=value(mm.HEART_PIECES),
                 big_key=dungeon != mm.NO_DUNGEON
                 and dungeon % 2 == 0
                 and value(mm.BIG_KEYS) & mm.dungeon_bit(dungeon) != 0,

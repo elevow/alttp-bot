@@ -434,6 +434,8 @@ class Collecting:
         }
         if look.state.progress >= mm.PROGRESS_ZELDA_RESCUED:
             places.add("Zelda")
+        if look.state.progress >= mm.PROGRESS_AGAHNIM_DEFEATED:
+            places.add("Agahnim")
         return places
 
     def done(self, target: Target, had: set[str], holding: frozenset[str]) -> bool:

@@ -37,7 +37,7 @@ def changes(before: GameState, after: GameState) -> dict[str, tuple[int, int]]:
     """What Link has that he did not, or has more or less of: each as (before, after).
 
     It covers every item slot by name, and `rupees`, `keys`, `big_key`, `arrows`, `magic`,
-    `health` and `max_health`. This is how to find out what a chest or a
+    `heart_pieces`, `health` and `max_health`. This is how to find out what a chest or a
     pickup gave: nothing is taken on trust from where it was.
     """
     found: dict[str, tuple[int, int]] = {}
@@ -51,6 +51,7 @@ def changes(before: GameState, after: GameState) -> dict[str, tuple[int, int]]:
         ("big_key", int(old.big_key), int(new.big_key)),
         ("arrows", old.arrows, new.arrows),
         ("magic", old.magic, new.magic),
+        ("heart_pieces", old.heart_pieces, new.heart_pieces),
         ("health", before.link.health, after.link.health),
         ("max_health", before.link.max_health, after.link.max_health),
     )
@@ -843,6 +844,10 @@ class Collect(Action):
             self.what = f"the {sprite.name}"
         if sprite is None or sprite.kind != self._kind or not sprite.alive:
             self._missing += 1
+            if state.screen is Screen.DIALOG:
+                # A heart piece, say, comes with a text box. Press past it.
+                self.reason = "pressing past a text box"
+                return self._tap()
             if self._missing >= _GONE and self._let_go(state):
                 self.taken = True
                 return self._finish(state, f"picked up {self.what}")
@@ -885,14 +890,19 @@ class Drops(Action):
     and it falls before it can be taken. So this waits while anything in the
     room is still dying, and for `wait` frames more, before it says there is
     nothing. `taken` names what was picked up. What cannot be walked to is
-    left, and named in `left`.
+    left, and named in `left`; when `strict`, that ends it with a problem.
+    Sprites of the kinds in `ignore` are not gone after at all.
     """
 
     timeout = 1500
 
-    def __init__(self, wait: int = 20) -> None:
+    def __init__(
+        self, wait: int = 20, *, strict: bool = False, ignore: frozenset[int] = frozenset()
+    ) -> None:
         super().__init__()
         self.wait = wait
+        self.strict = strict
+        self.ignore = ignore
         self.what = "what was dropped"
         self.taken: list[str] = []
         self.left: list[str] = []
@@ -919,7 +929,9 @@ class Drops(Action):
             self.reason = "pressing past a text box"
             return self._tap()
         found = [
-            sprite for sprite in pickups(state) if (sprite.slot, sprite.kind) not in self._skip
+            sprite
+            for sprite in pickups(state)
+            if (sprite.slot, sprite.kind) not in self._skip and sprite.kind not in self.ignore
         ]
         if found:
             self._quiet = 0
@@ -927,6 +939,8 @@ class Drops(Action):
             return Button.NONE
         self._quiet = 0 if any(sprite.dying for sprite in state.sprites) else self._quiet + 1
         if self._quiet >= self.wait and state.can_act:
+            if self.strict and self.left:
+                return self._fail(f"could not get to the {', '.join(self.left)}")
             things = ", ".join(self.taken) if self.taken else "nothing"
             return self._finish(state, f"picked up {things}")
         self.reason = "waiting to see what is dropped"

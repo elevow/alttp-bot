@@ -64,6 +64,30 @@ def _overlaps(x: int, y: int, boxes: Iterable[Box]) -> bool:
     )
 
 
+def _drops(way: tuple[int, int] | None, step: tuple[int, int], indoors: bool) -> bool:
+    """Whether a ledge tile that runs `way` is jumped off by a step: outdoors only
+    the way it says, indoors either way along its axis."""
+    if way is None:
+        return False
+    if not indoors:
+        return way == step
+    return way in (step, (-step[0], -step[1]))
+
+
+def _walled(raw: bytes, width: int, height: int, edge: Iterable[Point], step: Point) -> bool:
+    """Whether a wall lies just past each of the ledge tiles Link's body leads onto."""
+    dc, dr = step
+    for c, r in edge:
+        c, r = c + dc, r + dr
+        while 0 <= c < width and 0 <= r < height and terrain(raw[r * width + c]) is Terrain.LEDGE:
+            c, r = c + dc, r + dr
+        if not (0 <= c < width and 0 <= r < height):
+            return False
+        if terrain(raw[r * width + c]) is not Terrain.WALL:
+            return False
+    return True
+
+
 def _crosses(start: Point, points: Iterable[Point], boxes: Sequence[Box]) -> bool:
     """Whether Link's body overlaps any of the boxes on the way through some points."""
     if not boxes:
@@ -320,10 +344,26 @@ class NavGrid:
             self._add_jump(layer * self._size + start, jump)
 
     def _add_hops(self) -> None:
-        """Outdoors, a ledge is a one-way step from the node above it to the first node below."""
-        if len(self.grid.layers) != 1:
-            return  # indoors the tile type does not say which side of a ledge is the high one
-        raw, nodes, width, height = self.grid.layers[0], self._nodes[0], self.width, self.height
+        """A ledge is a one-way step from the node above it to the first node below.
+
+        Outdoors the tile says which way is down. Indoors it says only whether
+        the edge runs across or along, so a hop there is taken only where a wall
+        lies just past the ledge: that is the high side's view of a drop into a
+        pool, as in the cave under the lumberjacks' tree, and from the low side
+        the ledge is not where Link's body leads.
+        """
+        indoors = len(self.grid.layers) != 1
+        for layer in range(len(self.grid.layers)):
+            self._add_layer_hops(layer, indoors)
+
+    def _add_layer_hops(self, layer: int, indoors: bool) -> None:
+        raw, nodes, width, height = (
+            self.grid.layers[layer],
+            self._nodes[layer],
+            self.width,
+            self.height,
+        )
+        offset = layer * self._size
         for index in range(self._size):
             if not nodes[index]:
                 continue
@@ -340,17 +380,19 @@ class NavGrid:
                     0 <= c < width
                     and 0 <= r < height
                     and terrain(raw[r * width + c]) is Terrain.LEDGE
-                    and direction(raw[r * width + c]) == (dc, dr)
+                    and _drops(direction(raw[r * width + c]), (dc, dr), indoors)
                     for c, r in edge
                 ):
+                    continue
+                if indoors and not _walled(raw, width, height, edge, (dc, dr)):
                     continue
                 for distance in range(BODY + 1, _HOP_REACH):
                     c, r = column + dc * distance, row + dr * distance
                     if not (0 <= c < width - 1 and 0 <= r < height - 1):
                         break
                     if nodes[r * width + c]:
-                        jump = _Jump(r * width + c, _HOP, LegKind.HOP, _BUTTONS[dc, dr])
-                        self._add_jump(index, jump)
+                        jump = _Jump(offset + r * width + c, _HOP, LegKind.HOP, _BUTTONS[dc, dr])
+                        self._add_jump(offset + index, jump)
                         break
 
     # --- nodes and points ---
