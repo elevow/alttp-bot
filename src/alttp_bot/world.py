@@ -50,6 +50,8 @@ def step_text(step: "Step") -> str:
         return unlocking_text(step)
     if isinstance(step, Breaking):
         return f"bomb or run into wall {step.slot}"
+    if isinstance(step, Bonking):
+        return f"run {_SIDE_NAMES[step.way]} into the rocks from ({step.at[0]},{step.at[1]})"
     if isinstance(step, Shifting):
         verb = "pull" if step.pull else "push"
         x, y = step.at
@@ -104,7 +106,16 @@ class Breaking:
     slot: int
 
 
-type Step = Clear | Unlocking | Shifting | Breaking
+@dataclass(frozen=True)
+class Bonking:
+    """Rocks outdoors to run into with the boots before an edge can be taken.
+    Link stands at `at` and runs `way`."""
+
+    at: Point
+    way: Button
+
+
+type Step = Clear | Unlocking | Shifting | Breaking | Bonking
 """One thing to do before an edge can be taken."""
 
 _KEYS = ("small_key", "big_key")
@@ -499,6 +510,9 @@ def _edge(raw: Mapping[str, Any]) -> Edge:
         if isinstance(clear, dict) and ("push" in clear or "pull" in clear):
             first.append(_shifting(clear, where))
             continue
+        if isinstance(clear, dict) and "bonk" in clear:
+            first.append(_bonking(clear, where))
+            continue
         if (
             not isinstance(clear, dict)
             or len(clear) != 1
@@ -506,8 +520,9 @@ def _edge(raw: Mapping[str, Any]) -> Edge:
         ):
             raise GraphError(
                 f"{where}: each thing to do first is {{lift = [x, y]}}, {{cut = ...}}, "
-                "{unlock = door number}, {gate = [x, y]}, {blast = door number}, or "
-                '{push = [x, y], to = "up"} or {pull = ...}, with far = pixels if need be'
+                "{unlock = door number}, {gate = [x, y]}, {blast = door number}, "
+                '{push = [x, y], to = "up"} or {pull = ...}, with far = pixels if need be, '
+                'or {bonk = [x, y], to = "up"}'
             )
         ((verb, block),) = clear.items()
         if verb == "unlock":
@@ -535,6 +550,14 @@ def _edge(raw: Mapping[str, Any]) -> Edge:
         checked=bool(raw.get("checked", False)),
         note=str(raw.get("note", "")),
     )
+
+
+def _bonking(raw: dict[str, Any], where: str) -> Bonking:
+    if set(raw) != {"bonk", "to"} or raw["to"] not in _SIDES:
+        raise GraphError(
+            f"{where}: bonk takes where Link stands and to = one of {', '.join(_SIDES)}"
+        )
+    return Bonking(_point(raw["bonk"], f"{where}'s bonk"), _SIDES[raw["to"]])
 
 
 def _shifting(raw: dict[str, Any], where: str) -> Shifting:

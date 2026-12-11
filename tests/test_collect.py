@@ -84,6 +84,16 @@ def test_a_plain_key_is_named_for_the_dungeon_it_was_found_in() -> None:
     assert item_found((), cell) == "Nothing"
 
 
+def test_the_bonk_rocks_wait_for_the_boots() -> None:
+    """Issue 40: the cave's chest is a target once the boots are had, and not before."""
+    named = {target.name: target for target in place_targets(LOCATIONS.values())}
+    assert named["Pegasus Rocks"].check == Check("bonk_cave", chest=0)
+    known = {**LOGIC.events, "Link's House": "PegasusBoots"}
+    without = LOGIC.reachable(inventory(["Zelda"], known), known)
+    with_boots = LOGIC.reachable(inventory(["Zelda", "Link's House"], known), known)
+    assert "Pegasus Rocks" not in without and "Pegasus Rocks" in with_boots
+
+
 def test_the_inventory_is_the_start_and_what_the_places_had_hold() -> None:
     placement = {"Link's House": "Lamp", "Sanctuary": "Hookshot"}
     have = inventory(["Link's House"], placement)

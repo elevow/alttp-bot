@@ -1128,6 +1128,7 @@ address = 0xEB1B
 name = "Pegasus Rocks"
 area = "Light World"
 kind = "chest"
+region = "bonk_cave"
 room = 0x124
 chest = 0
 flag = ["room", 0x124, 0x10]

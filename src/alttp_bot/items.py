@@ -828,3 +828,97 @@ class BreakWall(Action):
             return self._fail(f"the bomb went off, and {self.what} did not open", state)
         self.reason = f"waiting for {self.what} to open"
         return Button.NONE
+
+
+_AHEAD = 32  # pixels past the runway that rocks to dash into are looked for
+
+
+class Bonk(Action):
+    """Runs into rocks that give way to a dash: a pile of the breakable tiles,
+    such as the one over a cave by the sanctuary. Link stands at `at`, faces
+    `facing`, and holds A until he runs; the rocks are taken to have given way
+    when no breakable tile is left in the way ahead of him. With none there to
+    begin with, there is nothing to do and it is done at once.
+
+    It needs the boots: without them it ends with a problem.
+    """
+
+    timeout = 1200
+
+    def __init__(self, at: Point, facing: Facing, layer: int = 0) -> None:
+        super().__init__()
+        self.at = at
+        self.facing = facing
+        self.layer = layer
+        self.what = "the rocks"
+        self.broke = False
+        self._looked = False
+        self._running = False
+        self._ran = False
+        self._waited = 0
+
+    def _ahead(self) -> Box:
+        """The strip in front of the spot, as wide as Link, that the run goes through."""
+        x, y = self.at
+        reach = _RUNWAY + _AHEAD
+        boxes = {
+            Facing.UP: (x, y + 8 - reach, 16, reach),
+            Facing.DOWN: (x, y + 24, 16, reach),
+            Facing.LEFT: (x - reach, y + 8, reach, 16),
+            Facing.RIGHT: (x + 16, y + 8, reach, 16),
+        }
+        return boxes[self.facing]
+
+    def rocks(self, grid: TileGrid) -> bool:
+        """Whether any breakable tile is left in the way ahead."""
+        x, y, width, height = self._ahead()
+        right, bottom = grid.x + grid.width * TILE, grid.y + grid.height * TILE
+        for ty in range(max(y, grid.y), min(y + height, bottom), TILE):
+            for tx in range(max(x, grid.x), min(x + width, right), TILE):
+                if grid.terrain_at(tx, ty, self.layer) is Terrain.BREAKABLE:
+                    return True
+        return False
+
+    def _choose(self, reach: Reach, state: GameState) -> Spot | None:
+        return reach.spot_at(self.at, self.layer, self.facing)
+
+    def _act(self, state: GameState, grid: TileGrid | None) -> Button:
+        if not self._looked:
+            if grid is None:
+                self.reason = "waiting to look round"
+                return Button.NONE
+            self._looked = True
+            if not self.rocks(grid):
+                self.broke = True
+                return self._finish(state, f"{self.what} have given way already")
+            if not can_dash(state):
+                return self._fail(f"{self.what} need the boots, and Link has none")
+        if self._ran:
+            # Over: look at the tiles afresh until the rocks are gone, or give up.
+            self._waited += 1
+            if grid is not None and not self.rocks(grid) and self._let_go(state):
+                self.broke = True
+                self.reread = True
+                return self._finish(state, f"ran through {self.what}")
+            if self._waited > _OPENS:
+                return self._fail(f"ran into {self.what}, and they did not give way")
+            self.reread = self._waited % 15 == 1
+            self.reason = f"waiting for {self.what} to give way"
+            return Button.NONE
+        walking = self._arrive(state, grid)
+        if walking is not None or self.done:
+            return walking or Button.NONE
+        if state.link.dashing:
+            self._running = True
+            self.reason = f"running into {self.what}"
+            return Button.A
+        if self._running:
+            self._ran, self._waited = True, 0
+            self.reread = True
+            self.reason = f"waiting for {self.what} to give way"
+            return Button.NONE
+        self._waited += 1
+        if self._waited > _REV:
+            return self._fail("Link did not start to run")
+        self.reason = "holding A to run"
+        return Button.A

@@ -480,6 +480,22 @@ sets = ["zelda_rescued"]  # for planning; the game says so once the priest has s
 [regions.sanctuary_yard]
 name = "outside the sanctuary"
 place = "overworld 13"
+anchor = [1880, 1096]
+
+[regions.bonk_rocks]
+name = "the ground by the bonk rocks"
+place = "overworld 13"
+anchor = [1592, 1240]
+
+[regions.bonk_cave]
+name = "the cave under the bonk rocks"
+place = "room 0124"
+anchor = [2424, 9680]
+
+[regions.west_pond]
+name = "the ground round the pond west of the sanctuary"
+place = "overworld 12"
+anchor = [1504, 1240]
 
 [regions.graveyard]
 name = "the graveyard"
@@ -760,6 +776,57 @@ side = "down"
 from = "sanctuary_yard"
 to = "sanctuary"
 by = "entrance"
+
+# --- The bonk rocks, west of the sanctuary ---
+# The ground by the rocks is a step up from the sanctuary's, and is reached from
+# the west: down out of the yard, west past the pond, north, and east again.
+
+[[edges]]
+from = "sanctuary_yard"
+to = "west_pond"
+by = "edge"
+side = "left"
+frames = 500
+
+[[edges]]
+from = "west_pond"
+to = "bonk_rocks"
+by = "edge"
+side = "right"
+at = [1520, 1224]
+frames = 400
+
+[[edges]]
+from = "west_pond"
+to = "sanctuary_yard"
+by = "edge"
+side = "right"
+at = [1520, 1392]
+frames = 400
+
+[[edges]]
+from = "bonk_rocks"
+to = "sanctuary_yard"
+by = "walk"
+frames = 500
+note = "Down off the ledges at the foot of the ground by the rocks."
+
+[[edges]]
+from = "bonk_rocks"
+to = "bonk_cave"
+by = "entrance"
+at = [1584, 1184]
+first = [{bonk = [1592, 1240], to = "up"}]
+needs = ["boots"]
+frames = 300
+note = "The cave's mouth is under a pile of rocks that a run with the boots breaks."
+
+[[edges]]
+from = "bonk_cave"
+to = "bonk_rocks"
+by = "door"
+slot = 1
+frames = 200
 
 # --- East to the palace ---
 

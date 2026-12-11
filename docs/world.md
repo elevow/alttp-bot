@@ -68,7 +68,7 @@ An edge has:
 | `slot` | For a door, its number in the room |
 | `side` | `up`, `down`, `left` or `right`: the way Link walks to go through, when that picks the exit out |
 | `at` | Where the exit is, when a place has several of a kind |
-| `first` | What to do before going: clear a bush with `{ lift = [x, y] }` or `{ cut = [x, y] }`, unlock a door of the room with `{ unlock = number }`, open a big-key gate that is not a door with `{ gate = [x, y] }`, open a wall that gives way to a bomb or a run with the boots with `{ blast = number }` (see [items](items.md#walls-that-give-way)), or push or pull something with `{ push = [x, y], to = "right" }` or `{ pull = [x, y], to = "down" }`: Link stands at that point and walks that way, holding A for a pull, until he has gone `far` pixels (8 if not given) |
+| `first` | What to do before going: clear a bush with `{ lift = [x, y] }` or `{ cut = [x, y] }`, unlock a door of the room with `{ unlock = number }`, open a big-key gate that is not a door with `{ gate = [x, y] }`, open a wall that gives way to a bomb or a run with the boots with `{ blast = number }` (see [items](items.md#walls-that-give-way)), run into rocks outdoors with `{ bonk = [x, y], to = "up" }`, standing at that point and running that way (see [items](items.md#rocks-that-give-way)), or push or pull something with `{ push = [x, y], to = "right" }` or `{ pull = [x, y], to = "down" }`: Link stands at that point and walks that way, holding A for a pull, until he has gone `far` pixels (8 if not given) |
 | `needs` | What Link must have. See below |
 | `frames` | About how long it takes, for choosing between routes. 300 if left out |
 | `checked` | Whether the validator has walked it |
@@ -162,11 +162,11 @@ It loads savestates, so it is a [testing tool](scenarios.md) and no part of play
 
 ## What is in the graph
 
-The file has 48 regions in 42 rooms and areas, and 83 edges. It is in two parts.
+The file has 51 regions in 44 rooms and areas, and 89 edges. It is in two parts.
 
 **Walked: 31 regions and 55 edges.** Link's house and the fields by it, the four regions round the castle, the secret passage, the castle's ground floor, its upper floor, the throne room, the castle dungeon down to Zelda's cell, and the sewers out to the sanctuary. The validator passes the first 33. The dungeon's 14 were walked by the [rescue](castle.md), and the sewers' 8 by the [escape](castle.md#out-to-the-sanctuary), one room at a time and then end to end; they are marked `checked` from that.
 
-**Not walked: 17 regions and 28 edges.** Outside the sanctuary, the way east and the Eastern Palace to the room before its boss. The sewer's secret room and the two edges to and from it are among them: the validator has not walked them, but the escape's tests have, with bombs and with the boots.
+**Not walked: 20 regions and 34 edges.** Outside the sanctuary, the way east and the Eastern Palace to the room before its boss. The sewer's secret room and the two edges to and from it are among them: the validator has not walked them, but the escape's tests have, with bombs and with the boots. So are the bonk rocks west of the sanctuary, their cave and the area with the pond that leads to them, and their six edges: `tests/test_bonk_live.py` walks there from the sanctuary with the boots written in, opens the cave's chest and walks back, but no savestate is near enough for the validator.
 
 ## What has not been checked, and what is missing
 

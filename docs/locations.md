@@ -13,7 +13,7 @@ Each place has:
 | `name` | the randomizer's name, as in a spoiler log |
 | `area` | the heading it is under in the log: Light World, Hyrule Castle, Eastern Palace, ... |
 | `kind` | how it is had: `chest`, `big_chest`, `npc`, `standing`, `boss`, `dash`, `dig`, `tablet`, `pedestal`, `game` |
-| `region` | the [world graph](world.md) region it is in, where the graph has one: so far the eleven between Link's house and the sanctuary, the sewer's secret room among them |
+| `region` | the [world graph](world.md) region it is in, where the graph has one: so far the eleven between Link's house and the sanctuary, the sewer's secret room among them, and the bonk rocks' cave west of the sanctuary |
 | `room` | the dungeon or house room it is in |
 | `chest` | for a chest, its slot in the room |
 | `screen` | the overworld screen it is on |
@@ -84,6 +84,6 @@ It was put together from three sources, and is kept as data rather than made aga
 ## What falls short
 
 - **Coordinates.** A chest is found by its slot: the bot reads where the room's chests are when it is in the room. The rest have a room or a screen but no position yet. Those will be needed when the bot learns to have them.
-- **Most kinds cannot be had yet.** Only chests and people. And only the eleven places the world graph reaches have a region.
+- **Most kinds cannot be had yet.** Only chests and people. And only the twelve places the world graph reaches have a region.
 - **The prizes.** The dungeons' pendants and crystals are in the logs but not in the table: they are what beating a dungeon gives, and the randomizer keeps them elsewhere.
 - **One preset.** The table is the Beginner preset's: standard mode, dungeon items in their dungeons, no key drops or pots shuffled. Other settings add places.

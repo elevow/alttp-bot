@@ -90,6 +90,14 @@ class Grapple(Use):
 - **Only one wall has been tried**: the cracked wall on the left of the sewer room with the block, both ways. The spots for walls on the other sides are worked out the same way, but untried.
 - **The run is taken over the bomb.** It costs nothing and does not hurt Link. A bomb by the wall took 2 of his health.
 
+## Rocks that give way
+
+`Bonk(at, facing)` runs into a pile of rocks outdoors that only a dash breaks: tiles of the breakable kind (type 0x57). Link walks to `at`, faces the pile and holds A until he runs. The rocks have given way when no breakable tile is left in a strip as wide as Link, from where he stands to 32 pixels past the runway. If there are none to begin with, as when they were broken before, there is nothing to do. Without the boots it fails at once. The world graph asks for it with `first = [{ bonk = [x, y], to = "up" }]` ([the world graph](world.md)).
+
+- **The bonk rocks.** West of the sanctuary, a 32 by 32 pile over the cave whose chest the randomizer calls Pegasus Rocks (room 0124). From (1592,1240), below the pile and facing up, the run breaks it, and Link runs on through. The tiles become a cave mouth, and walking up goes in. The screenshot still showed grass where the pile had been, but the cave was there.
+- **The ground by the rocks is a step up** from the sanctuary's. It is not reached from the sanctuary yard, but from the west: down out of the yard, west into the area with the pond, north along its east side, and east again at (1520,1224). Coming back, Link can drop off the ledges at its foot.
+- **Only these rocks have been tried.** Other piles elsewhere would be lined up the same way, but are untried.
+
 ## Scenarios
 
 ```sh
