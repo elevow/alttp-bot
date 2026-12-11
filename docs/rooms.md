@@ -29,7 +29,7 @@ Positions are in the same [world coordinates](gamestate.md#positions) as everyth
 
 ## Doors
 
-The doors are read from the list the game makes when the room loads. The word beside it that says how many there are is used for other things later: it reads 0 once Link has stood in a doorway or read a text box. Then the list is read up to its first empty place.
+The doors are read from the list the game makes when the room loads, up to its first empty place. The word beside it that says how many there are is used for other things later. It reads 0 once Link has stood in a doorway or read a text box, and one door fewer after a bomb has gone off. So it is not used. In every savestate where that word is still whole, the list ends at the count it gives. Past the empty place are leftovers from the rooms before.
 
 | Field | Meaning |
 |---|---|
@@ -137,7 +137,7 @@ Under `pytest --emulator`, in the eight indoor [savestates](tiles.md#how-it-was-
 
 This is the issue's "done when", and it is not met: **there is no Eastern Palace savestate**, so nothing here has been run in that dungeon.
 
-- **A closed door of any kind.** Every door in the five rooms is a plain doorway. How `open` is worked out follows the game's own code for building a room, and so does the list of kinds, but no shutter or bombable wall has been read, and none has been watched opening. One locked door has since: the small-key door of the castle's first cell room reads shut, and reads open after it is [unlocked](interact.md). The room's list has that door from one side of its wall only.
+- **A closed door of any kind.** Every door in the five rooms is a plain doorway. How `open` is worked out follows the game's own code for building a room, and so does the list of kinds, but no shutter has been read. A dash wall has since, and been watched opening to a bomb and to a run with the boots ([items](items.md#walls-that-give-way)). One locked door has since: the small-key door of the castle's first cell room reads shut, and reads open after it is [unlocked](interact.md). The room's list has that door from one side of its wall only.
 - **Big chests, push blocks, switches, heavy pots, lit torches.** None is in these rooms. They are covered only by tests on memory built by hand.
 - **The big key, the map and the compass.** Link holds none in any savestate. He holds a small key in `castle_cells_key`.
 - **`key_taken` and `boss_dead`.**

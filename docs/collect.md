@@ -23,7 +23,7 @@ uv run alttp-bot --rom <seed.sfc> run collect      # the same loop as a measured
 A target is something the loop can do: a `Check` (open a chest, talk, fight, or just arrive) in a region of the graph.
 
 - Every place in the [location table](locations.md) that has a graph region is a target, gated by the logic: it is open only when the logic says the place can be had.
-- The escape adds targets that are not places an item can be (`ESCAPE_TARGETS`): the guards and rats who carry keys, talking to Zelda, and taking her to the sanctuary. The last is the logic's `Zelda` event, and it needs `zelda_following`. Each is dropped once Zelda is rescued (`unless`). The sanctuary's chest waits for the rescue (`WAIT`).
+- The escape adds targets that are not places an item can be (`ESCAPE_TARGETS`): the guards and rats who carry keys, talking to Zelda, and taking her to the sanctuary. The last is the logic's `Zelda` event, and it needs `zelda_following`. Each is dropped once Zelda is rescued (`unless`). The sanctuary's chest waits for the rescue (`WAIT`). The sewers' secret room is given up at the rescue (`UNTIL`): the graph reaches the sewers only from the castle, through doors whose keys are spent by then. Its chests are also held back while Link has less than two hearts (`HEALTH`, as `Check.health`).
 
 A target is open when:
 - it is not done;
@@ -78,11 +78,11 @@ After go-mode it makes only checks in Agahnim's tower and Ganon's tower, then th
 
 ## What falls short
 
-- **The bar of issue 35 is not met yet.** On a seed, spheres 1 and 2 are about 50 to 90 places across the light world, Death Mountain and the first dungeons. The graph can walk to 8 of them, all in the castle and the sanctuary. Everything else waits on overworld travel (#28), the dungeon solver (#29) and the world content (#36). The loop takes new places as soon as the location table gives them a region.
+- **The bar of issue 35 is not met yet.** On a seed, spheres 1 and 2 are about 50 to 90 places across the light world, Death Mountain and the first dungeons. The graph can walk to 11 of them, all in the castle, the sewers and the sanctuary. Everything else waits on overworld travel (#28), the dungeon solver (#29) and the world content (#36). The loop takes new places as soon as the location table gives them a region.
 - **No dungeon solver.** Dungeon places are targets like any other. Nothing yet plans keys and doors inside a dungeon (#29).
 - **Small keys.** The logic counts the keys found at places. The keys guards drop are not in the logic, and the graph counts only the keys held now. A key spent on one door can leave a route the graph planned without its key, as when the bot reached a sewer door after spending the rats' key elsewhere. The loop gets past it by choosing again.
 - **Worth is flat.** Places are not weighed by what they are likely to hold. Big chests and bosses, which more often hold major items, could be worth more.
 - **Go-mode trusts the finishing dungeons.** It counts their keys as had, which is right on these settings but not with keysanity.
-- **Strands are judged with keys that may be spent.** The graph plans each route with the keys Link holds now, so a way back that needs a key he will have used looks open. `last` and `WAIT` cover the escape; the full world will need keys counted as spent.
+- **Strands are judged with keys that may be spent.** The graph plans each route with the keys Link holds now, so a way back that needs a key he will have used looks open. `last`, `WAIT` and `UNTIL` cover the escape; the full world will need keys counted as spent. Until then, a secret room left behind in the escape stays behind, even if bombs or the boots turn up later.
 - **The sanctuary chest.** The priest stands below it, and the bot does not always find the way round him (see [the castle](castle.md)). The loop gives up on it and tries again later.
 - **The progress file only remembers.** It does not save the game. A crash before the game's own save loses the items, though not what is known of where they are.

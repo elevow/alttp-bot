@@ -378,6 +378,15 @@ class Check:
     go: bool = False
     """Only get there: arriving is what makes it, as at the sanctuary, where
     a scene plays on the way in."""
+    health: int = field(default=0, compare=False)
+    """The least health Link must have for it to be tried (8 is a heart). It is
+    for a check nothing else waits on, off the way: close to dying, going in
+    risks more than the check is worth. It says when, not which check, so it is
+    left out when checks are compared."""
+
+    def safe(self, look: Look) -> bool:
+        """Whether Link has the health to try it."""
+        return look.state.link.health >= self.health
 
     def goal(self, graph: WorldGraph) -> Goal:
         if self.chest is not None:
@@ -526,6 +535,7 @@ def find(
             check
             for check in checks
             if check.goal(graph).name not in finds.checked
+            and check.safe(look)
             and not isinstance(graph.route(look.region, check.region, have), Blocked)
         ]
         if not every_chest:

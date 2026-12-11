@@ -208,11 +208,12 @@ def test_the_whole_errand_fails_when_no_file_is_free() -> None:
 # --- choosing what to check ---
 
 
-def looking(region: str | None, *owned: str) -> Look:
+def looking(region: str | None, *owned: str, health: int = 24) -> Look:
     state = SimpleNamespace(
         inventory=SimpleNamespace(owned=dict.fromkeys(owned, 1), keys=0, big_key=False),
         follower=0,
         progress=1,
+        link=SimpleNamespace(health=health),
     )
     return cast(Look, SimpleNamespace(region=region, state=state, have=frozenset(), place="x"))
 
@@ -250,6 +251,18 @@ def test_chests_come_after_fights_and_talks_unless_every_chest_is_asked_for() ->
     ]
     every = find(GRAPH, "zelda_following", checks, Finds(), every_chest=True)
     assert names(every, look)[1] == "open chest 0 in the castle dungeon, first floor down"
+
+
+def test_a_check_that_wants_more_health_than_link_has_is_passed_over() -> None:
+    checks = (
+        Check("castle_cells_1", fight=True, health=16),
+        Check("castle_cells_1", chest=0),
+    )
+    goal = find(GRAPH, "zelda_following", checks, Finds(), every_chest=True)
+    assert names(goal, looking("castle_cells_1", health=10))[1] == (
+        "open chest 0 in the castle dungeon, first floor down"
+    )
+    assert names(goal, looking("castle_cells_1", health=16))[1].startswith("fight what is")
 
 
 def test_a_chest_is_opened_when_nothing_else_is_left() -> None:

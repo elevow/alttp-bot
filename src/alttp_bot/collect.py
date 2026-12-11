@@ -24,6 +24,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from alttp_bot import memory_map as mm
+from alttp_bot.castle import SECRET_HEALTH
 from alttp_bot.goals import Goal, Handling, Look, go_to
 from alttp_bot.itemids import item_name
 from alttp_bot.itemlogic import Inventory, Logic
@@ -356,11 +357,26 @@ WAIT = {"Sanctuary": ("zelda_rescued",)}
 """Places held back until Link has these. The sanctuary's chest waits for Zelda's
 rescue: going there before it would leave the castle behind, as `last` says."""
 
+_SECRET = tuple(f"Sewers - Secret Room - {side}" for side in ("Left", "Middle", "Right"))
+UNTIL = dict.fromkeys(_SECRET, _RESCUED)
+"""Places given up once Link has these. The graph knows the sewers only from the
+castle, through doors whose keys are spent by the time Zelda is rescued, so the
+secret room is tried on the way down or not at all."""
+
+HEALTH = dict.fromkeys(_SECRET, SECRET_HEALTH)
+"""Places tried only with this much health, as `Check.health` says."""
+
 
 def place_targets(locations: Iterable[Location]) -> tuple[Target, ...]:
     """A target for every place the bot can make a check at yet."""
     return tuple(
-        Target(location.name, check, location.name, needs=WAIT.get(location.name, ()))
+        Target(
+            location.name,
+            replace(check, health=HEALTH.get(location.name, 0)),
+            location.name,
+            needs=WAIT.get(location.name, ()),
+            unless=UNTIL.get(location.name, ()),
+        )
         for location in locations
         if (check := location.check()) is not None
     )
@@ -441,6 +457,7 @@ class Collecting:
             target
             for target in self.targets
             if not self.done(target, had, holding)
+            and target.check.safe(look)
             and (target.place is None or target.place in reach)
             and all(need in holding for need in target.needs)
             and (keep is None or target.place is None or self.logic.region_of[target.place] in keep)

@@ -55,10 +55,18 @@ def free_zelda(
     )
 
 
+SECRET_HEALTH = 16
+"""Two hearts: the sewer's secret room is tried only with as much. Its rats can
+take one, and the escape does not need what is in it."""
+
 ESCAPE_CHECKS = (
     Check("zelda_cell", chest=0),
     Check("sewer_key", chest=0),
     Check("sewer_water_2", fight=True),
+    # Behind a wall, with bombs or the boots; off the way, so not at death's door.
+    Check("sewer_secret", chest=0, health=SECRET_HEALTH),
+    Check("sewer_secret", chest=1, health=SECRET_HEALTH),
+    Check("sewer_secret", chest=2, health=SECRET_HEALTH),
     Check("castle_cells_1", chest=0),
     Check("castle_cells_4", chest=0),
     Check("sanctuary", go=True),  # the scene that plays on the way in is what counts

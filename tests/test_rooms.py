@@ -192,8 +192,9 @@ def test_opening_the_chest_and_lifting_a_pot() -> None:
 def dungeon_room() -> tuple[Memory, TileGrid]:
     """A made-up room with one of everything the house lacks."""
     memory = Memory()
-    memory.words(mm.DOOR_COUNT, 10)
-    memory.words(mm.DOOR_TYPES, 0x001C, 0x0118, 0x021E, 0x0340, 0x0416, 0x0502)  # 5 is stale
+    memory.words(mm.DOOR_COUNT, 2)  # used for other things by now: not to be trusted
+    # The list ends at its first empty place; 6 is left over from a room before.
+    memory.words(mm.DOOR_TYPES, 0x001C, 0x0118, 0x021E, 0x0340, 0x0416, 0, 0x0502)
     memory.words(
         mm.DOOR_TILEMAPS,
         tilemap(30, 4),
@@ -201,9 +202,10 @@ def dungeon_room() -> tuple[Memory, TileGrid]:
         tilemap(58, 15),
         tilemap(30, 55, lower=True),
         tilemap(10, 10),
+        0,
         tilemap(20, 20),
     )
-    memory.words(mm.DOOR_SIDES, 0, 2, 3, 1, 0, 0)
+    memory.words(mm.DOOR_SIDES, 0, 2, 3, 1, 0, 0, 0)
     memory.words(mm.DOORS_OPEN, 0x4000)  # only door 1, the shutter
     memory.words(mm.CHEST_COUNT, 4)
     memory.words(mm.CHEST_TILEMAPS, tilemap(10, 20), tilemap(40, 20, flag=True), tilemap(1, 1))
@@ -342,7 +344,7 @@ def test_dungeon_items() -> None:
 
 
 def test_ranges_are_read_in_one_batch() -> None:
-    assert len(ROOM_RANGES) == 12
+    assert len(ROOM_RANGES) == 11
     assert sum(length for _, length in ROOM_RANGES) < 1024
 
 

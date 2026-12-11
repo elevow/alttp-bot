@@ -18,6 +18,7 @@ from alttp_bot.tiles import ROOM_TILES, TileGrid, TileReader, room_grid
 from alttp_bot.transitions import Exit, ExitKind
 from alttp_bot.world import (
     Blocked,
+    Breaking,
     Clear,
     Edge,
     GraphError,
@@ -275,6 +276,29 @@ def test_an_edge_can_unlock_a_door_or_open_a_gate_first() -> None:
         parse_graph(LOCKED.replace("{ unlock = 2 }", '{ unlock = "two" }'))
 
 
+def test_an_edge_can_open_a_wall_with_a_bomb_or_the_boots_first() -> None:
+    text = LOCKED.replace("{ unlock = 2 }", "{ blast = 1 }").replace(
+        'needs = ["small_key"]', 'needs = [["bombs", "boots"]]'
+    )
+    graph = parse_graph(text)
+    wall = graph.edges[2]
+    assert wall.first == (Breaking(1),) and not wall.unlocks
+    assert wall.allowed(["bombs"]) and wall.allowed(["boots"]) and not wall.allowed([])
+    described = plan(graph.route("cave", "vault", ["boots"])).describe(graph)
+    assert "      bomb or run into wall 1" in described.splitlines()
+    with pytest.raises(GraphError, match="blast takes the number of a door"):
+        parse_graph(text.replace("{ blast = 1 }", "{ blast = [1, 2] }"))
+
+
+def test_the_sewers_secret_room_is_behind_a_wall_that_takes_bombs_or_the_boots() -> None:
+    graph = load_graph()
+    assert isinstance(graph.route("sewer_levers", "sewer_secret", []), Blocked)
+    for means in ("bombs", "boots"):
+        way = plan(graph.route("sewer_levers", "sewer_secret", [means]))
+        assert way.edges[0].first == (Breaking(1),)
+    assert plan(graph.route("sewer_secret", "sewer_levers", [])).edges
+
+
 def test_an_edge_can_push_or_pull_something_first() -> None:
     pushed = parse_graph(LOCKED.replace("{ unlock = 2 }", '{ push = [716, 2608], to = "right" }'))
     assert pushed.edges[2].first == (Shifting((716, 2608), Button.RIGHT),)
@@ -482,7 +506,7 @@ def test_the_command_line_lists_the_graph_and_plans_across_it(
     assert "links_house          room 0104     Link's house" in listing
     assert "    ok -> house_yard           by door 0" in listing
     assert "       -> castle_bridge        by edge right  needs zelda_rescued" in listing
-    assert "47 regions, 81 edges, 55 of them checked" in listing and "problem" not in listing
+    assert "48 regions, 83 edges, 55 of them checked" in listing and "problem" not in listing
 
     assert main(["graph", "route", "links_house", "throne_room", "--have", "sword, lamp"]) == 0
     steps = capsys.readouterr().out

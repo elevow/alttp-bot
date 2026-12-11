@@ -45,9 +45,11 @@ def unlocking_text(unlocking: "Unlocking") -> str:
     return f"unlock door {unlocking.slot}"
 
 
-def step_text(step: "Clear | Unlocking | Shifting") -> str:
+def step_text(step: "Step") -> str:
     if isinstance(step, Unlocking):
         return unlocking_text(step)
+    if isinstance(step, Breaking):
+        return f"bomb or run into wall {step.slot}"
     if isinstance(step, Shifting):
         verb = "pull" if step.pull else "push"
         x, y = step.at
@@ -94,7 +96,15 @@ class Shifting:
     far: int = 8
 
 
-type Step = Clear | Unlocking | Shifting
+@dataclass(frozen=True)
+class Breaking:
+    """A wall to open before an edge can be taken: a door of the room, by its
+    number, that gives way to a bomb or to Link running into it with the boots."""
+
+    slot: int
+
+
+type Step = Clear | Unlocking | Shifting | Breaking
 """One thing to do before an edge can be taken."""
 
 _KEYS = ("small_key", "big_key")
@@ -492,11 +502,11 @@ def _edge(raw: Mapping[str, Any]) -> Edge:
         if (
             not isinstance(clear, dict)
             or len(clear) != 1
-            or next(iter(clear)) not in ("lift", "cut", "unlock", "gate")
+            or next(iter(clear)) not in ("lift", "cut", "unlock", "gate", "blast")
         ):
             raise GraphError(
                 f"{where}: each thing to do first is {{lift = [x, y]}}, {{cut = ...}}, "
-                "{unlock = door number}, {gate = [x, y]}, or "
+                "{unlock = door number}, {gate = [x, y]}, {blast = door number}, or "
                 '{push = [x, y], to = "up"} or {pull = ...}, with far = pixels if need be'
             )
         ((verb, block),) = clear.items()
@@ -504,6 +514,10 @@ def _edge(raw: Mapping[str, Any]) -> Edge:
             if not isinstance(block, int):
                 raise GraphError(f"{where}: unlock takes the number of a door of the room")
             first.append(Unlocking(slot=block))
+        elif verb == "blast":
+            if not isinstance(block, int):
+                raise GraphError(f"{where}: blast takes the number of a door of the room")
+            first.append(Breaking(block))
         elif verb == "gate":
             first.append(Unlocking(gate=_point(block, f"{where}'s gate")))
         else:

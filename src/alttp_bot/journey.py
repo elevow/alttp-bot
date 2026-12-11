@@ -17,6 +17,7 @@ from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import GameState, Screen
 from alttp_bot.interact import Action, Gate, Shift, Unlock
+from alttp_bot.items import BreakWall
 from alttp_bot.movement import BUTTON, Outcome, Turner
 from alttp_bot.pathfinding import NavGrid, Navigator, Reach, sprite_boxes
 from alttp_bot.recovery import Recovery, Watchdog
@@ -27,6 +28,7 @@ from alttp_bot.tiles import TileGrid, TileReader
 from alttp_bot.transitions import Crosser, Crossing, Entrances, Exit, beside, find_exits
 from alttp_bot.world import (
     Blocked,
+    Breaking,
     Clear,
     Edge,
     Need,
@@ -166,6 +168,48 @@ class Opening:
         return buttons
 
 
+class Breaker:
+    """Opens a wall that gives way to a bomb or a dash, as `Opening` opens a door.
+
+    It is done at once, with nothing pressed, if the wall is open already.
+    """
+
+    def __init__(self, breaking: Breaking, room: RoomObjects | None) -> None:
+        self.problem: str | None = None
+        self.reason = step_text(breaking)
+        self.reread = False
+        self.opened = False
+        self.action: BreakWall | None = None
+        if room is None:
+            self.problem = "there is no room to open a wall of"
+            return
+        door = next((door for door in room.doors if door.slot == breaking.slot), None)
+        if door is None:
+            self.problem = f"the room has no door {breaking.slot}"
+        elif door.open:
+            self.opened = True
+        else:
+            self.action = BreakWall(door)
+
+    @property
+    def done(self) -> bool:
+        return self.problem is not None or self.opened
+
+    def update(self, state: GameState, grid: TileGrid | None) -> Button:
+        self.reread = False
+        if self.done or self.action is None:
+            return Button.NONE
+        buttons = self.action.update(state, grid)
+        self.reread, self.reason = self.action.reread, self.action.reason
+        if self.action.done:
+            if self.action.problem:
+                self.problem = self.action.problem
+            else:
+                self.opened = True
+                self.reread = True
+        return buttons
+
+
 class Shifter:
     """Pushes or pulls what an edge names, as `Clearing` clears a bush."""
 
@@ -238,7 +282,7 @@ class Traveller:
         self.watchdog: Watchdog | None = None
         """The budget of the edge being taken."""
         self._clears: list[Step] | None = None
-        self._clearing: Clearing | Opening | Shifter | None = None
+        self._clearing: Clearing | Opening | Shifter | Breaker | None = None
         self._crossing: Crosser | None = None
         self._navigator: Navigator | None = None
         self._waited = 0
@@ -416,6 +460,14 @@ class Traveller:
             assert grid is not None
             return self._arrived(state, grid)
 
+        if isinstance(self._clearing, Breaker) and not self._clearing.done:
+            # A bomb is equipped through the item menu, and a run with the boots is not
+            # walking: the action waits for the game itself, so it is not held up here.
+            buttons = self._clearing.update(state, grid)
+            if self._clearing.reread:
+                self.tiles.invalidate()
+            self.reason = self._clearing.reason
+            return buttons
         if state.screen is Screen.DIALOG:
             # Someone on the way has something to say. Press past it.
             self._talked += 1
@@ -485,6 +537,10 @@ class Traveller:
                 room = read_room(emulator, state, grid) if state.is_indoors else None
                 self._clearing = Opening(first, state, room)
                 self.target = first.gate
+                return Button.NONE
+            if isinstance(first, Breaking):
+                room = read_room(emulator, state, grid) if state.is_indoors else None
+                self._clearing = Breaker(first, room)
                 return Button.NONE
             reach = NavGrid(grid).reach((link.x, link.y, link.layer))
             self._clearing = Clearing(first, reach)

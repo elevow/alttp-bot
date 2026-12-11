@@ -129,3 +129,36 @@ def test_the_lamp_and_the_keys_on_the_way_out_are_read_from_what_was_done(
     got = [set(find.got) for find in finds.made]
     assert any("lamp" in each for each in got) and sum("keys" in each for each in got) >= 2
     assert finds.made[0].check.startswith("open chest")  # nothing else could be reached first
+
+
+@pytest.mark.parametrize("means", ["bombs", "boots"])
+def test_with_bombs_or_the_boots_the_secret_rooms_chests_are_opened_on_the_way(
+    emulator_at: Callable[[str], BizHawkEmulator], means: str
+) -> None:
+    """Issue 39: the wall on the left of the sewer room with the block gives way to
+    a bomb or a run with the boots. Both are written into memory, as a seed might
+    have given them by then, and hearts enough (test only)."""
+    emulator = emulator_at("zelda_rescued")
+    if means == "bombs":
+        emulator.poke(mm.ENTRIES["bombs"].address, bytes([5]))
+    else:
+        emulator.poke(mm.ENTRIES["boots"].address, bytes([1]))
+        abilities = emulator.read(mm.ABILITIES.address, 1)[0]
+        emulator.poke(mm.ABILITIES.address, bytes([abilities | 0x04]))  # the run
+    # Ten hearts, so that what is tested is the wall, not whether the fights on the
+    # way leave the two hearts the room is tried with (`SECRET_HEALTH`).
+    emulator.poke(mm.MAX_HEALTH.address, bytes([80]))
+    emulator.poke(mm.HEALTH.address, bytes([80]))
+    emulator.step(Button.NONE, 2)
+    finds = Finds()
+    executor = pursue(emulator, Executor(escape(load_graph(), finds, every_chest=True), kit()))
+    assert executor.problem is None, executor.log
+    state = GameState.read(emulator)
+    assert state.progress >= mm.PROGRESS_ZELDA_RESCUED
+    made = {find.check for find in finds.made}
+    secret = {f"open chest {slot} in the sewer's secret room" for slot in range(3)}
+    assert secret <= made, sorted(made)
+    flags = emulator.read(mm.ROOM_FLAGS.address + 2 * 0x11, 2)
+    word = flags[0] | flags[1] << 8
+    assert word & 0x70 == 0x70  # the three chests, as the save data has them
+    assert word & 0x4000  # and the wall, door 1, open for good

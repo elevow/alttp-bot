@@ -460,6 +460,11 @@ name = "the sewer room with the block"
 place = "room 0011"
 anchor = [888, 984]
 
+[regions.sewer_secret]
+name = "the sewer's secret room"
+place = "room 0011"
+anchor = [592, 840]
+
 [regions.sanctuary_back]
 name = "the lever room behind the sanctuary"
 place = "room 0002"
@@ -900,3 +905,20 @@ to = "palace_boss_door"
 by = "door"
 side = "left"
 needs = ["small_key", ["lamp", "fire_rod"]]
+
+[[edges]]
+from = "sewer_levers"
+to = "sewer_secret"
+by = "walk"
+first = [{blast = 1}]
+needs = [["bombs", "boots"]]
+frames = 600
+checked = false
+note = "Walked by tests/test_castle_live.py, with bombs and with the boots, not the validator. Door 1 is a cracked wall on the left, which a bomb or a run with the boots opens for good."
+
+[[edges]]
+from = "sewer_secret"
+to = "sewer_levers"
+by = "walk"
+frames = 300
+checked = false

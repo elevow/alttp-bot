@@ -68,6 +68,9 @@ def test_the_checks_the_bot_makes_are_the_randomizers_locations() -> None:
         Check("castle_cells_1", chest=0): "Hyrule Castle - Map Chest",
         Check("castle_cells_4", chest=0): "Hyrule Castle - Boomerang Chest",
         Check("zelda_cell", chest=0): "Hyrule Castle - Zelda's Cell",
+        Check("sewer_secret", chest=0): "Sewers - Secret Room - Left",
+        Check("sewer_secret", chest=1): "Sewers - Secret Room - Middle",
+        Check("sewer_secret", chest=2): "Sewers - Secret Room - Right",
         Check("sewer_key", chest=0): "Sewers - Dark Cross",
         Check("sanctuary", chest=0): "Sanctuary",
     }

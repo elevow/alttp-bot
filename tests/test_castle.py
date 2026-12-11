@@ -3,7 +3,13 @@
 from types import SimpleNamespace
 from typing import cast
 
-from alttp_bot.castle import CASTLE_CHECKS, ESCAPE_CHECKS, SANCTUARY_CHEST, escape
+from alttp_bot.castle import (
+    CASTLE_CHECKS,
+    ESCAPE_CHECKS,
+    SANCTUARY_CHEST,
+    SECRET_HEALTH,
+    escape,
+)
 from alttp_bot.goals import Handling, Look
 from alttp_bot.opening import Check
 from alttp_bot.world import Blocked, load_graph
@@ -40,3 +46,19 @@ def test_the_way_out_needs_zelda_and_the_lamp_for_the_shelf() -> None:
         "throne_room", "sanctuary", frozenset({"zelda_following", "lamp", "small_key"})
     )
     assert not isinstance(way, Blocked)
+
+
+def link_with(health: int) -> Look:
+    return cast(Look, SimpleNamespace(state=SimpleNamespace(link=SimpleNamespace(health=health))))
+
+
+def test_the_secret_room_is_tried_only_with_two_hearts_left() -> None:
+    secret = [check for check in ESCAPE_CHECKS if check.region == "sewer_secret"]
+    assert len(secret) == 3
+    assert all(check.health == SECRET_HEALTH == 16 for check in secret)
+    assert all(check.safe(link_with(16)) and not check.safe(link_with(10)) for check in secret)
+    assert Check("sewer_key", chest=0).safe(link_with(1))
+
+
+def test_health_does_not_make_another_check() -> None:
+    assert Check("sewer_secret", chest=0, health=16) == Check("sewer_secret", chest=0)

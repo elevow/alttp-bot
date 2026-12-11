@@ -23,7 +23,7 @@ from alttp_bot.gamestate import Ancilla, Facing, GameState, Screen, Sprite
 from alttp_bot.interact import Action, Box, _sides
 from alttp_bot.movement import BUTTON, VECTOR, Outcome, Point, Turner
 from alttp_bot.pathfinding import NavGrid, Navigator, Reach, Spot
-from alttp_bot.rooms import Torch
+from alttp_bot.rooms import Door, DoorKind, Side, Torch
 from alttp_bot.tiles import TILE, Terrain, TileGrid, terrain
 
 BOOMERANG, BOMB, ARROW = 0x05, 0x07, 0x09  # the ancillae the items make
@@ -701,3 +701,130 @@ __all__ = [
     "clear_line",
     "register",
 ]
+
+
+# --- walls that open ---
+
+_RUNWAY = 56  # pixels from a wall Link stands to dash into it
+_REV = 90  # frames A may be held before he must be running
+_OPENS = 60  # frames given a wall to open after the blast or the bonk
+_INTO = {
+    Side.NORTH: Facing.UP,
+    Side.SOUTH: Facing.DOWN,
+    Side.WEST: Facing.LEFT,
+    Side.EAST: Facing.RIGHT,
+}
+
+
+def can_dash(state: GameState) -> bool:
+    """Whether Link can run: he has the boots. The game gives him the run with them
+    (bit 04 of `abilities`), so a test that writes the boots in writes that too."""
+    return state.inventory.has("boots")
+
+
+class BreakWall(Action):
+    """Opens a wall that gives way to a bomb or a dash: a door of the room that
+    is a bombable or a dash wall. With the boots Link runs into it; without
+    them, with bombs, he bombs it from the room's side. `opened` says whether
+    the game shows the door open at the end.
+
+    A dash is lined up so that his body meets the doorway: he stands `_RUNWAY`
+    pixels out, and 8 above the middle of a wall on the left or right (his
+    position is the top of his sprite). Only the room's left wall has been
+    tried in the game (docs/items.md).
+    """
+
+    timeout = 2400
+
+    def __init__(self, door: Door) -> None:
+        super().__init__()
+        self.door = door
+        self.what = f"the {door.kind.value} on the {door.side.name.lower()} side"
+        self.opened = False
+        self.dash: bool | None = None
+        """Whether it was run into (True) or bombed (False), once that is chosen."""
+        self._bomb: Bomb | None = None
+        self._doors = 0
+        self._ran = False
+        self._waited = 0
+
+    def _out(self, far: int) -> Point:
+        """A point `far` pixels out from the middle of the wall, into the room."""
+        x, y = self.door.position.x, self.door.position.y
+        dx, dy = VECTOR[_INTO[self.door.side]]
+        return x - dx * far, y - dy * far
+
+    def _choose(self, reach: Reach, state: GameState) -> Spot | None:
+        x, y = self._out(_RUNWAY)
+        if self.door.side in (Side.WEST, Side.EAST):
+            y -= 8
+        else:
+            x -= 8
+        frames = reach.frames_to(x, y, self.door.layer)
+        if frames is None:
+            return None
+        return Spot((x, y), self.door.layer, _INTO[self.door.side], frames)
+
+    def _opened(self, state: GameState) -> Button | None:
+        """Finish once the door shows open and the game has let go of Link."""
+        if state.room.doors_opened == self._doors:
+            return None
+        if self._let_go(state):
+            self.opened = True
+            self.reread = True
+            return self._finish(state, f"opened {self.what}")
+        self.reason = f"waiting for {self.what} to open"
+        return Button.NONE
+
+    def _act(self, state: GameState, grid: TileGrid | None) -> Button:
+        if self.dash is None:
+            if self.door.open:
+                return self._fail(f"{self.what} is already open")
+            if self.door.kind not in (DoorKind.BOMBABLE, DoorKind.DASH):
+                return self._fail(f"a {self.door.kind.value} door does not give way")
+            self._doors = state.room.doors_opened
+            if can_dash(state):
+                self.dash = True
+            elif state.inventory.level("bombs") > 0:
+                self.dash = False
+                self._bomb = Bomb(at=self._out(16))
+            else:
+                return self._fail(f"{self.what} needs bombs or the boots, and Link has neither")
+        done = self._opened(state)
+        if done is not None:
+            return done
+        if self._bomb is not None:
+            return self._blast(state, grid)
+        walking = self._arrive(state, grid)
+        if walking is not None or self.done:
+            return walking or Button.NONE
+        if state.link.dashing:
+            self._ran = True
+            self.reason = f"running into {self.what}"
+            return Button.A
+        if self._ran:
+            # He has hit something and stopped. Give the wall a moment to show it gave way.
+            self._waited += 1
+            if self._waited > _OPENS:
+                return self._fail(f"ran into {self.what}, and it did not open")
+            self.reason = f"waiting for {self.what} to open"
+            return Button.NONE
+        self._waited += 1
+        if self._waited > _REV:
+            return self._fail("Link did not start to run")
+        self.reason = "holding A to run"
+        return Button.A
+
+    def _blast(self, state: GameState, grid: TileGrid | None) -> Button:
+        assert self._bomb is not None
+        if not self._bomb.done:
+            buttons = self._bomb.update(state, grid)
+            self.reason = self._bomb.reason
+            if self._bomb.done and self._bomb.problem:
+                return self._fail(self._bomb.problem, state)
+            return buttons
+        self._waited += 1
+        if self._waited > _OPENS:
+            return self._fail(f"the bomb went off, and {self.what} did not open", state)
+        self.reason = f"waiting for {self.what} to open"
+        return Button.NONE
