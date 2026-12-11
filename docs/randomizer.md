@@ -16,7 +16,7 @@ A seed is made on alttpr.com from the Japanese v1.0 ROM, the one the bot already
 | `dMEp8a7xG1` | Beginner |
 | `kveDjmPeMm` | Beginner |
 
-The hash is the seed's name on alttpr.com, and the end of its file name. Each seed's spoiler log is kept beside it, as `<the seed's name>.json`, from `https://alttpr.com/hash/<hash>`: with it, what the bot finds at each place is set beside what the log says is there (see [item locations](locations.md)). Put the files in the seeds folder, `rom/` unless `config.toml` says otherwise under `[rom] seeds`, and `tests/test_randomizer_live.py` plays the escape on each with `pytest --emulator --journeys`. With no seeds there, the test is skipped.
+The hash is the seed's name on alttpr.com, and the end of its file name. Each seed's spoiler log is kept beside it, as `<the seed's name>.json`, from `https://alttpr.com/hash/<hash>`, or as `<the seed's name>.txt` holding the log alone: with it, what the bot finds at each place is set beside what the log says is there (see [item locations](locations.md)), and the [item logic](logic.md) is checked against its playthrough. Put the files in the seeds folder, `rom/` unless `config.toml` says otherwise under `[rom] seeds`, and `tests/test_randomizer_live.py` plays the escape on each with `pytest --emulator --journeys`. With no seeds there, the test is skipped.
 
 ## Playing a seed
 

@@ -206,7 +206,7 @@ def read_spoiler(path: Path) -> dict[str, str]:
     The file is the one alttpr.com gives for a seed, which has the log under
     "spoiler", or the log alone. The counts it adds to names (`:1`) are left off.
     """
-    data = json.loads(path.read_text("utf-8"))
+    data = json.loads(path.read_text("utf-8-sig"))
     log = data.get("spoiler", data)
     if not isinstance(log, dict):
         raise LocationError(f"{path} has no spoiler log")
@@ -221,7 +221,12 @@ def read_spoiler(path: Path) -> dict[str, str]:
 
 
 def spoiler_for(seed: Path) -> Path:
-    """Where a seed's spoiler log is kept: beside it, as a .json of the same name."""
+    """Where a seed's spoiler log is kept: beside it, with the same name, as a .json
+    (alttpr.com's page for the seed) or a .txt (the log alone). The .json when
+    there is neither."""
+    for suffix in (".json", ".txt"):
+        if seed.with_suffix(suffix).is_file():
+            return seed.with_suffix(suffix)
     return seed.with_suffix(".json")
 
 

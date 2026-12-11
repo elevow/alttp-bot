@@ -1,0 +1,448 @@
+# What each place an item can be needs, as the item randomizer's own logic has it:
+# its Standard-mode, No Glitches rules, with the settings below folded in. Read by
+# itemlogic.py; the language is in requirements.py, and docs/logic.md says how
+# this was made and checked.
+#
+# Each region has what it takes to enter it (`enter`), what it takes to finish it
+# (`complete`, for a dungeon: its prize is had then), and what each place in it
+# takes beyond entering. A place can be had when its region can be entered and its
+# rule holds.
+#
+# Ported from the randomizer's region logic (app/Region/Standard and app/Boss.php of
+# https://github.com/sporchia/alttp_vt_randomizer), which carries this notice:
+#
+#   MIT License
+#
+#   Copyright (c) 2016 sporchia
+#
+#   Permission is hereby granted, free of charge, to any person obtaining a copy
+#   of this software and associated documentation files (the "Software"), to deal
+#   in the Software without restriction, including without limitation the rights
+#   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+#   copies of the Software, and to permit persons to whom the Software is
+#   furnished to do so, subject to the following conditions:
+#
+#   The above copyright notice and this permission notice shall be included in all
+#   copies or substantial portions of the Software.
+#
+#   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+#   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+#   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+#   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+#   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+#   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+#   SOFTWARE.
+
+[settings]
+"logic" = "NoGlitches"
+"mode.state" = "standard"
+"mode.weapons" = "assured"
+"itemPlacement" = "basic"
+"accessibility" = "locations"
+"goal" = "ganon"
+"crystals.tower" = 7
+"crystals.ganon" = 7
+
+# What the randomizer puts at these places itself, on every seed.
+[events]
+"Zelda" = "RescueZelda"
+"Agahnim" = "DefeatAgahnim"
+"Agahnim 2" = "DefeatAgahnim2"
+"Ganon" = "Triforce"
+
+# What it takes to beat each boss.
+[bosses]
+"Armos Knights" = "has_sword or Hammer or can_shoot_arrows or Boomerang or RedBoomerang or (can_extend_magic(4) and (FireRod or IceRod)) or (can_extend_magic(2) and (CaneOfByrna or CaneOfSomaria))"
+"Lanmolas" = "has_sword or Hammer or can_shoot_arrows or FireRod or IceRod or CaneOfByrna or CaneOfSomaria"
+"Moldorm" = "has_sword or Hammer"
+"Agahnim" = "has_sword or Hammer or BugCatchingNet"
+"Helmasaur King" = "has_sword(2) or can_shoot_arrows"
+"Arrghus" = "has_sword(2) and Hookshot and (Hammer or has_sword or ((can_extend_magic(2) or can_shoot_arrows) and (FireRod or IceRod)))"
+"Mothula" = "(has_sword(2) or (can_extend_magic(2) and FireRod)) and (has_sword or Hammer or (can_extend_magic(2) and (FireRod or CaneOfSomaria or CaneOfByrna)) or can_get_good_bee)"
+"Blind" = "has_sword and (Cape or CaneOfByrna) and (has_sword or Hammer or CaneOfSomaria or CaneOfByrna)"
+"Kholdstare" = "(has_sword(2) or (can_extend_magic(3) and FireRod) or (Bombos and has_sword and can_extend_magic(2) and FireRod)) and can_melt_things and (Hammer or has_sword or (can_extend_magic(3) and FireRod))"
+"Vitreous" = "(has_sword(2) or can_shoot_arrows) and (Hammer or has_sword or can_shoot_arrows)"
+"Trinexx" = "FireRod and IceRod and (has_sword(3) or (can_extend_magic(2) and has_sword(2))) and (has_sword(3) or Hammer or (can_extend_magic(2) and has_sword(2)) or (can_extend_magic(4) and has_sword))"
+"Agahnim2" = "has_sword or Hammer or BugCatchingNet"
+
+[[regions]]
+name = "North East Light World"
+enter = "RescueZelda"
+[regions.locations]
+"Sahasrahla's Hut - Left" = "true"
+"Sahasrahla's Hut - Middle" = "true"
+"Sahasrahla's Hut - Right" = "true"
+"Sahasrahla" = "PendantOfCourage"
+"King Zora" = "can_lift_rocks or Flippers"
+"Potion Shop" = "Mushroom"
+"Zora's Ledge" = "Flippers"
+"Waterfall Fairy - Left" = "Flippers"
+"Waterfall Fairy - Right" = "Flippers"
+
+[[regions]]
+name = "North West Light World"
+enter = "RescueZelda"
+[regions.locations]
+"Master Sword Pedestal" = "BookOfMudora and PendantOfPower and PendantOfWisdom and PendantOfCourage"
+"King's Tomb" = "PegasusBoots and (can_lift_dark_rocks or (MagicMirror and region('North West Dark World') and MoonPearl))"
+"Kakariko Tavern" = "true"
+"Chicken House" = "true"
+"Kakariko Well - Top" = "true"
+"Kakariko Well - Left" = "true"
+"Kakariko Well - Middle" = "true"
+"Kakariko Well - Right" = "true"
+"Kakariko Well - Bottom" = "true"
+"Blind's Hideout - Top" = "true"
+"Blind's Hideout - Left" = "true"
+"Blind's Hideout - Right" = "true"
+"Blind's Hideout - Far Left" = "true"
+"Blind's Hideout - Far Right" = "true"
+"Pegasus Rocks" = "PegasusBoots"
+"Bottle Merchant" = "true"
+"Magic Bat" = "Powder and (Hammer or (MagicMirror and MoonPearl and can_lift_dark_rocks and region('North West Dark World')))"
+"Sick Kid" = "has_a_bottle"
+"Lost Woods Hideout" = "true"
+"Lumberjack Tree" = "DefeatAgahnim and PegasusBoots"
+"Graveyard Ledge" = "MagicMirror and region('North West Dark World') and MoonPearl"
+"Mushroom" = "true"
+
+[[regions]]
+name = "South Light World"
+enter = "RescueZelda"
+[regions.locations]
+"Floodgate Chest" = "true"
+"Link's House" = "true"
+"Aginah's Cave" = "true"
+"Mini Moldorm Cave - Far Left" = "can_kill_most_things"
+"Mini Moldorm Cave - Left" = "can_kill_most_things"
+"Mini Moldorm Cave - Right" = "can_kill_most_things"
+"Mini Moldorm Cave - Far Right" = "can_kill_most_things"
+"Ice Rod Cave" = "true"
+"Hobo" = "Flippers"
+"Bombos Tablet" = "BookOfMudora and has_sword(2) and MagicMirror and region('South Dark World')"
+"Cave 45" = "MagicMirror and region('South Dark World')"
+"Checkerboard Cave" = "can_lift_rocks and MagicMirror and region('Mire')"
+"Mini Moldorm Cave - NPC" = "can_kill_most_things"
+"Library" = "PegasusBoots"
+"Maze Race" = "true"
+"Desert Ledge" = "region('Desert Palace')"
+"Lake Hylia Island" = "Flippers and MagicMirror and MoonPearl and region('North East Dark World')"
+"Sunken Treasure" = "true"
+"Flute Spot" = "Shovel"
+
+[[regions]]
+name = "Escape"
+complete = "location('Sanctuary')"
+[regions.locations]
+"Sanctuary" = "can_kill_escape_things and KeyH2"
+"Sewers - Secret Room - Left" = "can_kill_escape_things and KeyH2"
+"Sewers - Secret Room - Middle" = "can_kill_escape_things and KeyH2"
+"Sewers - Secret Room - Right" = "can_kill_escape_things and KeyH2"
+"Sewers - Dark Cross" = "can_kill_escape_things"
+"Hyrule Castle - Boomerang Chest" = "can_kill_escape_things"
+"Hyrule Castle - Map Chest" = "can_kill_escape_things"
+"Hyrule Castle - Zelda's Cell" = "can_kill_escape_things"
+"Link's Uncle" = "true"
+"Secret Passage" = "can_kill_escape_things"
+"Zelda" = "complete('Escape')"
+
+[[regions]]
+name = "Eastern Palace"
+boss = "Armos Knights"
+enter = "RescueZelda"
+complete = "location('Eastern Palace - Boss')"
+[regions.locations]
+"Eastern Palace - Compass Chest" = "true"
+"Eastern Palace - Big Chest" = "BigKeyP1"
+"Eastern Palace - Cannonball Chest" = "true"
+"Eastern Palace - Big Key Chest" = "Lamp"
+"Eastern Palace - Map Chest" = "true"
+"Eastern Palace - Boss" = "can_shoot_arrows and Lamp and BigKeyP1 and beat('Armos Knights')"
+"Eastern Palace - Prize" = "complete('Eastern Palace')"
+
+[[regions]]
+name = "Desert Palace"
+boss = "Lanmolas"
+enter = "RescueZelda and (BookOfMudora or (MagicMirror and region('Mire')))"
+complete = "location('Desert Palace - Boss')"
+[regions.locations]
+"Desert Palace - Big Chest" = "BigKeyP2"
+"Desert Palace - Map Chest" = "true"
+"Desert Palace - Torch" = "PegasusBoots"
+"Desert Palace - Big Key Chest" = "KeyP2 and can_kill_most_things"
+"Desert Palace - Compass Chest" = "KeyP2"
+"Desert Palace - Boss" = "region('Desert Palace') and (can_lift_rocks or (MagicMirror and region('Mire'))) and can_light_torches and BigKeyP2 and KeyP2 and beat('Lanmolas')"
+"Desert Palace - Prize" = "complete('Desert Palace')"
+
+[[regions]]
+name = "West Death Mountain"
+enter = "RescueZelda and (can_fly or (can_lift_rocks and Lamp))"
+[regions.locations]
+"Old Man" = "Lamp"
+"Spectacle Rock Cave" = "true"
+"Ether Tablet" = "BookOfMudora and has_sword(2) and region('Tower of Hera')"
+"Spectacle Rock" = "MagicMirror"
+
+[[regions]]
+name = "East Death Mountain"
+enter = "RescueZelda and ((Hookshot and region('West Death Mountain')) or (Hammer and region('Tower of Hera')))"
+[regions.locations]
+"Spiral Cave" = "true"
+"Mimic Cave" = "Hammer and MagicMirror and KeyD7*2 and region('Turtle Rock')"
+"Paradox Cave Lower - Far Left" = "true"
+"Paradox Cave Lower - Left" = "true"
+"Paradox Cave Lower - Right" = "true"
+"Paradox Cave Lower - Far Right" = "true"
+"Paradox Cave Lower - Middle" = "true"
+"Paradox Cave Upper - Left" = "true"
+"Paradox Cave Upper - Right" = "true"
+"Floating Island" = "MagicMirror and MoonPearl and can_lift_rocks and region('East Dark World Death Mountain')"
+
+[[regions]]
+name = "Tower of Hera"
+boss = "Moldorm"
+enter = "RescueZelda and (MagicMirror or (Hookshot and Hammer)) and region('West Death Mountain')"
+complete = "location('Tower of Hera - Boss')"
+[regions.locations]
+"Tower of Hera - Big Key Chest" = "can_light_torches and KeyP3"
+"Tower of Hera - Basement Cage" = "true"
+"Tower of Hera - Map Chest" = "true"
+"Tower of Hera - Compass Chest" = "(MagicMirror or (Hookshot and Hammer)) and region('West Death Mountain') and BigKeyP3"
+"Tower of Hera - Big Chest" = "(MagicMirror or (Hookshot and Hammer)) and region('West Death Mountain') and BigKeyP3"
+"Tower of Hera - Boss" = "(MagicMirror or (Hookshot and Hammer)) and region('West Death Mountain') and beat('Moldorm') and BigKeyP3"
+"Tower of Hera - Prize" = "complete('Tower of Hera')"
+
+[[regions]]
+name = "Hyrule Castle Tower"
+enter = "can_kill_most_things(8) and RescueZelda and (Cape or has_sword(2))"
+complete = "region('Hyrule Castle Tower') and KeyA1*2 and Lamp and has_sword"
+[regions.locations]
+"Castle Tower - Room 03" = "true"
+"Castle Tower - Dark Maze" = "Lamp and KeyA1"
+"Agahnim" = "complete('Hyrule Castle Tower')"
+
+[[regions]]
+name = "East Dark World Death Mountain"
+enter = "RescueZelda and can_lift_dark_rocks and region('East Death Mountain')"
+[regions.locations]
+"Superbunny Cave - Top" = "MoonPearl"
+"Superbunny Cave - Bottom" = "MoonPearl"
+"Hookshot Cave - Top Right" = "Hookshot and MoonPearl and can_lift_rocks"
+"Hookshot Cave - Top Left" = "Hookshot and MoonPearl and can_lift_rocks"
+"Hookshot Cave - Bottom Left" = "Hookshot and MoonPearl and can_lift_rocks"
+"Hookshot Cave - Bottom Right" = "Hookshot and MoonPearl and can_lift_rocks"
+
+[[regions]]
+name = "West Dark World Death Mountain"
+enter = "RescueZelda and region('West Death Mountain')"
+[regions.locations]
+"Spike Cave" = "MoonPearl and Hammer and can_lift_rocks and ((can_extend_magic and Cape) or CaneOfByrna)"
+
+[[regions]]
+name = "North East Dark World"
+enter = "RescueZelda and (DefeatAgahnim or (Hammer and can_lift_rocks and MoonPearl) or (can_lift_dark_rocks and MoonPearl and (Hammer or Flippers)))"
+[regions.locations]
+"Catfish" = "MoonPearl and can_lift_rocks"
+"Pyramid" = "true"
+"Ganon" = "count(7, 'Crystal1', 'Crystal2', 'Crystal3', 'Crystal4', 'Crystal5', 'Crystal6', 'Crystal7') and MoonPearl and DefeatAgahnim2 and ((has_sword(2) and (Lamp or (FireRod and can_extend_magic(3)))) or (has_sword(3) and (Lamp or (FireRod and can_extend_magic(2)))))"
+"Pyramid Fairy - Left" = "Crystal5 and Crystal6 and region('South Dark World') and ((MoonPearl and Hammer) or (MagicMirror and DefeatAgahnim))"
+"Pyramid Fairy - Right" = "Crystal5 and Crystal6 and region('South Dark World') and ((MoonPearl and Hammer) or (MagicMirror and DefeatAgahnim))"
+
+[[regions]]
+name = "North West Dark World"
+enter = "RescueZelda and MoonPearl and ((region('North East Dark World') and Hookshot and (can_lift_rocks or Hammer or Flippers)) or (Hammer and can_lift_rocks) or can_lift_dark_rocks)"
+[regions.locations]
+"Brewery" = "MoonPearl"
+"C-Shaped House" = "MoonPearl"
+"Chest Game" = "MoonPearl"
+"Hammer Pegs" = "Hammer and MoonPearl and can_lift_dark_rocks"
+"Bumper Cave" = "MoonPearl and Hookshot and can_lift_rocks and Cape"
+"Blacksmith" = "MagicMirror and MoonPearl and can_lift_dark_rocks"
+"Purple Chest" = "location('Blacksmith') and MoonPearl and can_lift_dark_rocks"
+
+[[regions]]
+name = "South Dark World"
+enter = "RescueZelda and ((MoonPearl and region('North East Dark World') and Hammer) or region('North West Dark World'))"
+[regions.locations]
+"Hype Cave - Top" = "MoonPearl"
+"Hype Cave - Middle Right" = "MoonPearl"
+"Hype Cave - Middle Left" = "MoonPearl"
+"Hype Cave - Bottom" = "MoonPearl"
+"Stumpy" = "MoonPearl"
+"Hype Cave - NPC" = "MoonPearl"
+"Digging Game" = "MoonPearl"
+
+[[regions]]
+name = "Mire"
+enter = "RescueZelda and can_lift_dark_rocks and can_fly"
+[regions.locations]
+"Mire Shed - Left" = "MoonPearl"
+"Mire Shed - Right" = "MoonPearl"
+
+[[regions]]
+name = "Palace of Darkness"
+boss = "Helmasaur King"
+enter = "RescueZelda and has_sword and has_health(7) and has_a_bottle and MoonPearl and region('North East Dark World')"
+complete = "location('Palace of Darkness - Boss')"
+[regions.locations]
+"Palace of Darkness - Shooter Room" = "true"
+"Palace of Darkness - Big Key Chest" = "(holds('Palace of Darkness - Big Key Chest', 'KeyD1') and KeyD1) or (not holds('Palace of Darkness - Big Key Chest', 'KeyD1') and ((Hammer and can_shoot_arrows and Lamp and KeyD1*6) or (not (Hammer and can_shoot_arrows and Lamp) and KeyD1*5)))"
+"Palace of Darkness - The Arena - Ledge" = "can_shoot_arrows"
+"Palace of Darkness - The Arena - Bridge" = "KeyD1 or (can_shoot_arrows and Hammer)"
+"Palace of Darkness - Stalfos Basement" = "KeyD1 or (can_shoot_arrows and Hammer)"
+"Palace of Darkness - Map Chest" = "can_shoot_arrows"
+"Palace of Darkness - Big Chest" = "Lamp and BigKeyD1 and ((Hammer and can_shoot_arrows and KeyD1*6) or (not (Hammer and can_shoot_arrows) and KeyD1*5))"
+"Palace of Darkness - Compass Chest" = "(Hammer and can_shoot_arrows and Lamp and KeyD1*4) or (not (Hammer and can_shoot_arrows and Lamp) and KeyD1*3)"
+"Palace of Darkness - Harmless Hellway" = "(holds('Palace of Darkness - Harmless Hellway', 'KeyD1') and ((Hammer and can_shoot_arrows and Lamp and KeyD1*4) or (not (Hammer and can_shoot_arrows and Lamp) and KeyD1*3))) or (not holds('Palace of Darkness - Harmless Hellway', 'KeyD1') and ((Hammer and can_shoot_arrows and Lamp and KeyD1*6) or (not (Hammer and can_shoot_arrows and Lamp) and KeyD1*5)))"
+"Palace of Darkness - Dark Basement - Left" = "Lamp and ((Hammer and can_shoot_arrows and Lamp and KeyD1*4) or (not (Hammer and can_shoot_arrows and Lamp) and KeyD1*3))"
+"Palace of Darkness - Dark Basement - Right" = "Lamp and ((Hammer and can_shoot_arrows and Lamp and KeyD1*4) or (not (Hammer and can_shoot_arrows and Lamp) and KeyD1*3))"
+"Palace of Darkness - Dark Maze - Top" = "Lamp and ((Hammer and can_shoot_arrows and KeyD1*6) or (not (Hammer and can_shoot_arrows) and KeyD1*5))"
+"Palace of Darkness - Dark Maze - Bottom" = "Lamp and ((Hammer and can_shoot_arrows and KeyD1*6) or (not (Hammer and can_shoot_arrows) and KeyD1*5))"
+"Palace of Darkness - Boss" = "region('Palace of Darkness') and beat('Helmasaur King') and Hammer and Lamp and can_shoot_arrows and BigKeyD1 and KeyD1*6"
+"Palace of Darkness - Prize" = "complete('Palace of Darkness')"
+
+[[regions]]
+name = "Swamp Palace"
+boss = "Arrghus"
+enter = "RescueZelda and has_sword and has_health(7) and has_a_bottle and Flippers and region('South Dark World') and MoonPearl and MagicMirror"
+complete = "location('Swamp Palace - Boss')"
+[regions.locations]
+"Swamp Palace - Entrance" = "true"
+"Swamp Palace - Big Chest" = "KeyD2 and Hammer and BigKeyD2"
+"Swamp Palace - Big Key Chest" = "KeyD2 and Hammer"
+"Swamp Palace - Map Chest" = "KeyD2"
+"Swamp Palace - West Chest" = "KeyD2 and Hammer"
+"Swamp Palace - Compass Chest" = "KeyD2 and Hammer"
+"Swamp Palace - Flooded Room - Left" = "Hookshot and KeyD2 and Hammer"
+"Swamp Palace - Flooded Room - Right" = "Hookshot and KeyD2 and Hammer"
+"Swamp Palace - Waterfall Room" = "Hookshot and KeyD2 and Hammer"
+"Swamp Palace - Boss" = "Hookshot and KeyD2 and Hammer and beat('Arrghus')"
+"Swamp Palace - Prize" = "complete('Swamp Palace')"
+
+[[regions]]
+name = "Skull Woods"
+boss = "Mothula"
+enter = "RescueZelda and has_sword and has_health(7) and has_a_bottle and MoonPearl and region('North West Dark World')"
+complete = "location('Skull Woods - Boss')"
+[regions.locations]
+"Skull Woods - Big Chest" = "BigKeyD3"
+"Skull Woods - Big Key Chest" = "true"
+"Skull Woods - Compass Chest" = "true"
+"Skull Woods - Map Chest" = "true"
+"Skull Woods - Bridge Room" = "FireRod and MoonPearl"
+"Skull Woods - Pot Prison" = "true"
+"Skull Woods - Pinball Room" = "true"
+"Skull Woods - Boss" = "region('Skull Woods') and FireRod and MoonPearl and has_sword and KeyD3*3 and beat('Mothula')"
+"Skull Woods - Prize" = "complete('Skull Woods')"
+
+[[regions]]
+name = "Thieves Town"
+boss = "Blind"
+enter = "RescueZelda and has_sword and has_health(7) and has_a_bottle and MoonPearl and region('North West Dark World')"
+complete = "location('Thieves\\' Town - Boss')"
+[regions.locations]
+"Thieves' Town - Attic" = "KeyD4 and BigKeyD4"
+"Thieves' Town - Big Key Chest" = "true"
+"Thieves' Town - Map Chest" = "true"
+"Thieves' Town - Compass Chest" = "true"
+"Thieves' Town - Ambush Chest" = "true"
+"Thieves' Town - Big Chest" = "(holds('Thieves\\' Town - Big Chest', 'KeyD4') and Hammer and BigKeyD4) or (not holds('Thieves\\' Town - Big Chest', 'KeyD4') and Hammer and KeyD4 and BigKeyD4)"
+"Thieves' Town - Blind's Cell" = "BigKeyD4"
+"Thieves' Town - Boss" = "region('Thieves Town') and KeyD4 and BigKeyD4 and beat('Blind')"
+"Thieves' Town - Prize" = "complete('Thieves Town')"
+
+[[regions]]
+name = "Ice Palace"
+boss = "Kholdstare"
+enter = "RescueZelda and has_sword(2) and has_health(12) and (has_bottle(2) or has_armor) and can_melt_things and MoonPearl and Flippers and can_lift_dark_rocks"
+complete = "location('Ice Palace - Boss')"
+[regions.locations]
+"Ice Palace - Big Key Chest" = "Hammer and can_lift_rocks and location('Ice Palace - Spike Room')"
+"Ice Palace - Compass Chest" = "true"
+"Ice Palace - Map Chest" = "Hammer and can_lift_rocks and location('Ice Palace - Spike Room')"
+"Ice Palace - Spike Room" = "Hookshot or ShopKey or (KeyD5 and placed('BigKeyD5', 'Ice Palace - Spike Room', 'Ice Palace - Big Key Chest', 'Ice Palace - Map Chest'))"
+"Ice Palace - Freezor Chest" = "can_melt_things"
+"Ice Palace - Iced T Room" = "true"
+"Ice Palace - Big Chest" = "BigKeyD5"
+"Ice Palace - Boss" = "region('Ice Palace') and Hammer and can_lift_rocks and beat('Kholdstare') and BigKeyD5 and KeyD5*2"
+"Ice Palace - Prize" = "complete('Ice Palace')"
+
+[[regions]]
+name = "Misery Mire"
+boss = "Vitreous"
+enter = "RescueZelda and has_sword(2) and has_health(12) and (has_bottle(2) or has_armor) and ((holds('Misery Mire Medallion', 'Bombos') and Bombos) or (holds('Misery Mire Medallion', 'Ether') and Ether) or (holds('Misery Mire Medallion', 'Quake') and Quake)) and has_sword and MoonPearl and Hookshot and can_kill_most_things(8) and region('Mire')"
+complete = "location('Misery Mire - Boss')"
+[regions.locations]
+"Misery Mire - Big Chest" = "BigKeyD6"
+"Misery Mire - Main Lobby" = "KeyD6 or BigKeyD6"
+"Misery Mire - Big Key Chest" = "can_light_torches and (((holds('Misery Mire - Compass Chest', 'BigKeyD6') or holds('Misery Mire - Big Key Chest', 'BigKeyD6')) and KeyD6*2) or KeyD6*3)"
+"Misery Mire - Compass Chest" = "can_light_torches and (((holds('Misery Mire - Big Key Chest', 'BigKeyD6') or holds('Misery Mire - Compass Chest', 'BigKeyD6')) and KeyD6*2) or KeyD6*3)"
+"Misery Mire - Bridge Chest" = "true"
+"Misery Mire - Map Chest" = "KeyD6 or BigKeyD6"
+"Misery Mire - Spike Chest" = "true"
+"Misery Mire - Boss" = "region('Misery Mire') and CaneOfSomaria and Lamp and BigKeyD6 and beat('Vitreous')"
+"Misery Mire - Prize" = "complete('Misery Mire')"
+
+[[regions]]
+name = "Turtle Rock"
+boss = "Trinexx"
+enter = "RescueZelda and has_sword(2) and has_health(12) and (has_bottle(2) or has_armor) and ((holds('Turtle Rock Medallion', 'Bombos') and Bombos) or (holds('Turtle Rock Medallion', 'Ether') and Ether) or (holds('Turtle Rock Medallion', 'Quake') and Quake)) and has_sword and MoonPearl and CaneOfSomaria and Hammer and can_lift_dark_rocks and region('East Death Mountain')"
+complete = "location('Turtle Rock - Boss')"
+[regions.locations]
+"Turtle Rock - Chain Chomps" = "((holds('Turtle Rock Medallion', 'Bombos') and Bombos) or (holds('Turtle Rock Medallion', 'Ether') and Ether) or (holds('Turtle Rock Medallion', 'Quake') and Quake)) and has_sword and MoonPearl and CaneOfSomaria and Hammer and can_lift_dark_rocks and region('East Death Mountain') and KeyD7"
+"Turtle Rock - Compass Chest" = "CaneOfSomaria and ((holds('Turtle Rock Medallion', 'Bombos') and Bombos) or (holds('Turtle Rock Medallion', 'Ether') and Ether) or (holds('Turtle Rock Medallion', 'Quake') and Quake)) and has_sword and MoonPearl and CaneOfSomaria and Hammer and can_lift_dark_rocks and region('East Death Mountain')"
+"Turtle Rock - Roller Room - Left" = "FireRod and CaneOfSomaria and ((holds('Turtle Rock Medallion', 'Bombos') and Bombos) or (holds('Turtle Rock Medallion', 'Ether') and Ether) or (holds('Turtle Rock Medallion', 'Quake') and Quake)) and has_sword and MoonPearl and CaneOfSomaria and Hammer and can_lift_dark_rocks and region('East Death Mountain')"
+"Turtle Rock - Roller Room - Right" = "FireRod and CaneOfSomaria and ((holds('Turtle Rock Medallion', 'Bombos') and Bombos) or (holds('Turtle Rock Medallion', 'Ether') and Ether) or (holds('Turtle Rock Medallion', 'Quake') and Quake)) and has_sword and MoonPearl and CaneOfSomaria and Hammer and can_lift_dark_rocks and region('East Death Mountain')"
+"Turtle Rock - Big Chest" = "BigKeyD7 and ((holds('Turtle Rock Medallion', 'Bombos') and Bombos) or (holds('Turtle Rock Medallion', 'Ether') and Ether) or (holds('Turtle Rock Medallion', 'Quake') and Quake)) and has_sword and MoonPearl and CaneOfSomaria and Hammer and can_lift_dark_rocks and region('East Death Mountain') and KeyD7*2"
+"Turtle Rock - Big Key Chest" = "KeyD7*2"
+"Turtle Rock - Crystaroller Room" = "BigKeyD7 and ((holds('Turtle Rock Medallion', 'Bombos') and Bombos) or (holds('Turtle Rock Medallion', 'Ether') and Ether) or (holds('Turtle Rock Medallion', 'Quake') and Quake)) and has_sword and MoonPearl and CaneOfSomaria and Hammer and can_lift_dark_rocks and region('East Death Mountain') and KeyD7*2"
+"Turtle Rock - Eye Bridge - Bottom Left" = "((holds('Turtle Rock Medallion', 'Bombos') and Bombos) or (holds('Turtle Rock Medallion', 'Ether') and Ether) or (holds('Turtle Rock Medallion', 'Quake') and Quake)) and has_sword and MoonPearl and CaneOfSomaria and Hammer and can_lift_dark_rocks and region('East Death Mountain') and Lamp and CaneOfSomaria and BigKeyD7 and KeyD7*3 and (Cape or CaneOfByrna or can_block_lasers)"
+"Turtle Rock - Eye Bridge - Bottom Right" = "((holds('Turtle Rock Medallion', 'Bombos') and Bombos) or (holds('Turtle Rock Medallion', 'Ether') and Ether) or (holds('Turtle Rock Medallion', 'Quake') and Quake)) and has_sword and MoonPearl and CaneOfSomaria and Hammer and can_lift_dark_rocks and region('East Death Mountain') and Lamp and CaneOfSomaria and BigKeyD7 and KeyD7*3 and (Cape or CaneOfByrna or can_block_lasers)"
+"Turtle Rock - Eye Bridge - Top Left" = "((holds('Turtle Rock Medallion', 'Bombos') and Bombos) or (holds('Turtle Rock Medallion', 'Ether') and Ether) or (holds('Turtle Rock Medallion', 'Quake') and Quake)) and has_sword and MoonPearl and CaneOfSomaria and Hammer and can_lift_dark_rocks and region('East Death Mountain') and Lamp and CaneOfSomaria and BigKeyD7 and KeyD7*3 and (Cape or CaneOfByrna or can_block_lasers)"
+"Turtle Rock - Eye Bridge - Top Right" = "((holds('Turtle Rock Medallion', 'Bombos') and Bombos) or (holds('Turtle Rock Medallion', 'Ether') and Ether) or (holds('Turtle Rock Medallion', 'Quake') and Quake)) and has_sword and MoonPearl and CaneOfSomaria and Hammer and can_lift_dark_rocks and region('East Death Mountain') and Lamp and CaneOfSomaria and BigKeyD7 and KeyD7*3 and (Cape or CaneOfByrna or can_block_lasers)"
+"Turtle Rock - Boss" = "region('Turtle Rock') and KeyD7*4 and Lamp and BigKeyD7 and CaneOfSomaria and beat('Trinexx')"
+"Turtle Rock - Prize" = "complete('Turtle Rock')"
+
+[[regions]]
+name = "Ganons Tower"
+boss = "Agahnim2"
+enter = "RescueZelda and has_sword(2) and has_health(12) and (has_bottle(2) or has_armor) and MoonPearl and count(7, 'Crystal1', 'Crystal2', 'Crystal3', 'Crystal4', 'Crystal5', 'Crystal6', 'Crystal7') and region('East Dark World Death Mountain')"
+complete = "region('Ganons Tower') and location('Ganon\\'s Tower - Moldorm Chest') and beat('Agahnim2')"
+[regions.locations]
+"Ganon's Tower - Bob's Torch" = "PegasusBoots"
+"Ganon's Tower - DMs Room - Top Left" = "Hammer and Hookshot"
+"Ganon's Tower - DMs Room - Top Right" = "Hammer and Hookshot"
+"Ganon's Tower - DMs Room - Bottom Left" = "Hammer and Hookshot"
+"Ganon's Tower - DMs Room - Bottom Right" = "Hammer and Hookshot"
+"Ganon's Tower - Randomizer Room - Top Left" = "Hammer and Hookshot and ((placed('BigKeyA2', 'Ganon\\'s Tower - Randomizer Room - Top Right', 'Ganon\\'s Tower - Randomizer Room - Bottom Left', 'Ganon\\'s Tower - Randomizer Room - Bottom Right') and KeyA2*3) or KeyA2*4)"
+"Ganon's Tower - Randomizer Room - Top Right" = "Hammer and Hookshot and ((placed('BigKeyA2', 'Ganon\\'s Tower - Randomizer Room - Top Left', 'Ganon\\'s Tower - Randomizer Room - Bottom Left', 'Ganon\\'s Tower - Randomizer Room - Bottom Right') and KeyA2*3) or KeyA2*4)"
+"Ganon's Tower - Randomizer Room - Bottom Left" = "Hammer and Hookshot and ((placed('BigKeyA2', 'Ganon\\'s Tower - Randomizer Room - Top Right', 'Ganon\\'s Tower - Randomizer Room - Top Left', 'Ganon\\'s Tower - Randomizer Room - Bottom Right') and KeyA2*3) or KeyA2*4)"
+"Ganon's Tower - Randomizer Room - Bottom Right" = "Hammer and Hookshot and ((placed('BigKeyA2', 'Ganon\\'s Tower - Randomizer Room - Top Right', 'Ganon\\'s Tower - Randomizer Room - Top Left', 'Ganon\\'s Tower - Randomizer Room - Bottom Left') and KeyA2*3) or KeyA2*4)"
+"Ganon's Tower - Firesnake Room" = "Hammer and Hookshot and (((placed('BigKeyA2', 'Ganon\\'s Tower - Randomizer Room - Top Right', 'Ganon\\'s Tower - Randomizer Room - Top Left', 'Ganon\\'s Tower - Randomizer Room - Bottom Left', 'Ganon\\'s Tower - Randomizer Room - Bottom Right') or holds('Ganon\\'s Tower - Firesnake Room', 'KeyA2')) and KeyA2*2) or KeyA2*3)"
+"Ganon's Tower - Map Chest" = "Hammer and Hookshot and (((holds('Ganon\\'s Tower - Map Chest', 'BigKeyA2') or holds('Ganon\\'s Tower - Map Chest', 'KeyA2')) and KeyA2*3) or (not (holds('Ganon\\'s Tower - Map Chest', 'BigKeyA2') or holds('Ganon\\'s Tower - Map Chest', 'KeyA2')) and KeyA2*4))"
+"Ganon's Tower - Big Chest" = "BigKeyA2 and KeyA2*3 and ((Hammer and Hookshot) or (FireRod and CaneOfSomaria))"
+"Ganon's Tower - Hope Room - Left" = "true"
+"Ganon's Tower - Hope Room - Right" = "true"
+"Ganon's Tower - Bob's Chest" = "((Hammer and Hookshot) or (FireRod and CaneOfSomaria)) and KeyA2*3 and (FireRod or (Ether and has_sword(1)))"
+"Ganon's Tower - Tile Room" = "CaneOfSomaria"
+"Ganon's Tower - Compass Room - Top Left" = "FireRod and CaneOfSomaria and ((placed('BigKeyA2', 'Ganon\\'s Tower - Compass Room - Top Right', 'Ganon\\'s Tower - Compass Room - Bottom Left', 'Ganon\\'s Tower - Compass Room - Bottom Right') and KeyA2*3) or KeyA2*4)"
+"Ganon's Tower - Compass Room - Top Right" = "FireRod and CaneOfSomaria and ((placed('BigKeyA2', 'Ganon\\'s Tower - Compass Room - Top Left', 'Ganon\\'s Tower - Compass Room - Bottom Left', 'Ganon\\'s Tower - Compass Room - Bottom Right') and KeyA2*3) or KeyA2*4)"
+"Ganon's Tower - Compass Room - Bottom Left" = "FireRod and CaneOfSomaria and ((placed('BigKeyA2', 'Ganon\\'s Tower - Compass Room - Top Right', 'Ganon\\'s Tower - Compass Room - Top Left', 'Ganon\\'s Tower - Compass Room - Bottom Right') and KeyA2*3) or KeyA2*4)"
+"Ganon's Tower - Compass Room - Bottom Right" = "FireRod and CaneOfSomaria and ((placed('BigKeyA2', 'Ganon\\'s Tower - Compass Room - Top Right', 'Ganon\\'s Tower - Compass Room - Top Left', 'Ganon\\'s Tower - Compass Room - Bottom Left') and KeyA2*3) or KeyA2*4)"
+"Ganon's Tower - Big Key Chest" = "((Hammer and Hookshot) or (FireRod and CaneOfSomaria)) and KeyA2*3 and beat('Armos Knights')"
+"Ganon's Tower - Big Key Room - Left" = "((Hammer and Hookshot) or (FireRod and CaneOfSomaria)) and KeyA2*3 and beat('Armos Knights')"
+"Ganon's Tower - Big Key Room - Right" = "((Hammer and Hookshot) or (FireRod and CaneOfSomaria)) and KeyA2*3 and beat('Armos Knights')"
+"Ganon's Tower - Mini Helmasaur Room - Left" = "can_shoot_arrows and can_light_torches and BigKeyA2 and KeyA2*3 and beat('Lanmolas')"
+"Ganon's Tower - Mini Helmasaur Room - Right" = "can_shoot_arrows and can_light_torches and BigKeyA2 and KeyA2*3 and beat('Lanmolas')"
+"Ganon's Tower - Pre-Moldorm Chest" = "can_shoot_arrows and can_light_torches and BigKeyA2 and KeyA2*3 and beat('Lanmolas')"
+"Ganon's Tower - Moldorm Chest" = "Hookshot and can_shoot_arrows and can_light_torches and BigKeyA2 and KeyA2*4 and beat('Lanmolas') and beat('Moldorm')"
+"Agahnim 2" = "complete('Ganons Tower')"
+
+[[regions]]
+name = "Medallions"
+
+[[regions]]
+name = "Fountains"
+[regions.locations]
+"Waterfall Bottle" = "true"
+"Pyramid Bottle" = "true"

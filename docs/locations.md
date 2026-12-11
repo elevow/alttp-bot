@@ -57,7 +57,7 @@ The ids are the game's own, with the names the randomizer gives them, in [`itemi
 
 ## Checked against spoiler logs
 
-A seed's spoiler log is had from alttpr.com: `https://alttpr.com/hash/<hash>` gives the seed's details as JSON, with the log under `spoiler`, for a seed made with spoilers on. Keep it beside the seed, with the same name and `.json` in place of `.sfc`. Like the seeds, it is never committed. `read_spoiler` reads it.
+A seed's spoiler log is had from alttpr.com: `https://alttpr.com/hash/<hash>` gives the seed's details as JSON, with the log under `spoiler`, for a seed made with spoilers on. Keep it beside the seed, with the same name and `.json` in place of `.sfc`; a log saved alone, as the randomizer's page downloads it, goes beside it as `.txt`. Like the seeds, it is never committed. `read_spoiler` reads it.
 
 **The table, against the ROMs.** [`tests/test_locations.py`](../tests/test_locations.py) checks, for each seed in the seeds folder with its log beside it, that the seed's ROM holds what the log says at each of the 216 places, and that the log has no place the table has not. All 216 agree on each of the three seeds. It also checks each chest's room and slot against the seed's chest table. Without seeds those tests are skipped: the rest check the table's shape, that its regions are in the world graph, that the bot's checks are the places they should be, and the flags.
 
