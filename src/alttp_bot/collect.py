@@ -366,6 +366,10 @@ secret room is tried on the way down or not at all."""
 HEALTH = dict.fromkeys(_SECRET, SECRET_HEALTH)
 """Places tried only with this much health, as `Check.health` says."""
 
+UNFLAGGED = {"Mushroom": "powder"}
+"""Places the unrandomized game keeps no flag for, each with the inventory slot
+that shows Link has had what is there. Only a randomizer seed flags them."""
+
 
 def place_targets(locations: Iterable[Location]) -> tuple[Target, ...]:
     """A target for every place the bot can make a check at yet."""
@@ -428,10 +432,17 @@ class Collecting:
             self.progress.save(self.store)
 
     def had(self, look: Look) -> set[str]:
-        """The places Link has had, as the game's save data says, and the events."""
+        """The places Link has had, as the game's save data says, and the events.
+
+        On the unrandomized game the places in `UNFLAGGED` are read from what
+        Link holds instead.
+        """
         places = {
             name for name, location in self.locations.items() if location.collected(look.emulator)
         }
+        if look.kit.vanilla:
+            owned = look.state.inventory.owned
+            places |= {name for name, slot in UNFLAGGED.items() if owned.get(slot, 0)}
         if look.state.progress >= mm.PROGRESS_ZELDA_RESCUED:
             places.add("Zelda")
         if look.state.progress >= mm.PROGRESS_AGAHNIM_DEFEATED:

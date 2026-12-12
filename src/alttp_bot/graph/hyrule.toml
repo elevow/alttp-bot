@@ -512,6 +512,26 @@ name = "the cave under the lumberjacks' tree"
 place = "room 00E2"
 anchor = [1312, 7416]
 
+[regions.lost_woods]
+name = "the Lost Woods"
+place = "overworld 00"
+anchor = [992, 160]
+
+[regions.mushroom_patch]
+name = "the patch in the Lost Woods where the mushroom grows"
+place = "overworld 00"
+anchor = [480, 344]
+
+[regions.woods_hideout]
+name = "the thieves' hideout under the Lost Woods, by its door"
+place = "room 00E1"
+anchor = [632, 7616]
+
+[regions.woods_hideout_top]
+name = "the top of the thieves' hideout, under the hole"
+place = "room 00E1"
+anchor = [880, 7360]
+
 [regions.graveyard]
 name = "the graveyard"
 place = "overworld 14"
@@ -901,6 +921,79 @@ slot = 1
 frames = 900
 checked = false
 note = "Over the ledge into the second pool, down its stairs and out by the door at the bottom."
+
+# --- The Lost Woods, west of the lumberjacks ---
+# The mushroom grows in a patch shut in by bushes. The thieves' hideout has two
+# ways in: a hole under the middle of a clump of bushes drops Link at its top,
+# by what stands there, and a door in a stump leads to its foot. From the top he
+# hops down onto a walkway and goes round to the door; from the foot there is
+# no way up.
+
+[[edges]]
+from = "lumberjacks"
+to = "lost_woods"
+by = "edge"
+side = "left"
+at = [1024, 136]
+frames = 500
+checked = false
+
+[[edges]]
+from = "lost_woods"
+to = "lumberjacks"
+by = "edge"
+side = "right"
+at = [1008, 136]
+frames = 500
+checked = false
+
+[[edges]]
+from = "lost_woods"
+to = "mushroom_patch"
+by = "walk"
+first = [{ lift = [544, 368] }, { lift = [528, 368] }]
+frames = 600
+checked = false
+
+[[edges]]
+from = "mushroom_patch"
+to = "lost_woods"
+by = "walk"
+first = [{ lift = [544, 368] }, { lift = [528, 368] }]
+frames = 600
+checked = false
+
+[[edges]]
+from = "lost_woods"
+to = "woods_hideout_top"
+by = "hole"
+at = [768, 528]
+first = [{ lift = [768, 512] }, { lift = [768, 528] }]
+frames = 700
+checked = false
+
+[[edges]]
+from = "woods_hideout_top"
+to = "woods_hideout"
+by = "walk"
+frames = 600
+checked = false
+
+[[edges]]
+from = "lost_woods"
+to = "woods_hideout"
+by = "entrance"
+at = [736, 592]
+frames = 900
+checked = false
+
+[[edges]]
+from = "woods_hideout"
+to = "lost_woods"
+by = "door"
+slot = 1
+frames = 300
+checked = false
 
 # --- East to the palace ---
 

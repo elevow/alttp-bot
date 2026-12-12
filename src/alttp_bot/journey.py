@@ -46,6 +46,7 @@ from alttp_bot.world import (
 
 _LIFT = ((Button.A, 2), (Button.NONE, 40), (Button.A, 2), (Button.NONE, 40))  # lift, then throw
 _CUT = ((Button.B, 2), (Button.NONE, 40))
+_LEAN = 6  # frames of walking into a bush before lifting it: Link may stop a pixel short
 _LOOK = 300  # frames to wait for a place to be readable before giving up
 _TALK = 900  # frames of text boxes on one edge before giving up
 _TAP = (2, 6)  # a text box wants A pressed for 2 frames, then let go for 6
@@ -62,6 +63,9 @@ _PUSH = {
 
 class Clearing:
     """Walks to the nearest side of a block, faces it, and lifts or cuts the bush on it.
+
+    Before a lift Link walks into the bush for a moment: the walk may end a
+    pixel short of it, and A lifts nothing that he is not touching.
 
     Call `update` once a frame and hold the buttons it gives, until `done`.
     Not being able to get beside the block sets `problem`.
@@ -90,7 +94,8 @@ class Clearing:
         facing = next(facing for facing, pressed in BUTTON.items() if pressed is button)
         self._navigator = Navigator(spot, 0)
         self._turner = Turner(facing)
-        self._presses = [pair for pair in (_CUT if clear.cut else _LIFT)]
+        lean = [] if clear.cut else [(button, _LEAN)]
+        self._presses = [*lean, *(_CUT if clear.cut else _LIFT)]
 
     @property
     def done(self) -> bool:

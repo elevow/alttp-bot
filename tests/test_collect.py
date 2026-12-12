@@ -2,6 +2,7 @@
 played on the seeds' whole placements, where seeds are at hand."""
 
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -24,11 +25,15 @@ from alttp_bot.collect import (
     simulate,
 )
 from alttp_bot.config import load_config
+from alttp_bot.emulator import Emulator
+from alttp_bot.goals import Kit, Look
 from alttp_bot.itemids import ITEM_IDS
 from alttp_bot.itemlogic import Inventory, load_logic, read_seed
 from alttp_bot.locations import load_locations, spoiler_for
 from alttp_bot.opening import Check, Find
+from alttp_bot.tiles import TileReader
 from alttp_bot.world import load_graph, parse_graph
+from dumps import state
 
 LOGIC = load_logic()
 LOCATIONS = {location.name: location for location in load_locations()}
@@ -104,6 +109,37 @@ def test_the_lumberjacks_tree_waits_for_agahnim_and_the_boots() -> None:
         assert "Lumberjack Tree" not in LOGIC.reachable(inventory(had, known), known)
     both = inventory(["Zelda", "Agahnim", "Link's House"], known)
     assert "Lumberjack Tree" in LOGIC.reachable(both, known)
+
+
+def test_the_lost_woods_need_nothing_once_zelda_is_rescued() -> None:
+    """Issue 42: the mushroom and what stands in the thieves' hideout are
+    picked up, and the logic opens both with nothing."""
+    named = {target.name: target for target in place_targets(LOCATIONS.values())}
+    assert named["Mushroom"].check == Check("mushroom_patch", pick=True)
+    assert named["Lost Woods Hideout"].check == Check("woods_hideout_top", pick=True)
+    known = dict(LOGIC.events)
+    reach = LOGIC.reachable(inventory(["Zelda"], known), known)
+    assert {"Mushroom", "Lost Woods Hideout"} <= reach
+
+
+class Blank:
+    """Save data with nothing in it."""
+
+    def read(self, address: int, size: int) -> bytes:
+        return bytes(size)
+
+
+def test_on_the_unrandomized_game_the_mushroom_is_had_once_link_holds_it() -> None:
+    """Issue 42: only a seed flags the mushroom's place, so on the unrandomized
+    game it is read from the mushroom in Link's hands."""
+    mushroom = LOCATIONS["Mushroom"]
+    work = Collecting(
+        LOGIC, load_graph(), place_targets([mushroom]), {mushroom.name: mushroom}, Progress("x")
+    )
+    for vanilla, held, had in ((True, 0, False), (True, 1, True), (False, 1, False)):
+        kit = Kit(TileReader(), vanilla=vanilla)
+        look = Look(cast(Emulator, Blank()), state(powder=held), None, kit)
+        assert (mushroom.name in work.had(look)) is had, (vanilla, held)
 
 
 def test_the_inventory_is_the_start_and_what_the_places_had_hold() -> None:

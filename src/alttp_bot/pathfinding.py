@@ -74,18 +74,21 @@ def _drops(way: tuple[int, int] | None, step: tuple[int, int], indoors: bool) ->
     return way in (step, (-step[0], -step[1]))
 
 
-def _walled(raw: bytes, width: int, height: int, edge: Iterable[Point], step: Point) -> bool:
-    """Whether a wall lies just past each of the ledge tiles Link's body leads onto."""
+def _past(
+    raw: bytes, width: int, height: int, edge: Iterable[Point], step: Point
+) -> Terrain | None:
+    """What lies just past each of the ledge tiles Link's body leads onto, if the
+    same for all of them: a wall, or the other layer's floor showing through."""
     dc, dr = step
+    found: set[Terrain] = set()
     for c, r in edge:
         c, r = c + dc, r + dr
         while 0 <= c < width and 0 <= r < height and terrain(raw[r * width + c]) is Terrain.LEDGE:
             c, r = c + dc, r + dr
         if not (0 <= c < width and 0 <= r < height):
-            return False
-        if terrain(raw[r * width + c]) is not Terrain.WALL:
-            return False
-    return True
+            return None
+        found.add(terrain(raw[r * width + c]))
+    return found.pop() if len(found) == 1 else None
 
 
 def _crosses(start: Point, points: Iterable[Point], boxes: Sequence[Box]) -> bool:
@@ -350,11 +353,25 @@ class NavGrid:
         the edge runs across or along, so a hop there is taken only where a wall
         lies just past the ledge: that is the high side's view of a drop into a
         pool, as in the cave under the lumberjacks' tree, and from the low side
-        the ledge is not where Link's body leads.
+        the ledge is not where Link's body leads. Where the other layer shows
+        through past the ledge instead, Link lands on that layer, as off the top
+        of the thieves' hideout in the Lost Woods.
         """
         indoors = len(self.grid.layers) != 1
         for layer in range(len(self.grid.layers)):
             self._add_layer_hops(layer, indoors)
+
+    def _landing(self, layer: int, index: int, step: Point) -> int | None:
+        """The first node on a layer past a ledge, going one way from a node's tile."""
+        nodes, width = self._nodes[layer], self.width
+        column, row = index % width, index // width
+        for distance in range(BODY + 1, _HOP_REACH):
+            c, r = column + step[0] * distance, row + step[1] * distance
+            if not (0 <= c < width - 1 and 0 <= r < self.height - 1):
+                return None
+            if nodes[r * width + c]:
+                return layer * self._size + r * width + c
+        return None
 
     def _add_layer_hops(self, layer: int, indoors: bool) -> None:
         raw, nodes, width, height = (
@@ -384,16 +401,19 @@ class NavGrid:
                     for c, r in edge
                 ):
                     continue
-                if indoors and not _walled(raw, width, height, edge, (dc, dr)):
-                    continue
-                for distance in range(BODY + 1, _HOP_REACH):
-                    c, r = column + dc * distance, row + dr * distance
-                    if not (0 <= c < width - 1 and 0 <= r < height - 1):
-                        break
-                    if nodes[r * width + c]:
-                        jump = _Jump(offset + r * width + c, _HOP, LegKind.HOP, _BUTTONS[dc, dr])
-                        self._add_jump(offset + index, jump)
-                        break
+                land = layer
+                if indoors:
+                    past = _past(raw, width, height, edge, (dc, dr))
+                    if past is Terrain.OVERLAY and dr > 0 and len(self.grid.layers) > 1:
+                        # The floor beyond is the other layer's, and lower: going
+                        # any other way, it is a raised floor seen from below.
+                        land = 1 - layer
+                    elif past is not Terrain.WALL:
+                        continue
+                landing = self._landing(land, index, (dc, dr))
+                if landing is not None:
+                    jump = _Jump(landing, _HOP, LegKind.HOP, _BUTTONS[dc, dr])
+                    self._add_jump(offset + index, jump)
 
     # --- nodes and points ---
 

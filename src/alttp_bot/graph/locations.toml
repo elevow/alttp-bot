@@ -1159,6 +1159,7 @@ address = 0x339CF
 name = "Lost Woods Hideout"
 area = "Light World"
 kind = "standing"
+region = "woods_hideout_top"
 room = 0xE1
 flag = ["room", 0xE1, 0x200]
 address = 0x180000
@@ -1184,6 +1185,7 @@ address = 0x180004
 name = "Mushroom"
 area = "Light World"
 kind = "standing"
+region = "mushroom_patch"
 flag = ["npc", 0x1000]
 address = 0x180013
 

@@ -134,7 +134,7 @@ When cutting a hedge has joined two regions, both fit, and the nearer anchor win
 For each edge it:
 
 1. checks the edge's needs against what the game says Link has, and stops if they are not met;
-2. does each thing in `first`: clears a bush from its nearest side, unlocks a door, or pushes or pulls from where it says. A walk whose way is already open skips this. A push or pull that moves nothing is not a failure if the exit can be reached afterwards: a lever stays pulled, so a second try at the edge finds it down;
+2. does each thing in `first`: clears a bush from its nearest side, leaning into it for a moment first since a walk can end a pixel short, unlocks a door, or pushes or pulls from where it says. A walk whose way is already open skips this. A push or pull that moves nothing is not a failure if the exit can be reached afterwards: a lever stays pulled, so a second try at the edge finds it down;
 3. takes the exit with a [crossing](transitions.md#going-through), or for a `walk` goes to the next region's anchor. If the exit is a shutter that is shut, it walks up to it and waits a second for it to open, twice, before it gives the edge up: some shutters open only once Link is in their part of the room;
 4. finds the region Link is now in, and stops if it is not the one the edge named.
 
@@ -162,11 +162,11 @@ It loads savestates, so it is a [testing tool](scenarios.md) and no part of play
 
 ## What is in the graph
 
-The file has 54 regions in 47 rooms and areas, and 95 edges. It is in two parts.
+The file has 58 regions in 49 rooms and areas, and 103 edges. It is in two parts.
 
 **Walked: 31 regions and 55 edges.** Link's house and the fields by it, the four regions round the castle, the secret passage, the castle's ground floor, its upper floor, the throne room, the castle dungeon down to Zelda's cell, and the sewers out to the sanctuary. The validator passes the first 33. The dungeon's 14 were walked by the [rescue](castle.md), and the sewers' 8 by the [escape](castle.md#out-to-the-sanctuary), one room at a time and then end to end; they are marked `checked` from that.
 
-**Not walked: 23 regions and 40 edges.** Outside the sanctuary, the way east and the Eastern Palace to the room before its boss. The sewer's secret room and the two edges to and from it are among them: the validator has not walked them, but the escape's tests have, with bombs and with the boots. So are the bonk rocks west of the sanctuary, their cave and the area with the pond that leads to them, and their six edges: `tests/test_bonk_live.py` walks there from the sanctuary with the boots written in, opens the cave's chest and walks back, but no savestate is near enough for the validator. So are the lumberjacks' clearing, the cave under their tree, the area below the mountain that leads there, and their six edges: `tests/test_lumberjack_live.py` walks there from the sanctuary with Agahnim's defeat and the boots written in, runs into the tree, drops into the cave, takes what stands there and walks back.
+**Not walked: 27 regions and 48 edges.** Outside the sanctuary, the way east and the Eastern Palace to the room before its boss. The sewer's secret room and the two edges to and from it are among them: the validator has not walked them, but the escape's tests have, with bombs and with the boots. So are the bonk rocks west of the sanctuary, their cave and the area with the pond that leads to them, and their six edges: `tests/test_bonk_live.py` walks there from the sanctuary with the boots written in, opens the cave's chest and walks back, but no savestate is near enough for the validator. So are the lumberjacks' clearing, the cave under their tree, the area below the mountain that leads there, and their six edges: `tests/test_lumberjack_live.py` walks there from the sanctuary with Agahnim's defeat and the boots written in, runs into the tree, drops into the cave, takes what stands there and walks back. So are the Lost Woods, west of the lumberjacks, and their eight edges: the woods, the mushroom's patch, shut in by two bushes, and the thieves' hideout in two regions, its top reached down a hole under a bush and its foot by the door in a stump. `tests/test_lost_woods_live.py` walks there from the sanctuary with nothing written in, takes the mushroom and what stands at the hideout's top, hops down off the top and walks back.
 
 ## What has not been checked, and what is missing
 

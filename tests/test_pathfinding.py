@@ -414,6 +414,69 @@ def test_an_indoor_ledge_with_floor_past_it_is_not_crossed() -> None:
     assert nav.plan(place(2, 5), at(2, 1)) is None
 
 
+TOP = """
+##########
+#........#
+#........#
+#vvvvvvvv#
+#        #
+#        #
+#        #
+##########
+"""
+
+BELOW = """
+##########
+#........#
+#........#
+#vvvvvvvv#
+#........#
+#........#
+#........#
+##########
+"""
+
+
+def test_an_indoor_ledge_with_the_other_layer_past_it_lands_on_that_layer() -> None:
+    # Off the top of the thieves' hideout: past the ledge this layer shows
+    # nothing, and the floor there is the other layer's. There is no way back up.
+    nav = NavGrid(room(TOP, BELOW))
+    down = nav.plan(place(2, 1, 0), at(2, 4))
+    assert kinds(down) == [LegKind.HOP]
+    assert down is not None and down.legs[0].button is Button.DOWN and down.layer == 1
+    assert down.legs[0].points == (at(2, 4),)
+    assert nav.plan(place(2, 5, 1), at(2, 1), 0) is None
+
+
+UNDER = """
+##########
+#        #
+#        #
+#vvvvvvvv#
+#........#
+#........#
+#........#
+##########
+"""
+
+RAISED = """
+##########
+#........#
+#........#
+##########
+#........#
+#........#
+#........#
+##########
+"""
+
+
+def test_an_indoor_ledge_with_the_other_layer_north_of_it_is_not_hopped_up() -> None:
+    # Below a walkway in the castle: the edge seen from beneath is no way up.
+    nav = NavGrid(room(UNDER, RAISED))
+    assert nav.plan(place(2, 5, 0), at(2, 1), 1) is None
+
+
 DOORS = """
 ####DD####
 ####DD####

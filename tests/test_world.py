@@ -346,6 +346,26 @@ def test_the_lumberjacks_tree_needs_agahnim_beaten_and_the_boots() -> None:
     assert [edge.target for edge in back.edges][:2] == ["lumberjacks", "mountain_foot"]
 
 
+def test_the_lost_woods_are_west_of_the_lumberjacks_and_need_nothing() -> None:
+    """Issue 42: the mushroom's patch behind two bushes, and the thieves' hideout
+    below a hole under a bush, out by its door."""
+    graph = load_graph()
+    to_patch = plan(graph.route("sanctuary_yard", "mushroom_patch", []))
+    assert [edge.target for edge in to_patch.edges] == [
+        "west_pond",
+        "mountain_foot",
+        "lumberjacks",
+        "lost_woods",
+        "mushroom_patch",
+    ]
+    assert to_patch.edges[-1].first == (Clear((544, 368)), Clear((528, 368)))
+    down = plan(graph.route("mushroom_patch", "woods_hideout_top", []))
+    assert [edge.target for edge in down.edges] == ["lost_woods", "woods_hideout_top"]
+    assert down.edges[-1].first == (Clear((768, 512)), Clear((768, 528)))
+    out = plan(graph.route("woods_hideout_top", "sanctuary_yard", []))
+    assert [edge.target for edge in out.edges][:3] == ["woods_hideout", "lost_woods", "lumberjacks"]
+
+
 def test_an_edge_can_push_or_pull_something_first() -> None:
     pushed = parse_graph(LOCKED.replace("{ unlock = 2 }", '{ push = [716, 2608], to = "right" }'))
     assert pushed.edges[2].first == (Shifting((716, 2608), Button.RIGHT),)
@@ -528,6 +548,8 @@ def test_clearing_walks_beside_the_block_faces_it_and_lifts() -> None:
     assert game.px == X0 + 48 and abs(game.py - (Y0 + 56)) <= 1  # touching its lower side
     pressed = [index for index, buttons in enumerate(held) if buttons is Button.A]
     assert len(pressed) == 4 and pressed[2] - pressed[1] == 41  # lift, wait, throw
+    lean = pressed[0]
+    assert held[lean - 6 : lean] == [Button.UP] * 6  # into the bush first
 
     walled_in = NavGrid(grid).reach((X0 + 8, Y0 + 8, 0))
     out_of_reach = Clearing(Clear((X0 + 400, Y0 + 400)), walled_in)
@@ -553,7 +575,7 @@ def test_the_command_line_lists_the_graph_and_plans_across_it(
     assert "links_house          room 0104     Link's house" in listing
     assert "    ok -> house_yard           by door 0" in listing
     assert "       -> castle_bridge        by edge right  needs zelda_rescued" in listing
-    assert "54 regions, 95 edges, 55 of them checked" in listing and "problem" not in listing
+    assert "58 regions, 103 edges, 55 of them checked" in listing and "problem" not in listing
 
     assert main(["graph", "route", "links_house", "throne_room", "--have", "sword, lamp"]) == 0
     steps = capsys.readouterr().out
