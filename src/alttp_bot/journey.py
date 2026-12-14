@@ -17,7 +17,7 @@ from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import GameState, Screen
 from alttp_bot.interact import Action, Gate, Shift, Unlock
-from alttp_bot.items import Bonk, BreakWall
+from alttp_bot.items import Bonk, BreakWall, Hop
 from alttp_bot.movement import BUTTON, Outcome, Point, Turner
 from alttp_bot.pathfinding import Costs, NavGrid, Navigator, Reach, sprite_boxes
 from alttp_bot.recovery import Recovery, Watchdog
@@ -32,6 +32,7 @@ from alttp_bot.world import (
     Breaking,
     Clear,
     Edge,
+    Hopping,
     Need,
     Plan,
     Shifting,
@@ -260,6 +261,28 @@ class Basher:
         return buttons
 
 
+class Hopper:
+    """Hops off the ledge an edge names, as `Shifter` pushes a block."""
+
+    def __init__(self, hopping: Hopping) -> None:
+        way = next(facing for facing, button in BUTTON.items() if button is hopping.way)
+        self.action = Hop(hopping.at, way)
+        self.problem: str | None = None
+        self.reason = step_text(hopping)
+        self.reread = False
+
+    @property
+    def done(self) -> bool:
+        return self.action.done
+
+    def update(self, state: GameState, grid: TileGrid | None) -> Button:
+        buttons = self.action.update(state, grid)
+        self.reread, self.reason = self.action.reread, self.action.reason
+        if self.action.done:
+            self.problem = self.action.problem
+        return buttons
+
+
 class Shifter:
     """Pushes or pulls what an edge names, as `Clearing` clears a bush."""
 
@@ -332,7 +355,7 @@ class Traveller:
         self.watchdog: Watchdog | None = None
         """The budget of the edge being taken."""
         self._clears: list[Step] | None = None
-        self._clearing: Clearing | Opening | Shifter | Breaker | Basher | None = None
+        self._clearing: Clearing | Opening | Shifter | Breaker | Basher | Hopper | None = None
         self._crossing: Crosser | None = None
         self._navigator: Navigator | None = None
         self._waited = 0
@@ -540,9 +563,9 @@ class Traveller:
             assert grid is not None
             return self._arrived(state, grid)
 
-        if isinstance(self._clearing, Breaker | Basher) and not self._clearing.done:
-            # A bomb is equipped through the item menu, and a run with the boots is not
-            # walking: the action waits for the game itself, so it is not held up here.
+        if isinstance(self._clearing, Breaker | Basher | Hopper) and not self._clearing.done:
+            # A bomb is equipped through the item menu, and a run with the boots or a hop
+            # is not walking: the action waits for the game itself, so it is not held up here.
             buttons = self._clearing.update(state, grid)
             if self._clearing.reread:
                 self.tiles.invalidate()
@@ -624,6 +647,10 @@ class Traveller:
                 return Button.NONE
             if isinstance(first, Bonking):
                 self._clearing = Basher(first)
+                self.target = first.at
+                return Button.NONE
+            if isinstance(first, Hopping):
+                self._clearing = Hopper(first)
                 self.target = first.at
                 return Button.NONE
             reach = NavGrid(grid).reach((link.x, link.y, link.layer))

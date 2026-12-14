@@ -6,8 +6,10 @@ from typing import cast
 
 import pytest
 
+from alttp_bot import memory_map as mm
 from alttp_bot.collect import (
     ESCAPE_TARGETS,
+    SIGHTS,
     START,
     Collecting,
     Option,
@@ -26,15 +28,15 @@ from alttp_bot.collect import (
     simulate,
 )
 from alttp_bot.config import load_config
-from alttp_bot.emulator import Emulator
-from alttp_bot.goals import Goal, Handling, Kit, Look
+from alttp_bot.emulator import WRAM_START, Emulator
+from alttp_bot.goals import Goal, Handling, Kit, Look, Seeing
 from alttp_bot.itemids import ITEM_IDS
 from alttp_bot.itemlogic import Inventory, load_logic, read_seed
 from alttp_bot.locations import load_locations, spoiler_for
 from alttp_bot.opening import Check, Find
 from alttp_bot.tiles import TileReader
-from alttp_bot.world import load_graph, parse_graph
-from dumps import state
+from alttp_bot.world import Plan, load_graph, parse_graph
+from dumps import HOUSE_VALUES, state, wram
 
 LOGIC = load_logic()
 LOCATIONS = {location.name: location for location in load_locations()}
@@ -128,6 +130,116 @@ class Blank:
 
     def read(self, address: int, size: int) -> bytes:
         return bytes(size)
+
+
+class Ram:
+    """Work RAM with some entries set."""
+
+    def __init__(self, values: dict[mm.Entry, int]) -> None:
+        self.ram = wram(values)
+
+    def read(self, address: int, size: int) -> bytes:
+        start = address - WRAM_START
+        return self.ram[start : start + size] if 0 <= start < len(self.ram) else bytes(size)
+
+
+TREE_SIGHT = SIGHTS[0]
+CANE = ITEM_IDS["CaneOfSomaria"]
+
+
+def standing(slot: int, x: int, y: int, shows: int) -> dict[mm.Entry, int]:
+    """A heart piece's sprite in a slot, at (x, y), drawn as an item, with the
+    picture's top left at (1280, 7424)."""
+    return {
+        mm.CAMERA_X: 1280,
+        mm.CAMERA_Y: 7424,
+        mm.SPRITE_KIND.at(slot): 0xEB,
+        mm.SPRITE_STATE.at(slot): 9,
+        mm.SPRITE_X_LOW.at(slot): x & 0xFF,
+        mm.SPRITE_X_HIGH.at(slot): x >> 8,
+        mm.SPRITE_Y_LOW.at(slot): y & 0xFF,
+        mm.SPRITE_Y_HIGH.at(slot): y >> 8,
+        mm.SPRITE_SHOWS.at(slot): shows,
+    }
+
+
+def seeing(values: dict[mm.Entry, int], frames: int, vanilla: bool = False) -> Seeing:
+    task = Seeing()
+    # What the sprite is drawn as is read on its own, not with the rest of the state.
+    shown = {entry for entry in values if entry.name.startswith(mm.SPRITE_SHOWS.name)}
+    look = Look(
+        cast(Emulator, Ram(values)),
+        state(
+            HOUSE_VALUES | {entry: value for entry, value in values.items() if entry not in shown}
+        ),
+        None,
+        Kit(TileReader(), vanilla=vanilla),
+    )
+    for _ in range(frames):
+        if not task.done:
+            task.update(look)
+    return task
+
+
+def test_what_stands_in_sight_is_read_as_it_is_drawn() -> None:
+    """Issue 49: the randomizer keeps the item a standing sprite is drawn as
+    beside it, once it has been on screen; that is read, and not the seed."""
+    task = seeing(standing(4, 1328, 7408, CANE), 3)
+    assert task.done and task.problem is None and task.shown == (CANE,)
+    out_of_sight = seeing(standing(4, 1328, 7380, CANE), 200)
+    assert out_of_sight.problem == "no item stands in sight here"
+    not_drawn = seeing(standing(4, 1328, 7424, 0), 200)
+    assert not_drawn.problem == "no item stands in sight here"
+    vanilla = seeing(standing(4, 1328, 7424, CANE), 3, vanilla=True)
+    assert vanilla.problem is not None and "unrandomized" in vanilla.problem
+
+
+def test_the_lumberjacks_tree_is_seen_from_the_caves_foot_before_agahnim() -> None:
+    """Issue 49: the door north of the lumberjacks' house is open from the start
+    and leads to the foot of the cave, where the tree's item is in sight."""
+    assert TREE_SIGHT.check == Check("lumberjack_cave_foot", see=True)
+    assert TREE_SIGHT.sees == "Lumberjack Tree"
+    assert TREE_SIGHT.unless == ("agahnim_defeated",)
+    graph = load_graph()
+    there = graph.route("lumberjacks", "lumberjack_cave_foot", frozenset({"zelda_rescued"}))
+    back = graph.route("lumberjack_cave_foot", "lumberjacks", frozenset({"zelda_rescued"}))
+    assert isinstance(there, Plan) and [edge.by for edge in there.edges] == ["entrance"]
+    assert isinstance(back, Plan) and [edge.by for edge in back.edges] == ["door"]
+
+
+def test_what_the_tree_was_seen_to_hold_is_kept_and_it_is_not_looked_at_again(
+    tmp_path: Path,
+) -> None:
+    graph = load_graph()
+    path = tmp_path / "seed.json"
+    work = Collecting(LOGIC, graph, SIGHTS, LOCATIONS, Progress("abc"), store=path)
+    rescued = Look(cast(Emulator, Blank()), state(progress=2), None, Kit(TileReader(), graph))
+    assert work.open_targets(rescued)[0] == [TREE_SIGHT]
+    vanilla = Look(rescued.emulator, rescued.state, None, Kit(TileReader(), graph, vanilla=True))
+    assert work.open_targets(vanilla)[0] == []
+    beaten = Look(rescued.emulator, state(progress=3), None, rescued.kit)
+    assert work.open_targets(beaten)[0] == []
+
+    seen = TREE_SIGHT.check.goal(graph).name
+    work.finds.made.append(Find(seen, "room 00E2", {}, (CANE,)))
+    work.note_finds()
+    assert work.progress.seen == {"Lumberjack Tree": "CaneOfSomaria"}
+    assert Progress.load(path, "abc").seen == work.progress.seen
+    assert work.open_targets(rescued)[0] == []
+    # After a crash, what was seen is still known, and it is not looked at again.
+    again = Collecting(LOGIC, graph, SIGHTS, LOCATIONS, Progress.load(path, "abc"))
+    assert again.open_targets(rescued)[0] == []
+
+
+def test_the_tree_is_seen_on_the_way_past_before_the_lost_woods() -> None:
+    """Issue 49: the lumberjacks are on the way to the woods, so the look is
+    taken first."""
+    graph = load_graph()
+    named = {target.name: target for target in place_targets(LOCATIONS.values())}
+    open_ = [named["Mushroom"], named["Lost Woods Hideout"], TREE_SIGHT]
+    for here in ("kakariko", "lumberjacks"):
+        best = choose(options(graph, here, open_, frozenset({"zelda_rescued", "sword"})))
+        assert best is not None and best.target is TREE_SIGHT, here
 
 
 def test_on_the_unrandomized_game_the_mushroom_is_had_once_link_holds_it() -> None:

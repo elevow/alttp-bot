@@ -34,6 +34,7 @@ from alttp_bot.goals import (
     open_chest,
     pick_up,
     pursue,
+    see_item,
     talk_to,
 )
 from alttp_bot.interact import changes
@@ -397,10 +398,15 @@ class Check:
     pick: bool = False
     """Pick up what lies in the room, as the item standing in the cave under the
     lumberjacks' tree."""
+    see: bool = False
+    """Only see what stands in the room, without having it: as the tree's item
+    from the cave's foot, before Agahnim is beaten."""
 
     def goal(self, graph: WorldGraph) -> Goal:
         if self.chest is not None:
             return open_chest(graph, self.region, self.chest)
+        if self.see:
+            return see_item(graph, self.region)
         if self.fight:
             return clear_room(graph, self.region)
         if self.pick:
@@ -507,7 +513,7 @@ class Noting(Task):
             if self.problem is None:
                 got = changes(self._before, look.state)
                 got = {name: pair for name, pair in got.items() if name not in _NOT_GOT}
-                items = tuple(self._items) or unshown(got)
+                items = tuple(self._items) or self.task.shown or unshown(got)
                 self.finds.made.append(Find(self.check, look.place, got, items))
                 if self.trace is not None:
                     names = [item_name(item) for item in items]

@@ -103,6 +103,8 @@ def test_the_collect_loop_plays_the_escape_on_a_seed(
     progress = Progress.load(store, "seed")
     assert progress.slot is not None
     assert {"Link's House", "Hyrule Castle - Zelda's Cell"} <= set(progress.seen)
+    # Issue 49: the tree's item is seen from the cave's foot, long before Agahnim.
+    assert "Lumberjack Tree" in progress.seen
     if spoiler_for(seed).is_file():
         spoiler = read_spoiler(spoiler_for(seed))
         assert kit.graph is not None

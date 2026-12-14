@@ -873,6 +873,46 @@ _FALLS = 240  # frames given a treetop to come down after the bonk: its leaves b
 DASH_ITEM = 0x3B  # the sprite a run knocks down: the treetop over the lumberjacks' hole, a key
 
 
+_HOP_START = 90  # frames of walking on before a hop that has not left the ground fails
+_HOP_LAND = 120  # frames in the air before one that has not come down fails
+
+
+class Hop(Action):
+    """Hops off a ledge: Link stands at `at` facing `facing`, and walks on until he
+    has been in the air and has come down. For a ledge the pathfinding does not
+    take for one (`world.Hopping`)."""
+
+    timeout = 900
+
+    def __init__(self, at: Point, facing: Facing) -> None:
+        super().__init__()
+        self.at = at
+        self.facing = facing
+        self.what = "the ledge"
+        self._flying = False
+        self._walked = 0
+
+    def _choose(self, reach: Reach, state: GameState) -> Spot | None:
+        return reach.spot_at(self.at, state.link.layer, self.facing)
+
+    def _act(self, state: GameState, grid: TileGrid | None) -> Button:
+        walking = self._arrive(state, grid)
+        if walking is not None or self.done:
+            return walking or Button.NONE
+        self._walked += 1
+        if state.link.height > 0:
+            self._flying = True
+        elif self._flying and state.can_act:
+            self.reread = True
+            return self._finish(state, "hopped off the ledge")
+        if not self._flying and self._walked > _HOP_START:
+            return self._fail("Link did not hop off the ledge")
+        if self._walked > _HOP_START + _HOP_LAND:
+            return self._fail("Link did not come down off the ledge")
+        self.reason = "hopping off the ledge"
+        return BUTTON[self.facing]
+
+
 class Bonk(Action):
     """Runs into something that gives way to a dash: a pile of the breakable
     tiles, such as the one over a cave by the sanctuary, or the top of the

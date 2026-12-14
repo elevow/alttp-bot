@@ -24,6 +24,7 @@ A target is something the loop can do: a `Check` (open a chest, talk, fight, or 
 
 - Every place in the [location table](locations.md) that has a graph region is a target, gated by the logic: it is open only when the logic says the place can be had.
 - The escape adds targets that are not places an item can be (`ESCAPE_TARGETS`): the guards and rats who carry keys, talking to Zelda, and taking her to the sanctuary. The last is the logic's `Zelda` event, and it needs `zelda_following`. Each is dropped once Zelda is rescued (`unless`). The sanctuary's chest waits for the rescue (`WAIT`). The sewers' secret room is given up at the rescue (`UNTIL`): the graph reaches the sewers only from the castle, through doors whose keys are spent by then. The unrandomized game keeps no flag for the mushroom's place, which only a seed sets, so on that game (a kit made with `vanilla`) the place counts as had once Link holds the mushroom (`UNFLAGGED`).
+- Some items can be seen long before they can be had (`SIGHTS`, issue 49). The lumberjacks' tree opens only once Agahnim is beaten, but the door north of their house is open from the start and leads to the foot of the cave below it, where the tree's item is in sight on its ledge, at the top edge of the picture. The target goes there and only looks (`Check(see=True)`, the `Seeing` task). The randomizer keeps the item a standing sprite is drawn as beside the sprite (`sprite_shows` in the [memory map](memory-map.md)), set once it has been on screen, and that is what is read: what a player sees there, never the seed's own table. What it is goes into the progress as a place seen, so the logic knows it, and the target is done. It is worth 2, so that it is taken on the way past, before the Lost Woods next door. It is dropped once Agahnim is beaten, and on the unrandomized game, which keeps nothing beside the sprite.
 
 A target is open when:
 - it is not done;
@@ -49,7 +50,7 @@ A place an item can be is worth 1, and freeing Zelda is worth 2. A fight is wort
 `Progress` keeps three things, written to `runs/progress/<the ROM's sha1, first 12>.json` after every check:
 
 - which file of the game the run plays in;
-- what each place a check was made at held;
+- what each place a check was made at held, and what each place seen but not had holds;
 - the targets given up on.
 
 The file is written whole and then moved into place, so a crash mid-write leaves the old one.

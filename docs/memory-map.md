@@ -84,6 +84,7 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `joypad_held_2` | `$7E00F2` | 1 | Buttons held: A 80, X 40, L 20, R 10 | `JOY1BALL` | yes |
 | `menu_step` | `$7E0200` | 1 | How far a menu has got; 4 while the item menu is open and takes input | `INTSUB` | yes |
 | `menu_cursor` | `$7E0202` | 1 | The item the menu's cursor is on: 1 to 20 in inventory order, 0 for none | `YSEL` | yes |
+| `sprite_shows` | `$7E0230` | 16 x 1 | On a randomizer seed only: the item each sprite that stands for one (a heart piece's, mostly) is drawn as, by its item id (itemids.py). The randomizer's own SpriteID table, set the first time the sprite is on screen. Seen on the real game to hold what the seed placed there | `-` | no |
 | `received_item` | `$7E02D8` | 1 | The item Link was last handed, from a chest, a person or the ground, by its item id (itemids.py). Set as it is handed over and left there after | `-` | no |
 | `bunny` | `$7E02E0` | 1 | 1 while Link is a bunny | `BUNNY` | no |
 | `cutscene` | `$7E02E4` | 1 | Not 0 while a cutscene holds Link still | `CUTSCENE` | yes |

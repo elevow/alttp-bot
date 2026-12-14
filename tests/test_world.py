@@ -23,6 +23,7 @@ from alttp_bot.world import (
     Clear,
     Edge,
     GraphError,
+    Hopping,
     Plan,
     Shifting,
     Unlocking,
@@ -317,6 +318,42 @@ def test_an_edge_can_run_into_rocks_first() -> None:
     assert "      run up into the rocks from (1592,1240)" in described.splitlines()
     with pytest.raises(GraphError, match="bonk takes where Link stands"):
         parse_graph(text.replace('to = "up"', 'to = "over"'))
+
+
+def test_an_edge_can_hop_off_a_ledge_first() -> None:
+    text = LOCKED.replace("{ unlock = 2 }", '{ hop = [1120, 4016], to = "up" }').replace(
+        'needs = ["small_key"]', "needs = []"
+    )
+    graph = parse_graph(text)
+    ledge = graph.edges[2]
+    assert ledge.first == (Hopping((1120, 4016), Button.UP),) and not ledge.unlocks
+    described = plan(graph.route("cave", "vault", [])).describe(graph)
+    assert "      hop up off the ledge from (1120,4016)" in described.splitlines()
+    with pytest.raises(GraphError, match="hop takes where Link stands"):
+        parse_graph(text.replace('to = "up"', 'to = "over"'))
+
+
+def test_with_zelda_the_way_up_keeps_clear_of_the_room_of_pits() -> None:
+    """Issue 46: up the corridor's stairs and along the upper level, past the room
+    of pits and the lower floor beyond, where the blue guards come back."""
+    graph = load_graph()
+    up = plan(graph.route("zelda_cell", "castle_upper", ["zelda_following", "small_key"]))
+    regions = [edge.target for edge in up.edges]
+    assert regions[3:] == [
+        "castle_cells_3",
+        "castle_cells_2_corner",
+        "castle_cells_1_corner",
+        "castle_cells_1_lower",
+        "castle_cells_1",
+        "castle_upper",
+    ]
+    assert up.edges[6].first == (Hopping((1120, 4016), Button.UP),)
+    # The way down is the way it was: the upper level leads only up.
+    down = plan(graph.route("castle_upper", "zelda_cell", ["small_key", "big_key"]))
+    assert "castle_cells_2" in [edge.target for edge in down.edges]
+    assert not {"castle_cells_2_corner", "castle_cells_1_corner"} & {
+        edge.target for edge in down.edges
+    }
 
 
 def test_the_bonk_rocks_cave_is_reached_from_the_west_and_needs_the_boots() -> None:
@@ -639,7 +676,7 @@ def test_the_command_line_lists_the_graph_and_plans_across_it(
     assert "links_house          room 0104     Link's house" in listing
     assert "    ok -> house_yard           by door 0" in listing
     assert "       -> castle_bridge        by edge right  needs zelda_rescued" in listing
-    assert "73 regions, 135 edges, 55 of them checked" in listing and "problem" not in listing
+    assert "76 regions, 140 edges, 55 of them checked" in listing and "problem" not in listing
 
     assert main(["graph", "route", "links_house", "throne_room", "--have", "sword, lamp"]) == 0
     steps = capsys.readouterr().out

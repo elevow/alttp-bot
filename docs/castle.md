@@ -22,6 +22,10 @@ The dungeon was walked in the game a room at a time, with a walkthrough the user
 | `castle_cells_5` | 0070 | A small room with two staircases, one back up and one down |
 | `castle_cells_6` | 0080 | The cell block: a green guard, the ball-and-chain trooper, three pots |
 | `zelda_cell` | 0080 | Behind the cell's gate, which is a big-key lock drawn with a chest's tiles. Zelda, and a chest |
+| `castle_cells_2_corner` | 0082 | Above the room of pits, a corner of its upper level, reached only from the corridor west |
+| `castle_cells_1_corner` | 0072 | North of that, a corner of the first floor down above its lower floor, with a ledge on its north side |
+
+**The way back up with Zelda** (issue 46) is not the way down. Once she is freed the blue guards come back in the room of pits and on the first floor down's lower floor, and the way down goes through both. A walkthrough says to take the stairs up to the upper level instead. In the corridor west (`castle_cells_3`), stairs in the middle of the north wall go up to a strip that runs east, above the room of pits, into its top-left corner. From there a passage goes north into a corner of the first floor down. That corner's north side is a ledge, and Link hops off it onto the lower floor, on the room's other layer, beside the stairs up to the walkway. The room of pits is passed by, and so is the long walk across the lower floor. The pathfinding takes an indoor ledge for a hop only downwards onto the other layer or towards a wall, so the graph says this one with `first = [{ hop = [1120, 4016], to = "up" }]`: Link stands there and walks north until he has been in the air and has come down (`Hop`). It goes one way only: the corners have no way up to them from below. On the game as it was sold, Link and Zelda went from her cell to the upper floor this way in 3,055 frames, and the old way took about 3,340. The old way's two edges had said 350 and 250 frames, about half what they take, and now say 550 and 650.
 
 Three things had to be added for that.
 

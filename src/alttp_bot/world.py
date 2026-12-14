@@ -52,6 +52,8 @@ def step_text(step: "Step") -> str:
         return f"bomb or run into wall {step.slot}"
     if isinstance(step, Bonking):
         return f"run {_SIDE_NAMES[step.way]} into the rocks from ({step.at[0]},{step.at[1]})"
+    if isinstance(step, Hopping):
+        return f"hop {_SIDE_NAMES[step.way]} off the ledge from ({step.at[0]},{step.at[1]})"
     if isinstance(step, Shifting):
         verb = "pull" if step.pull else "push"
         x, y = step.at
@@ -115,7 +117,18 @@ class Bonking:
     way: Button
 
 
-type Step = Clear | Unlocking | Shifting | Breaking | Bonking
+@dataclass(frozen=True)
+class Hopping:
+    """A ledge to hop off that the pathfinding does not take for one. Indoors it
+    hops only downwards onto the other layer, or towards a wall; the corner of
+    the castle dungeon's first floor down drops north onto the other layer.
+    Link stands at `at` and walks `way` until he has landed."""
+
+    at: Point
+    way: Button
+
+
+type Step = Clear | Unlocking | Shifting | Breaking | Bonking | Hopping
 """One thing to do before an edge can be taken."""
 
 _KEYS = ("small_key", "big_key")
@@ -515,6 +528,9 @@ def _edge(raw: Mapping[str, Any]) -> Edge:
         if isinstance(clear, dict) and "bonk" in clear:
             first.append(_bonking(clear, where))
             continue
+        if isinstance(clear, dict) and "hop" in clear:
+            first.append(_hopping(clear, where))
+            continue
         if (
             not isinstance(clear, dict)
             or len(clear) != 1
@@ -524,7 +540,7 @@ def _edge(raw: Mapping[str, Any]) -> Edge:
                 f"{where}: each thing to do first is {{lift = [x, y]}}, {{cut = ...}}, "
                 "{unlock = door number}, {gate = [x, y]}, {blast = door number}, "
                 '{push = [x, y], to = "up"} or {pull = ...}, with far = pixels if need be, '
-                'or {bonk = [x, y], to = "up"}'
+                'or {bonk = [x, y], to = "up"} or {hop = [x, y], to = "up"}'
             )
         ((verb, block),) = clear.items()
         if verb == "unlock":
@@ -560,6 +576,14 @@ def _bonking(raw: dict[str, Any], where: str) -> Bonking:
             f"{where}: bonk takes where Link stands and to = one of {', '.join(_SIDES)}"
         )
     return Bonking(_point(raw["bonk"], f"{where}'s bonk"), _SIDES[raw["to"]])
+
+
+def _hopping(raw: dict[str, Any], where: str) -> Hopping:
+    if set(raw) != {"hop", "to"} or raw["to"] not in _SIDES:
+        raise GraphError(
+            f"{where}: hop takes where Link stands and to = one of {', '.join(_SIDES)}"
+        )
+    return Hopping(_point(raw["hop"], f"{where}'s hop"), _SIDES[raw["to"]])
 
 
 def _shifting(raw: dict[str, Any], where: str) -> Shifting:

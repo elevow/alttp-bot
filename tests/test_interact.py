@@ -27,6 +27,7 @@ from alttp_bot.interact import (
     liftables,
     pickups,
 )
+from alttp_bot.items import Hop
 from alttp_bot.rooms import Side
 from alttp_bot.tiles import Terrain, TileGrid, TileReader, terrain
 from dumps import HOUSE_VALUES, state
@@ -283,6 +284,17 @@ def test_a_shift_walks_from_where_it_is_told_until_link_has_moved_far_enough() -
     play(game, action)
     assert action.problem is None and game.pushes == [Facing.RIGHT]
     assert (block.column, block.row) == (12, 10)
+
+
+def test_a_hop_that_never_leaves_the_ground_is_given_up() -> None:
+    """Issue 46: a hop walks on from its spot until Link has been in the air; on
+    flat floor he never is."""
+    game = ThingGame(ARENA, START)
+    x, y = corner(10, 10)
+    action = Hop((x, y), Facing.RIGHT)
+    reasons = play(game, action)
+    assert "hopping off the ledge" in reasons
+    assert action.problem == "Link did not hop off the ledge"
 
 
 def test_a_shift_that_moves_nothing_is_given_up() -> None:

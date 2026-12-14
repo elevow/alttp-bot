@@ -393,6 +393,18 @@ place = "room 0082"
 anchor = [1192, 4108]
 layer = 1
 
+[regions.castle_cells_2_corner]
+name = "the castle dungeon, the corner above the room of pits"
+place = "room 0082"
+anchor = [1072, 4152]
+layer = 0
+
+[regions.castle_cells_1_corner]
+name = "the castle dungeon, first floor down, the corner above its lower floor"
+place = "room 0072"
+anchor = [1064, 4024]
+layer = 0
+
 [regions.castle_cells_3]
 name = "the castle dungeon, the corridor west"
 place = "room 0081"
@@ -511,6 +523,11 @@ anchor = [1240, 344]
 name = "the cave under the lumberjacks' tree"
 place = "room 00E2"
 anchor = [1312, 7416]
+
+[regions.lumberjack_cave_foot]
+name = "the foot of the cave under the lumberjacks' tree"
+place = "room 00E2"
+anchor = [1424, 7600]
 
 [regions.lost_woods]
 name = "the Lost Woods"
@@ -714,7 +731,7 @@ from = "castle_cells_2"
 to = "castle_cells_1_lower"
 by = "edge"
 side = "up"
-frames = 250
+frames = 650
 checked = true
 
 [[edges]]
@@ -731,8 +748,43 @@ from = "castle_cells_3"
 to = "castle_cells_2"
 by = "edge"
 side = "right"
-frames = 350
+at = [1008, 4488]
+frames = 550
 checked = true
+
+# The way up with Zelda that keeps clear of the room of pits and the lower floor
+# beyond, where the blue guards come back once she is freed (issue 46): up the
+# stairs in the corridor's north wall to the upper level, east along it into the
+# corner above the pits, north into the corner above the first floor down, and
+# off its ledge onto the lower floor beside the stairs up to the walkway.
+
+[[edges]]
+from = "castle_cells_3"
+to = "castle_cells_2_corner"
+by = "edge"
+side = "right"
+at = [1008, 4200]
+frames = 550
+checked = false
+note = "Up the stairs in the north wall, and east along the upper level."
+
+[[edges]]
+from = "castle_cells_2_corner"
+to = "castle_cells_1_corner"
+by = "edge"
+side = "up"
+at = [1072, 4088]
+frames = 200
+checked = false
+
+[[edges]]
+from = "castle_cells_1_corner"
+to = "castle_cells_1_lower"
+by = "walk"
+first = [{ hop = [1120, 4016], to = "up" }]
+frames = 250
+checked = false
+note = "The ledge drops north onto the room's other layer, which the pathfinding does not take for a hop."
 
 [[edges]]
 from = "castle_cells_3"
@@ -996,6 +1048,27 @@ slot = 1
 frames = 900
 checked = false
 note = "Over the ledge into the second pool, down its stairs and out by the door at the bottom."
+
+# The door north of the house is open from the start, but leads only to the
+# cave's foot: the ledge the tree's item stands on is above it, out of reach
+# but in sight.
+
+[[edges]]
+from = "lumberjacks"
+to = "lumberjack_cave_foot"
+by = "entrance"
+at = [1344, 112]
+frames = 800
+checked = false
+note = "Walked by the collect journeys on the seeds, to see the tree's item (issue 49)."
+
+[[edges]]
+from = "lumberjack_cave_foot"
+to = "lumberjacks"
+by = "door"
+slot = 1
+frames = 300
+checked = false
 
 # --- The Lost Woods, west of the lumberjacks ---
 # The mushroom grows in a patch shut in by bushes. The thieves' hideout has two

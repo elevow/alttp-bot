@@ -842,6 +842,18 @@ RECEIVED_ITEM = _add(
     "The item Link was last handed, from a chest, a person or the ground, by its item id "
     "(itemids.py). Set as it is handed over and left there after",
 )
+SPRITE_SHOWS = _add(
+    "sprite_shows",
+    0x7E0230,
+    1,
+    "-",
+    "On a randomizer seed only: the item each sprite that stands for one (a heart piece's, "
+    "mostly) is drawn as, by its item id (itemids.py). The randomizer's own SpriteID table, "
+    "set the first time the sprite is on screen. Seen on the real game to hold what the "
+    "seed placed there",
+    count=SPRITE_SLOTS,
+)
+STANDING_ITEMS = frozenset({0xEA, 0xEB})  # the heart container and heart piece sprites
 ITEM_RECEIPT = 0x22  # the ancilla that holds an item up over Link as he is handed it
 FOLLOWER_ZELDA = 0x01  # seen on the real game once she was spoken to in her cell
 PROGRESS_ZELDA_RESCUED = 2  # seen on the real game once the priest had spoken in the sanctuary

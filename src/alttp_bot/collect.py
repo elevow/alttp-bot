@@ -113,6 +113,9 @@ class Target:
     last: bool = False
     """It is chosen only when nothing else can be: it ends a part of the game, and
     the way back may be shut after it (the sanctuary, at the end of the escape)."""
+    sees: str | None = None
+    """The logic's place it shows what is in, without having it. It is done once
+    that is known."""
 
 
 @dataclass(frozen=True)
@@ -236,7 +239,8 @@ class Progress:
     slot: int | None = None
     """The game's file the run plays in, 0 to 2, once one has been made."""
     seen: dict[str, str] = field(default_factory=dict)
-    """Each place a check has been made at, and what it held."""
+    """Each place a check has been made at, and what it held; and each place whose
+    item has been seen without being had, and what it is."""
     given_up: dict[str, int] = field(default_factory=dict)
     """Targets that failed too often, each with how many places had been seen
     then. One is tried again once more have been: what was in the way, or
@@ -351,6 +355,23 @@ ESCAPE_TARGETS = (
 """What the escape takes besides the places an item can be: the guards and rats
 who carry keys, talking to Zelda, and taking her to the sanctuary."""
 
+SIGHTS = (
+    Target(
+        "a look at the lumberjacks' tree",
+        Check("lumberjack_cave_foot", see=True),
+        needs=_RESCUED,
+        unless=("agahnim_defeated",),
+        worth=2.0,
+        sees="Lumberjack Tree",
+    ),
+)
+"""Items to be seen before they can be had (issue 49). The tree's is had only
+once Agahnim is beaten, so it is worth knowing early whether a seed has put
+something needed there: from the door north of the lumberjacks' house it can be
+seen on its ledge. It is worth more than a place, so that it is seen on the way past, before
+the Lost Woods next door. The unrandomized game is passed over: there the tree
+holds a heart piece, and nothing beside the sprite says so."""
+
 
 WAIT = {"Sanctuary": ("zelda_rescued",)}
 """Places held back until Link has these. The sanctuary's chest waits for Zelda's
@@ -383,8 +404,9 @@ def place_targets(locations: Iterable[Location]) -> tuple[Target, ...]:
 
 
 def all_targets(locations: Iterable[Location]) -> tuple[Target, ...]:
-    """Every target the loop has: the places, and what the escape takes besides."""
-    return (*place_targets(locations), *ESCAPE_TARGETS)
+    """Every target the loop has: the places, what the escape takes besides, and
+    the items to be seen."""
+    return (*place_targets(locations), *ESCAPE_TARGETS, *SIGHTS)
 
 
 @dataclass
@@ -413,7 +435,12 @@ class Collecting:
             target = named.get(find.check)
             if target is None:
                 continue
-            if target.place is not None and target.place in self.locations:
+            if target.sees is not None:
+                if find.items:
+                    location = self.locations.get(target.sees)
+                    self.progress.seen.setdefault(target.sees, item_found(find.items, location))
+                self.made.add(target.name)
+            elif target.place is not None and target.place in self.locations:
                 location = self.locations[target.place]
                 self.progress.seen[target.place] = item_found(find.items, location)
             else:
@@ -450,6 +477,9 @@ class Collecting:
             return True
         if any(name in holding for name in target.unless):
             return True
+        if target.sees is not None:
+            seen = target.sees in self.progress.seen or target.sees in had
+            return seen or target.name in self.made
         if target.place is not None:
             return target.place in had
         return target.name in self.made
@@ -466,6 +496,7 @@ class Collecting:
             target
             for target in self.targets
             if not self.done(target, had, holding)
+            and not (target.sees is not None and look.kit.vanilla)
             and (target.place is None or target.place in reach)
             and all(need in holding for need in target.needs)
             and (keep is None or target.place is None or self.logic.region_of[target.place] in keep)

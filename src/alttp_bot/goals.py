@@ -126,6 +126,8 @@ class Task:
         self.reason = "starting"
         self.have: frozenset[str] = frozenset()
         """Events of the world graph it has seen happen."""
+        self.shown: tuple[int, ...] = ()
+        """Items it saw and did not take, by their ids."""
 
     @property
     def heading(self) -> Point | None:
@@ -613,6 +615,75 @@ def pick_up(graph: WorldGraph, region: str) -> Goal:
         task=lambda look: Act(Drops(strict=True, ignore=FAIRIES)),
         needs=needs,
         budget=3000,
+        tries=2,
+        lasting=True,
+    )
+
+
+_SIGHT = 120  # frames to wait for a standing item to be drawn before giving up
+_SCREEN = (256, 224)  # the picture, in pixels
+_EDGE = 32
+"""How far beyond the picture a standing item is still in sight. From the cave's
+foot the tree's stands 16 pixels above the picture's top, and is drawn at its
+edge."""
+
+
+class Seeing(Task):
+    """Looks at an item standing in sight, without going to it: what it is drawn as.
+
+    On a randomizer seed the item a standing sprite shows is kept beside it
+    (`SPRITE_SHOWS`) once it has been drawn, so it is read when the sprite has
+    been on screen for a frame. That is what a player sees there, and no more:
+    the seed's own table is not read.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._frames = 0
+        self._drawn: dict[int, int] = {}
+
+    def update(self, look: Look) -> Button:
+        if look.kit.vanilla:
+            return self._fail("the unrandomized game keeps no item beside a standing sprite")
+        self._frames += 1
+        left, top = look.state.camera
+        width, height = _SCREEN
+        in_sight = [
+            sprite
+            for sprite in look.state.sprites
+            if sprite.kind in mm.STANDING_ITEMS
+            and left - _EDGE <= sprite.position.x < left + width + _EDGE
+            and top - _EDGE <= sprite.position.y < top + height + _EDGE
+        ]
+        for sprite in in_sight:
+            self._drawn[sprite.slot] = self._drawn.get(sprite.slot, 0) + 1
+        drawn = [slot for slot in sorted(self._drawn) if self._drawn[slot] > 1]
+        if drawn:
+            shows = mm.SPRITE_SHOWS.read_all(look.emulator)
+            items = tuple(shows[slot] for slot in drawn if shows[slot])
+            if items:
+                self.shown = items
+                self.done, self.reason = True, "seen what stands there"
+                return Button.NONE
+        if self._frames > _SIGHT:
+            return self._fail("no item stands in sight here")
+        self.reason = "looking for what stands here"
+        return Button.NONE
+
+
+def see_item(graph: WorldGraph, region: str) -> Goal:
+    """See what item stands in a region's room, from the region: one that is in
+    sight but out of reach, as on the ledge in the cave under the lumberjacks' tree."""
+    place = graph.region(region).place
+
+    def needs(look: Look) -> str | None:
+        return None if look.place == place else f"Link is in {look.place}, not {place}"
+
+    return Goal(
+        f"see what stands in {graph.region(region).name}",
+        task=lambda look: Seeing(),
+        needs=needs,
+        budget=600,
         tries=2,
         lasting=True,
     )
