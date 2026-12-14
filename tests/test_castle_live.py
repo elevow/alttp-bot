@@ -148,7 +148,7 @@ def test_with_bombs_or_the_boots_the_secret_rooms_chests_are_opened_on_the_way(
         abilities = emulator.read(mm.ABILITIES.address, 1)[0]
         emulator.poke(mm.ABILITIES.address, bytes([abilities | 0x04]))  # the run
     # Ten hearts, so that what is tested is the wall, not whether the fights on the
-    # way leave the two hearts the room is tried with (`SECRET_HEALTH`).
+    # way leave Link alive.
     emulator.poke(mm.MAX_HEALTH.address, bytes([80]))
     emulator.poke(mm.HEALTH.address, bytes([80]))
     emulator.step(Button.NONE, 2)

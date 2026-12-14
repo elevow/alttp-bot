@@ -24,7 +24,6 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from alttp_bot import memory_map as mm
-from alttp_bot.castle import SECRET_HEALTH
 from alttp_bot.goals import Goal, Handling, Look, go_to
 from alttp_bot.itemids import item_name
 from alttp_bot.itemlogic import Inventory, Logic
@@ -363,9 +362,6 @@ UNTIL = dict.fromkeys(_SECRET, _RESCUED)
 castle, through doors whose keys are spent by the time Zelda is rescued, so the
 secret room is tried on the way down or not at all."""
 
-HEALTH = dict.fromkeys(_SECRET, SECRET_HEALTH)
-"""Places tried only with this much health, as `Check.health` says."""
-
 UNFLAGGED = {"Mushroom": "powder"}
 """Places the unrandomized game keeps no flag for, each with the inventory slot
 that shows Link has had what is there. Only a randomizer seed flags them."""
@@ -376,7 +372,7 @@ def place_targets(locations: Iterable[Location]) -> tuple[Target, ...]:
     return tuple(
         Target(
             location.name,
-            replace(check, health=HEALTH.get(location.name, 0)),
+            check,
             location.name,
             needs=WAIT.get(location.name, ()),
             unless=UNTIL.get(location.name, ()),
@@ -470,7 +466,6 @@ class Collecting:
             target
             for target in self.targets
             if not self.done(target, had, holding)
-            and target.check.safe(look)
             and (target.place is None or target.place in reach)
             and all(need in holding for need in target.needs)
             and (keep is None or target.place is None or self.logic.region_of[target.place] in keep)

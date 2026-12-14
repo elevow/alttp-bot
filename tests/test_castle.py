@@ -7,7 +7,6 @@ from alttp_bot.castle import (
     CASTLE_CHECKS,
     ESCAPE_CHECKS,
     SANCTUARY_CHEST,
-    SECRET_HEALTH,
     escape,
 )
 from alttp_bot.goals import APPROACHES, Handling, Look
@@ -60,17 +59,7 @@ def test_the_way_out_needs_zelda_and_the_lamp_for_the_shelf() -> None:
     assert not isinstance(way, Blocked)
 
 
-def link_with(health: int) -> Look:
-    return cast(Look, SimpleNamespace(state=SimpleNamespace(link=SimpleNamespace(health=health))))
-
-
-def test_the_secret_room_is_tried_only_with_two_hearts_left() -> None:
+def test_the_secret_room_is_tried_whatever_links_health() -> None:
+    """Issue 48: with bombs or the boots, its chests are taken on the way through."""
     secret = [check for check in ESCAPE_CHECKS if check.region == "sewer_secret"]
-    assert len(secret) == 3
-    assert all(check.health == SECRET_HEALTH == 16 for check in secret)
-    assert all(check.safe(link_with(16)) and not check.safe(link_with(10)) for check in secret)
-    assert Check("sewer_key", chest=0).safe(link_with(1))
-
-
-def test_health_does_not_make_another_check() -> None:
-    assert Check("sewer_secret", chest=0, health=16) == Check("sewer_secret", chest=0)
+    assert secret == [Check("sewer_secret", chest=slot) for slot in range(3)]

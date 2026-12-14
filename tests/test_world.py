@@ -390,6 +390,28 @@ def test_kakariko_is_south_of_the_lost_woods_and_its_cracked_walls_need_bombs() 
     assert [edge.target for edge in back.edges][:2] == ["woods_south", "west_pond"]
 
 
+def test_kakariko_is_reached_from_links_house_by_road_and_not_through_the_castle() -> None:
+    """Issue 47: round the south, by the field's foot and the haunted grove."""
+    graph = load_graph()
+    road = [
+        "field_west",
+        "field_strip",
+        "grove_south",
+        "grove_corner",
+        "kakariko_south",
+        "kakariko",
+    ]
+    there = plan(graph.route("house_yard", "kakariko", []))
+    assert [edge.target for edge in there.edges] == road
+    assert all(edge.by == "edge" and not edge.needs for edge in there.edges)
+    back = plan(graph.route("kakariko", "house_yard", []))
+    assert [edge.target for edge in back.edges] == [*road[-2::-1], "house_yard"]
+    # Put back at the castle's door after dying in the sewers, Link walks out.
+    out = plan(graph.route("castle_steps", "kakariko", ["sword", "zelda_rescued"]))
+    assert [edge.target for edge in out.edges][-7:] == ["house_yard", *road]
+    assert not {"sewer_key", "sewer_levers"} & {edge.target for edge in out.edges}
+
+
 def test_an_edge_can_push_or_pull_something_first() -> None:
     pushed = parse_graph(LOCKED.replace("{ unlock = 2 }", '{ push = [716, 2608], to = "right" }'))
     assert pushed.edges[2].first == (Shifting((716, 2608), Button.RIGHT),)
@@ -617,7 +639,7 @@ def test_the_command_line_lists_the_graph_and_plans_across_it(
     assert "links_house          room 0104     Link's house" in listing
     assert "    ok -> house_yard           by door 0" in listing
     assert "       -> castle_bridge        by edge right  needs zelda_rescued" in listing
-    assert "69 regions, 125 edges, 55 of them checked" in listing and "problem" not in listing
+    assert "73 regions, 135 edges, 55 of them checked" in listing and "problem" not in listing
 
     assert main(["graph", "route", "links_house", "throne_room", "--have", "sword, lamp"]) == 0
     steps = capsys.readouterr().out
@@ -627,7 +649,8 @@ def test_the_command_line_lists_the_graph_and_plans_across_it(
     )
 
     assert main(["graph", "route", "links_house", "throne_room"]) == 1
-    assert "without: sword" in capsys.readouterr().out
+    blocked = capsys.readouterr().out
+    assert "without: " in blocked and "sword" in blocked.split("without: ")[1].strip().split(", ")
     assert main(["graph", "route", "links_house", "the_moon"]) == 1
     assert "no region called 'the_moon'" in capsys.readouterr().err
 

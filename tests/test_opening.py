@@ -309,18 +309,6 @@ def test_chests_come_after_fights_and_talks_unless_every_chest_is_asked_for() ->
     assert names(every, look)[1] == "open chest 0 in the castle dungeon, first floor down"
 
 
-def test_a_check_that_wants_more_health_than_link_has_is_passed_over() -> None:
-    checks = (
-        Check("castle_cells_1", fight=True, health=16),
-        Check("castle_cells_1", chest=0),
-    )
-    goal = find(GRAPH, "zelda_following", checks, Finds(), every_chest=True)
-    assert names(goal, looking("castle_cells_1", health=10))[1] == (
-        "open chest 0 in the castle dungeon, first floor down"
-    )
-    assert names(goal, looking("castle_cells_1", health=16))[1].startswith("fight what is")
-
-
 def test_a_chest_is_opened_when_nothing_else_is_left() -> None:
     checks = (Check("castle_cells_1", chest=0), Check("castle_cells_1", fight=True))
     fought = checks[1].goal(GRAPH).name

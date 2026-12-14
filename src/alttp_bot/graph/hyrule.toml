@@ -587,6 +587,26 @@ name = "the room behind the cracked wall in the chicken house"
 place = "room 0108"
 anchor = [4432, 8600]
 
+[regions.kakariko_south]
+name = "the road south of Kakariko"
+place = "overworld 29"
+anchor = [976, 2944]
+
+[regions.grove_corner]
+name = "the corner south-west of the haunted grove"
+place = "overworld 2A"
+anchor = [1096, 3024]
+
+[regions.grove_south]
+name = "the ground south of the haunted grove"
+place = "overworld 32"
+anchor = [1184, 3280]
+
+[regions.field_strip]
+name = "the strip below the field west of Link's house"
+place = "overworld 33"
+anchor = [1616, 3280]
+
 [regions.graveyard]
 name = "the graveyard"
 place = "overworld 14"
@@ -1236,6 +1256,93 @@ from = "chicken_house_back"
 to = "chicken_house"
 by = "walk"
 frames = 400
+checked = false
+
+# --- Kakariko by road, from Link's house ---
+# The field west of the house is walled to the west, and so is the haunted grove
+# to the east. The road goes round the south: down a strip at the field's
+# foot, west, up through a gap at the grove's south-west corner, and west again
+# to the road that runs up into the village. Each side crossed has one opening
+# that Link can reach.
+
+[[edges]]
+from = "field_west"
+to = "field_strip"
+by = "edge"
+side = "down"
+frames = 500
+checked = false
+
+[[edges]]
+from = "field_strip"
+to = "field_west"
+by = "edge"
+side = "up"
+frames = 500
+checked = false
+
+[[edges]]
+from = "field_strip"
+to = "grove_south"
+by = "edge"
+side = "left"
+frames = 300
+checked = false
+
+[[edges]]
+from = "grove_south"
+to = "field_strip"
+by = "edge"
+side = "right"
+frames = 500
+checked = false
+
+[[edges]]
+from = "grove_south"
+to = "grove_corner"
+by = "edge"
+side = "up"
+frames = 400
+checked = false
+
+[[edges]]
+from = "grove_corner"
+to = "grove_south"
+by = "edge"
+side = "down"
+frames = 300
+checked = false
+
+[[edges]]
+from = "grove_corner"
+to = "kakariko_south"
+by = "edge"
+side = "left"
+frames = 300
+checked = false
+
+[[edges]]
+from = "kakariko_south"
+to = "grove_corner"
+by = "edge"
+side = "right"
+frames = 200
+checked = false
+
+[[edges]]
+from = "kakariko_south"
+to = "kakariko"
+by = "edge"
+side = "up"
+frames = 700
+checked = false
+
+[[edges]]
+from = "kakariko"
+to = "kakariko_south"
+by = "edge"
+side = "down"
+frames = 1200
 checked = false
 
 # --- East to the palace ---
