@@ -30,6 +30,7 @@ print(battle.report)  # {'swings': 3, 'arrows': 0, 'lost': 0, 'used': ['sword'],
 | red eyegore | bow | in line along a row or column, from a distance | no | Three arrows. Seventeen swings of the sword did nothing. |
 | rolling cannonball | none | keep away | yes | It cannot be hurt. Keep out of its lane. |
 | octorok | sword | any side | no | One hit. |
+| armos statue | sword | any side | no | Four hits with the first sword, each knocking it back. The statues on the path to the Eastern Palace stand where Link has to pass. |
 | buzzblob | bow | in line along a row or column, from a distance | no | One arrow. A sword hit shocks Link and does it no harm: never the sword. |
 
 - **Weapon** is what to fight it with, best first. `weapon(state, kind)` gives the first one Link can use now: the sword if he has one, the bow if he has it and an arrow. If he has none of them, it gives `None`, and the enemy is kept away from.

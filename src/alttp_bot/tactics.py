@@ -98,6 +98,14 @@ TACTICS: tuple[Tactic, ...] = (
     Tactic("rolling cannonball", (0x50,), (), None, "It cannot be hurt. Keep out of its lane."),
     Tactic("octorok", (0x08, 0x0A), _SWORD, Angle.ANY, "One hit."),
     Tactic(
+        "armos statue",
+        (0x51,),
+        _SWORD,
+        Angle.ANY,
+        "Four hits with the first sword, each knocking it back. The statues on the "
+        "path to the Eastern Palace stand where Link has to pass.",
+    ),
+    Tactic(
         "buzzblob",
         (0x0D,),
         _BOW,

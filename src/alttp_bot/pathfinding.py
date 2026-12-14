@@ -376,8 +376,12 @@ class NavGrid:
             self._add_layer_hops(layer, indoors)
 
     def _landing(self, layer: int, index: int, step: Point) -> int | None:
-        """The first node on a layer past a ledge, going one way from a node's tile."""
-        nodes, width = self._nodes[layer], self.width
+        """The first node on a layer past a ledge, going one way from a node's tile.
+
+        None if Link would come down in deep water first: off a ledge above a
+        river he falls in, and without flippers is put back where he started.
+        """
+        nodes, raw, width = self._nodes[layer], self.grid.layers[layer], self.width
         column, row = index % width, index // width
         for distance in range(BODY + 1, _HOP_REACH):
             c, r = column + step[0] * distance, row + step[1] * distance
@@ -385,6 +389,9 @@ class NavGrid:
                 return None
             if nodes[r * width + c]:
                 return layer * self._size + r * width + c
+            under = ((c, r), (c + 1, r)) if step[1] else ((c, r), (c, r + 1))
+            if any(terrain(raw[y * width + x]) is Terrain.DEEP_WATER for x, y in under):
+                return None
         return None
 
     def _add_layer_hops(self, layer: int, indoors: bool) -> None:

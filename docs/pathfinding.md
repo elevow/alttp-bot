@@ -48,7 +48,7 @@ Three things join places that are not side by side. Each becomes its own leg of 
 
 **Stairs the game walks Link over.** Some carry him to the room's [other layer](tiles.md#rooms-with-two-layers), and some leave him on the same one. The game takes him as soon as he is a pixel onto them and lets go one tile clear of the far end. So a route stops one tile short, the stairs leg holds the direction until the game takes over, and the next leg starts from wherever he comes out. A stair is used only if there is somewhere to stand at both ends, on the right layers.
 
-**Ledges outdoors.** A ledge is a one-way step from the place above it to the first place Link fits below it. He has to lean on a ledge for about 20 frames before he jumps.
+**Ledges outdoors.** A ledge is a one-way step from the place above it to the first place Link fits below it. He has to lean on a ledge for about 20 frames before he jumps. A ledge with deep water below it before any such place is not a way down: Link would come down in the water, and without the flippers the game puts him back where he jumped from. Above the river east of the castle the first place he fits is across the river, 120 pixels on, and before this the plan hopped there.
 
 **Stairs Link walks himself** are just slow floor.
 

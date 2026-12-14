@@ -385,6 +385,28 @@ def test_an_outdoor_ledge_is_a_one_way_hop() -> None:
     assert other.plan(place(2, 1), at(2, 6)) is None
 
 
+RIVER = """
+##########
+#........#
+#........#
+#vvvvvv..#
+#######..#
+#~~~~~~..#
+#######..#
+#........#
+#........#
+##########
+"""
+
+
+def test_a_ledge_above_deep_water_is_not_hopped() -> None:
+    # As above the river east of the castle: Link would come down in the water.
+    nav = NavGrid(outdoors(RIVER))
+    down = nav.plan(place(2, 1), at(2, 7))
+    assert kinds(down) == [LegKind.WALK]
+    assert down is not None and down.frames > 60
+
+
 def test_an_indoor_ledge_with_a_wall_past_it_is_hopped_from_its_side() -> None:
     # Indoors the tile says only that the edge runs east to west, so either type
     # is jumped off southward; the wall past it says which side is the high one.

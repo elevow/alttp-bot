@@ -633,8 +633,20 @@ name = "the ground north-east of the castle"
 place = "overworld 15"
 
 [regions.castle_bridge]
-name = "the bridge east of the castle"
+name = "the river east of the castle"
 place = "overworld 1D"
+
+[regions.moat_east]
+name = "the ground south of the river east of the castle"
+place = "overworld 25"
+
+[regions.house_east]
+name = "the ground east of Link's house"
+place = "overworld 2D"
+
+[regions.palace_road]
+name = "the road south of the Eastern Palace"
+place = "overworld 2E"
 
 [regions.palace_grounds]
 name = "the grounds of the Eastern Palace"
@@ -1439,35 +1451,109 @@ by = "edge"
 side = "down"
 
 [[edges]]
-from = "castle_approach"
+from = "castle_bridge"
+to = "river_bend"
+by = "edge"
+side = "up"
+at = [2720, 1528]
+frames = 450
+
+# --- East of Link's house (issue 52) ---
+# The castle's grounds have no way east on foot: the moat runs down their east
+# side, and the one gap, east of the courtyard, is shut by a big rock. The river
+# east of the castle (overworld 1D) is crossed only by its east bank, down into
+# 25 and on to 2D, east of Link's house. The road to the Eastern Palace goes
+# from 2D east into 2E and up.
+
+[[edges]]
+from = "castle_bridge"
+to = "moat_east"
+by = "edge"
+side = "down"
+at = [2728, 2024]
+frames = 500
+
+[[edges]]
+from = "moat_east"
 to = "castle_bridge"
 by = "edge"
-side = "right"
-needs = ["zelda_rescued"]
-note = "Guards turn Link back here until Zelda is safe."
+side = "up"
+at = [2728, 2040]
+frames = 350
 
 [[edges]]
-from = "castle_bridge"
-to = "castle_approach"
+from = "moat_east"
+to = "house_east"
+by = "edge"
+side = "down"
+at = [2800, 2536]
+frames = 350
+
+[[edges]]
+from = "house_east"
+to = "moat_east"
+by = "edge"
+side = "up"
+at = [2800, 2552]
+frames = 400
+
+[[edges]]
+from = "house_yard"
+to = "house_east"
+by = "edge"
+side = "right"
+at = [2544, 2944]
+frames = 350
+needs = ["zelda_rescued"]
+note = "Guards turn Link back until Zelda is safe."
+
+[[edges]]
+from = "house_east"
+to = "house_yard"
 by = "edge"
 side = "left"
+at = [2560, 2944]
+frames = 300
 
 [[edges]]
-from = "castle_bridge"
-to = "palace_grounds"
+from = "house_east"
+to = "palace_road"
 by = "edge"
 side = "right"
+at = [3056, 2704]
+frames = 460
+
+[[edges]]
+from = "palace_road"
+to = "house_east"
+by = "edge"
+side = "left"
+at = [3072, 2704]
+frames = 450
+
+[[edges]]
+from = "palace_road"
+to = "palace_grounds"
+by = "edge"
+side = "up"
+at = [3200, 2552]
+frames = 150
 
 [[edges]]
 from = "palace_grounds"
-to = "castle_bridge"
+to = "palace_road"
 by = "edge"
-side = "left"
+side = "down"
+at = [3200, 2536]
+frames = 600
 
 [[edges]]
 from = "palace_grounds"
 to = "palace_lobby"
 by = "entrance"
+at = [3920, 1568]
+frames = 1900
+note = "Up the grounds from the road in the south; the nearer door, west, is a house."
 
 [[edges]]
 from = "palace_lobby"

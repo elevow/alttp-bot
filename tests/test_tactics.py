@@ -47,6 +47,7 @@ LISTED = {
     "red eyegore": (0x84,),
     "rolling cannonball": (0x50,),
     "octorok": (0x08, 0x0A),
+    "armos statue": (0x51,),
     "buzzblob": (0x0D,),
 }
 
