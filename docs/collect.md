@@ -56,7 +56,7 @@ The file is written whole and then moved into place, so a crash mid-write leaves
 
 What Link *has* is not kept there. It is read from the game's save data, by the flags of the [location table](locations.md). The game saves only when Link dies and continues, or when the player saves and quits. A crash loses what was had since then, but what was *seen* is kept. So after a crash, the next `collect` powers on and goes on in the same file. The checks the game lost are made again, while the logic already knows what they hold.
 
-A target that fails twice is given up. It is tried again once a new place has been seen, since what was in the way or missing may not be any more.
+A target that fails twice is given up, whether the check failed or the way to it: the way there and the check are one goal. It is tried again once a new place has been seen, since what was in the way or missing may not be any more.
 
 ## Without the game
 
@@ -78,7 +78,7 @@ After go-mode it makes only checks in Agahnim's tower and Ganon's tower, then th
 
 ## What falls short
 
-- **The bar of issue 35 is not met yet.** On a seed, spheres 1 and 2 are about 50 to 90 places across the light world, Death Mountain and the first dungeons. The graph can walk to 15 of them: the castle, the sewers and the sanctuary, the bonk rocks' cave west of it, which waits for the boots, the cave under the lumberjacks' tree, which waits for the boots and Agahnim's defeat, and the mushroom and the thieves' hideout in the Lost Woods, which need nothing. The loop reads that defeat from the game's story value, as it does Zelda's rescue. Everything else waits on overworld travel (#28), the dungeon solver (#29) and the world content (#36). The loop takes new places as soon as the location table gives them a region.
+- **The bar of issue 35 is not met yet.** On a seed, spheres 1 and 2 are about 50 to 90 places across the light world, Death Mountain and the first dungeons. The graph can walk to 27 of them: the castle, the sewers and the sanctuary, the bonk rocks' cave west of it, which waits for the boots, the cave under the lumberjacks' tree, which waits for the boots and Agahnim's defeat, the mushroom and the thieves' hideout in the Lost Woods, which need nothing, and Kakariko's twelve: the tavern, the well, Blind's hideout and the chicken house, three of them behind walls that wait for bombs. The loop reads that defeat from the game's story value, as it does Zelda's rescue. Everything else waits on overworld travel (#28), the dungeon solver (#29) and the world content (#36). The loop takes new places as soon as the location table gives them a region.
 - **No dungeon solver.** Dungeon places are targets like any other. Nothing yet plans keys and doors inside a dungeon (#29).
 - **Small keys.** The logic counts the keys found at places. The keys guards drop are not in the logic, and the graph counts only the keys held now. A key spent on one door can leave a route the graph planned without its key, as when the bot reached a sewer door after spending the rats' key elsewhere. The loop gets past it by choosing again.
 - **Worth is flat.** Places are not weighed by what they are likely to hold. Big chests and bosses, which more often hold major items, could be worth more.

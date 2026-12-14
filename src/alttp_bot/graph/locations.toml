@@ -1019,6 +1019,7 @@ address = 0xE97A
 [[locations]]
 name = "Kakariko Tavern"
 area = "Light World"
+region = "tavern_back"
 kind = "chest"
 room = 0x103
 chest = 0
@@ -1028,6 +1029,7 @@ address = 0xE9CE
 [[locations]]
 name = "Chicken House"
 area = "Light World"
+region = "chicken_house_back"
 kind = "chest"
 room = 0x108
 chest = 0
@@ -1037,6 +1039,7 @@ address = 0xE9E9
 [[locations]]
 name = "Kakariko Well - Top"
 area = "Light World"
+region = "well_top"
 kind = "chest"
 room = 0x2F
 chest = 0
@@ -1046,6 +1049,7 @@ address = 0xEA8E
 [[locations]]
 name = "Kakariko Well - Left"
 area = "Light World"
+region = "well"
 kind = "chest"
 room = 0x2F
 chest = 1
@@ -1055,6 +1059,7 @@ address = 0xEA91
 [[locations]]
 name = "Kakariko Well - Middle"
 area = "Light World"
+region = "well"
 kind = "chest"
 room = 0x2F
 chest = 2
@@ -1064,6 +1069,7 @@ address = 0xEA94
 [[locations]]
 name = "Kakariko Well - Right"
 area = "Light World"
+region = "well"
 kind = "chest"
 room = 0x2F
 chest = 3
@@ -1073,6 +1079,7 @@ address = 0xEA97
 [[locations]]
 name = "Kakariko Well - Bottom"
 area = "Light World"
+region = "well"
 kind = "chest"
 room = 0x2F
 chest = 4
@@ -1082,6 +1089,7 @@ address = 0xEA9A
 [[locations]]
 name = "Blind's Hideout - Top"
 area = "Light World"
+region = "blinds_top"
 kind = "chest"
 room = 0x11D
 chest = 0
@@ -1091,6 +1099,7 @@ address = 0xEB0F
 [[locations]]
 name = "Blind's Hideout - Left"
 area = "Light World"
+region = "blinds_chests"
 kind = "chest"
 room = 0x11D
 chest = 1
@@ -1100,6 +1109,7 @@ address = 0xEB12
 [[locations]]
 name = "Blind's Hideout - Right"
 area = "Light World"
+region = "blinds_chests"
 kind = "chest"
 room = 0x11D
 chest = 2
@@ -1109,6 +1119,7 @@ address = 0xEB15
 [[locations]]
 name = "Blind's Hideout - Far Left"
 area = "Light World"
+region = "blinds_chests"
 kind = "chest"
 room = 0x11D
 chest = 3
@@ -1118,6 +1129,7 @@ address = 0xEB18
 [[locations]]
 name = "Blind's Hideout - Far Right"
 area = "Light World"
+region = "blinds_chests"
 kind = "chest"
 room = 0x11D
 chest = 4

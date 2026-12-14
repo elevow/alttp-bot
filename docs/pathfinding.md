@@ -115,7 +115,7 @@ It plans again:
 
 - **when the tiles change.** A new grid with the same tiles in it does not count.
 - **when a box to avoid moves onto the way ahead**, at once. If the way already had to go through one, it looks again every 15 frames in case a better way has opened.
-- **after stairs, a hop, or a hit**, from wherever the game leaves Link.
+- **after stairs, a hop, or a hit**, from wherever the game leaves Link. Some stairs the tiles say the game carries Link over, he walks himself, as in Kakariko's well. Then the game never takes him, and once he is at or past the far end the stairs leg stops and the navigator plans again from there. Leaning on, he walked out of the room's doorway.
 - **when a walk is blocked.** Any box to avoid that Link is up against at that moment counts as solid for the next 3 seconds or until it moves, so the next plan goes round it.
 
 A walk blocked again in the same place is dealt with step by step: back off, read the tiles again, take the place for a wall, and at last give up. [Getting unstuck](recovery.md) has the whole of it.

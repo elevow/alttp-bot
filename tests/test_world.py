@@ -363,7 +363,31 @@ def test_the_lost_woods_are_west_of_the_lumberjacks_and_need_nothing() -> None:
     assert [edge.target for edge in down.edges] == ["lost_woods", "woods_hideout_top"]
     assert down.edges[-1].first == (Clear((768, 512)), Clear((768, 528)))
     out = plan(graph.route("woods_hideout_top", "sanctuary_yard", []))
-    assert [edge.target for edge in out.edges][:3] == ["woods_hideout", "lost_woods", "lumberjacks"]
+    assert [edge.target for edge in out.edges][:3] == ["woods_hideout", "lost_woods", "woods_south"]
+
+
+def test_kakariko_is_south_of_the_lost_woods_and_its_cracked_walls_need_bombs() -> None:
+    """Issue 43: the tavern's back door, the well dropped into from the ledge
+    above, the pushes round Blind's chests, and three walls a bomb opens."""
+    graph = load_graph()
+    there = plan(graph.route("sanctuary_yard", "kakariko", []))
+    assert [edge.target for edge in there.edges][-3:] == ["lost_woods", "woods_south", "kakariko"]
+    well = plan(graph.route("kakariko", "well", []))
+    assert [(edge.by, edge.at) for edge in well.edges] == [("hole", (88, 1736))]
+    chests = plan(graph.route("kakariko", "blinds_chests", []))
+    assert [edge.target for edge in chests.edges] == [
+        "blinds_entry",
+        "blinds_hideout",
+        "blinds_chests",
+    ]
+    pushes = chests.edges[-1].first
+    assert len(pushes) == 7 and all(isinstance(step, Shifting) for step in pushes)
+    for top in ("well_top", "blinds_top", "chicken_house_back"):
+        assert isinstance(graph.route("kakariko", top, []), Blocked)
+        opened = plan(graph.route("kakariko", top, ["bombs"])).edges[-1]
+        assert opened.first[0] == Breaking(0)
+    back = plan(graph.route("kakariko", "sanctuary_yard", []))
+    assert [edge.target for edge in back.edges][:2] == ["woods_south", "west_pond"]
 
 
 def test_an_edge_can_push_or_pull_something_first() -> None:
@@ -575,7 +599,7 @@ def test_the_command_line_lists_the_graph_and_plans_across_it(
     assert "links_house          room 0104     Link's house" in listing
     assert "    ok -> house_yard           by door 0" in listing
     assert "       -> castle_bridge        by edge right  needs zelda_rescued" in listing
-    assert "58 regions, 103 edges, 55 of them checked" in listing and "problem" not in listing
+    assert "69 regions, 125 edges, 55 of them checked" in listing and "problem" not in listing
 
     assert main(["graph", "route", "links_house", "throne_room", "--have", "sword, lamp"]) == 0
     steps = capsys.readouterr().out

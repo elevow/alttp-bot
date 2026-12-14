@@ -532,6 +532,61 @@ name = "the top of the thieves' hideout, under the hole"
 place = "room 00E1"
 anchor = [880, 7360]
 
+[regions.woods_south]
+name = "the path south of the Lost Woods"
+place = "overworld 11"
+anchor = [904, 1032]
+
+[regions.kakariko]
+name = "Kakariko Village"
+place = "overworld 18"
+anchor = [840, 1544]
+
+[regions.blinds_entry]
+name = "the hall at the top of Blind's hideout"
+place = "room 0119"
+anchor = [4856, 9152]
+
+[regions.blinds_hideout]
+name = "Blind's hideout, among the chests"
+place = "room 011D"
+anchor = [6856, 9024]
+
+[regions.blinds_chests]
+name = "Blind's hideout, with the blocks pushed clear of the chests"
+place = "room 011D"
+anchor = [6880, 9144]
+
+[regions.blinds_top]
+name = "the room behind the cracked wall in Blind's hideout"
+place = "room 011D"
+anchor = [6896, 8784]
+
+[regions.tavern_back]
+name = "the tavern's back room"
+place = "room 0103"
+anchor = [1656, 8256]
+
+[regions.well]
+name = "the bottom of Kakariko's well, among its chests"
+place = "room 002F"
+anchor = [7776, 1424]
+
+[regions.well_top]
+name = "the passage behind the cracked wall in Kakariko's well"
+place = "room 002F"
+anchor = [7792, 1104]
+
+[regions.chicken_house]
+name = "the chicken house"
+place = "room 0108"
+anchor = [4216, 8640]
+
+[regions.chicken_house_back]
+name = "the room behind the cracked wall in the chicken house"
+place = "room 0108"
+anchor = [4432, 8600]
+
 [regions.graveyard]
 name = "the graveyard"
 place = "overworld 14"
@@ -993,6 +1048,194 @@ to = "lost_woods"
 by = "door"
 slot = 1
 frames = 300
+checked = false
+
+# --- Kakariko, south of the Lost Woods ---
+
+[[edges]]
+from = "lost_woods"
+to = "woods_south"
+by = "edge"
+side = "down"
+at = [904, 1000]
+frames = 500
+checked = false
+
+[[edges]]
+from = "woods_south"
+to = "kakariko"
+by = "edge"
+side = "down"
+at = [792, 1512]
+frames = 500
+checked = false
+
+[[edges]]
+from = "kakariko"
+to = "woods_south"
+by = "edge"
+side = "up"
+at = [792, 1528]
+frames = 500
+checked = false
+
+[[edges]]
+from = "woods_south"
+to = "west_pond"
+by = "edge"
+side = "right"
+at = [1008, 1136]
+frames = 600
+checked = false
+
+[[edges]]
+from = "kakariko"
+to = "blinds_entry"
+by = "entrance"
+at = [512, 1696]
+frames = 600
+checked = false
+
+[[edges]]
+from = "blinds_entry"
+to = "kakariko"
+by = "door"
+slot = 0
+frames = 300
+checked = false
+
+[[edges]]
+from = "blinds_entry"
+to = "blinds_hideout"
+by = "stairs"
+frames = 400
+checked = false
+
+[[edges]]
+from = "blinds_hideout"
+to = "blinds_entry"
+by = "stairs"
+frames = 400
+checked = false
+
+[[edges]]
+from = "blinds_hideout"
+to = "blinds_chests"
+by = "walk"
+first = [
+    { push = [6864, 9096], to = "down", far = 16 },
+    { push = [6944, 9096], to = "down", far = 16 },
+    { push = [6944, 9112], to = "left", far = 16 },
+    { push = [6912, 9064], to = "down", far = 16 },
+    { push = [6912, 9080], to = "left", far = 16 },
+    { push = [6896, 9096], to = "down", far = 16 },
+    { push = [6896, 9112], to = "left", far = 16 },
+]
+frames = 1500
+checked = false
+note = "Seven pushes, found by a search over the blocks, leave Link a way below each of the four chests."
+
+[[edges]]
+from = "blinds_chests"
+to = "blinds_hideout"
+by = "walk"
+frames = 300
+checked = false
+
+[[edges]]
+from = "blinds_hideout"
+to = "blinds_top"
+by = "walk"
+first = [{blast = 0}, { lift = [6896, 8832] }, { lift = [6896, 8816] }, { lift = [6896, 8800] }]
+needs = [["bombs"]]
+frames = 600
+checked = false
+
+[[edges]]
+from = "blinds_top"
+to = "blinds_hideout"
+by = "walk"
+frames = 400
+checked = false
+
+[[edges]]
+from = "kakariko"
+to = "tavern_back"
+by = "entrance"
+at = [640, 2320]
+frames = 600
+checked = false
+
+[[edges]]
+from = "tavern_back"
+to = "kakariko"
+by = "door"
+slot = 0
+frames = 300
+checked = false
+
+[[edges]]
+from = "kakariko"
+to = "well"
+by = "hole"
+at = [88, 1736]
+frames = 600
+checked = false
+
+[[edges]]
+from = "well"
+to = "kakariko"
+by = "door"
+slot = 1
+frames = 900
+checked = false
+
+[[edges]]
+from = "well"
+to = "well_top"
+by = "walk"
+first = [{blast = 0}, { lift = [7792, 1168] }, { lift = [7792, 1136] }]
+needs = [["bombs"]]
+frames = 600
+checked = false
+
+[[edges]]
+from = "well_top"
+to = "well"
+by = "walk"
+frames = 400
+checked = false
+
+[[edges]]
+from = "kakariko"
+to = "chicken_house"
+by = "entrance"
+at = [384, 2192]
+frames = 600
+checked = false
+
+[[edges]]
+from = "chicken_house"
+to = "kakariko"
+by = "door"
+slot = 1
+frames = 300
+checked = false
+
+[[edges]]
+from = "chicken_house"
+to = "chicken_house_back"
+by = "walk"
+first = [{blast = 0}]
+needs = [["bombs"]]
+frames = 600
+checked = false
+
+[[edges]]
+from = "chicken_house_back"
+to = "chicken_house"
+by = "walk"
+frames = 400
 checked = false
 
 # --- East to the palace ---

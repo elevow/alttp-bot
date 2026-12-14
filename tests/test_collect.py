@@ -15,6 +15,7 @@ from alttp_bot.collect import (
     Target,
     all_targets,
     choose,
+    collect,
     fights_first,
     finishing,
     go_mode,
@@ -26,7 +27,7 @@ from alttp_bot.collect import (
 )
 from alttp_bot.config import load_config
 from alttp_bot.emulator import Emulator
-from alttp_bot.goals import Kit, Look
+from alttp_bot.goals import Goal, Handling, Kit, Look
 from alttp_bot.itemids import ITEM_IDS
 from alttp_bot.itemlogic import Inventory, load_logic, read_seed
 from alttp_bot.locations import load_locations, spoiler_for
@@ -275,6 +276,27 @@ def test_what_checks_gave_is_written_into_the_progress(tmp_path: Path) -> None:
     assert Progress.load(path, "abc").seen == work.progress.seen
     work.note_finds()  # each find is noted once
     assert work.made == {"sewer rats"}
+
+
+def test_a_check_whose_way_there_keeps_failing_is_given_up() -> None:
+    """In Kakariko's well, a wall Link could not open stopped the way to the top
+    chest, and the loop chose that chest again and again."""
+    work = Collecting(LOGIC, GRAPH, (target("c"),), {}, Progress("x"))
+    look = Look(cast(Emulator, Blank()), state(), None, Kit(TileReader(), GRAPH))
+    look.region = "a"  # Link is in a
+    loop = collect(work)
+    assert callable(loop.parts)
+    there, again = loop.parts(look)
+    assert [part.name for part in cast(tuple[Goal, ...], there.parts)] == [
+        "go to c",
+        "open chest 0 in c",
+    ]
+    assert again.name == loop.name
+    assert there.on_fail is not None
+    assert there.on_fail(look, "no way", 1) is Handling.RETRY
+    assert not work.progress.gave_up("chest in c")
+    assert there.on_fail(look, "no way", 2) is Handling.SKIP
+    assert work.progress.gave_up("chest in c")
 
 
 def test_every_place_the_graph_reaches_is_a_target() -> None:

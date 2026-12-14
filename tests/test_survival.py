@@ -36,7 +36,7 @@ from dumps import (
 )
 from fightgame import HEART_SHAPE, SHAPE, Enemy, FightGame
 from test_combat import ARENA, MIDDLE
-from test_pathfinding import at, room, walls_of
+from test_pathfinding import LEDGE, at, place, room, walls_of
 from test_threat import CORRIDOR
 
 type Box = tuple[int, int, int, int]
@@ -225,6 +225,22 @@ def test_a_heart_there_is_no_way_to_is_left() -> None:
     forager = Forager()
     play(game, forager, grid, 300)
     assert forager.done and forager.gained == 0 and len(game.hearts) == 1
+
+
+def test_a_heart_down_a_ledge_link_could_not_climb_back_is_left() -> None:
+    # In Kakariko's well, the pots past a ledge took Link from the chests he
+    # came for, with no way back to them.
+    grid = room(LEDGE.replace("#..#", "####"))
+    assert NavGrid(grid).plan(place(2, 1), at(2, 6)) is not None  # he could hop down
+    game = FightGame([], walls_of(grid, NavGrid(grid)), at(2, 1), health=8)
+    below = at(2, 6)
+    game.hearts = [(4, below[0], below[1] + 12)]
+    game._report()
+    forager = Forager()
+    reasons = play(game, forager, grid, 30)
+    assert forager.done and forager.gained == 0 and len(game.hearts) == 1
+    assert "going to the heart" not in reasons
+    assert (game.px, game.py) == at(2, 1)
 
 
 # --- getting clear ---

@@ -8,6 +8,7 @@ every `HEARTBEAT` frames otherwise, so a log stays small without losing detail.
 """
 
 import json
+import traceback
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +28,14 @@ class LogError(Exception):
 
 def button_names(buttons: Button) -> str:
     return "+".join(str(button.name).capitalize() for button in buttons) or "-"
+
+
+def describe_error(exc: Exception) -> str:
+    """An error for a run's note, with where in the code it was raised: a bare assert
+    says nothing by itself."""
+    frames = traceback.extract_tb(exc.__traceback__)
+    where = f" (at {Path(frames[-1].filename).name}:{frames[-1].lineno})" if frames else ""
+    return f"{type(exc).__name__}: {exc}{where}"
 
 
 class Trace:

@@ -515,7 +515,16 @@ def collect(
             work.trace.event("next", target=target.name, frames=best.frames, strands=best.strands)
         goal = target.check.goal(work.graph)
         made = replace(noted(goal, work.finds, work.trace), on_fail=give_up(target))
-        return (go_to(work.graph, target.check.region), made, again())
+        travel = go_to(work.graph, target.check.region)
+        # A way there that fails is given up on too: the check is not met by trying
+        # it again from one level up, and the levels are many by then.
+        there = Goal(
+            f"get {target.name}",
+            parts=(travel, made),
+            budget=travel.budget + made.budget,
+            on_fail=give_up(target),
+        )
+        return (there, again())
 
     def met(look: Look) -> bool:
         if look.region is None:

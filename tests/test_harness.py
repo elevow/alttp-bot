@@ -1,5 +1,6 @@
 """The replay format and scenario runner, tested on a made-up game."""
 
+import re
 from collections.abc import Iterable
 from dataclasses import replace
 from pathlib import Path
@@ -136,6 +137,17 @@ def test_a_crashing_behaviour_is_a_failure_with_a_replay(library: StateLibrary) 
     assert "KeyError" in result.error
     assert result.replay.frames == 4
     assert "KeyError" in result.replay.note
+
+
+def test_a_bare_assert_in_a_behaviour_says_where_it_was(library: StateLibrary) -> None:
+    def assert_later(emulator: Emulator) -> Button:
+        assert emulator.frame < 4
+        return Button.RIGHT
+
+    result = run_once(ToyEmulator(), library, walk_to(100, budget=50, behaviour=assert_later))
+    assert not result.success
+    assert result.error.startswith("AssertionError:")
+    assert re.search(r" \(at test_harness\.py:\d+\)$", result.error)
 
 
 def test_emulator_trouble_is_not_blamed_on_the_behaviour(library: StateLibrary) -> None:

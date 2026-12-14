@@ -170,6 +170,42 @@ def test_an_area_gives_up_its_edges_doorways_and_holes() -> None:
     assert sorted(kind.value for kind in kinds) == ["edge", "hole"]
 
 
+def test_a_doorway_at_the_foot_of_an_alley_is_walked_down_into() -> None:
+    # The tavern's back door: an alley runs into the building from the north,
+    # and there is nowhere below the doorway to stand.
+    tiles = bytearray(the_area().layers[0])
+    carve(tiles, range(18, 25), range(6, 15), WALL)
+    carve(tiles, range(19, 21), range(6, 11), FLOOR)
+    grid = TileGrid(Plane.LIGHT_WORLD, X0, Y0, 64, 64, (bytes(tiles),))
+    entrances = Entrances.from_rom(rom_with([(0x2C, 4 * 0x80 + 9 * 2)]))
+    exits = find_exits(reach_from(grid, 12, 20), state(OUTSIDE_VALUES), None, entrances)
+    (door,) = [exit_ for exit_ in exits if exit_.kind is ExitKind.ENTRANCE]
+    assert (door.at, door.spot, door.button) == (
+        (X0 + 144, Y0 + 64),
+        (X0 + 152, Y0 + 64),
+        Button.DOWN,
+    )
+
+
+def test_a_hole_below_a_ledge_is_jumped_into() -> None:
+    # Kakariko's well: the hole is at the foot of a cliff, walled round, and
+    # Link jumps off the ledge at the top into it.
+    tiles = bytearray(the_area().layers[0])
+    carve(tiles, range(10, 31), range(22, 31), WALL)
+    carve(tiles, range(12, 14), range(22, 23), 0x29)  # a ledge jumped off southward
+    carve(tiles, range(12, 14), range(27, 29), PIT)
+    grid = TileGrid(Plane.LIGHT_WORLD, X0, Y0, 64, 64, (bytes(tiles),))
+    exits = find_exits(reach_from(grid, 12, 10), state(OUTSIDE_VALUES))
+    well = (X0 + 96, Y0 + 216)
+    (hole,) = [exit_ for exit_ in exits if exit_.kind is ExitKind.HOLE and exit_.at == well]
+    assert (hole.spot, hole.button) == (at(12, 20), Button.DOWN)
+    # A ledge that is jumped off the other way does not lead into it.
+    carve(tiles, range(12, 14), range(22, 23), 0x28)
+    grid = TileGrid(Plane.LIGHT_WORLD, X0, Y0, 64, 64, (bytes(tiles),))
+    exits = find_exits(reach_from(grid, 12, 10), state(OUTSIDE_VALUES))
+    assert well not in [exit_.at for exit_ in exits if exit_.kind is ExitKind.HOLE]
+
+
 def test_an_edge_split_by_rock_is_two_exits() -> None:
     tiles = bytearray(the_area().layers[0])
     carve(tiles, range(19, 23), range(4), WALL)

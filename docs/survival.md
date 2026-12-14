@@ -63,6 +63,8 @@ The enemies the fighter **knows** are those the [tactics table](tactics.md) give
 1. **Hearts and fairies on the floor** are walked to, nearest first. It stands as near the middle of one as it can get to.
 2. **Pots** are lifted and thrown, nearest first, and whatever was under one is picked up if it is a heart. Up to six pots.
 
+A heart or pot that Link could not walk back from to where the forager began is left alone. In Kakariko's well, the pots past a ledge took Link away from the chests he had come for, and the way back to them was through the room's doorway, out to the village.
+
 It stops when Link's health is full, or when there is nothing left to try. What a pot holds is found by lifting it. Nothing here knows beforehand, which is how it has to be in a randomized game.
 
 `Retreat` walks Link to the safest ground in the room: of the places he can reach in four seconds, the one furthest from where every enemy is heading. Places within 24 pixels of the room's edge are left out, since walking to one can carry Link over it into the next room. It looks again every 45 frames and steps out of the way of anything that gets close.

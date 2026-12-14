@@ -9,7 +9,7 @@ import pytest
 
 from alttp_bot import goals
 from alttp_bot.emulator import Button
-from alttp_bot.gamestate import Screen
+from alttp_bot.gamestate import Plane, Position, Screen
 from alttp_bot.goals import (
     Act,
     Checkpoints,
@@ -23,9 +23,12 @@ from alttp_bot.goals import (
     Look,
     Mend,
     Task,
+    Then,
+    pot_below,
     pursue,
 )
 from alttp_bot.interact import OpenChest
+from alttp_bot.rooms import Chest, ObjectKind, RoomFlags, RoomObject, RoomObjects
 from alttp_bot.runlog import Trace
 from alttp_bot.states import StateLibrary
 from alttp_bot.tactics import Pass
@@ -320,6 +323,39 @@ def test_goals_that_go_round_in_a_circle_are_stopped() -> None:
 
 
 # --- the three steps ---
+
+
+def test_tasks_one_after_another_end_with_the_first_that_fails() -> None:
+    look = cast(Look, None)
+    both = Then(Wait(2), Wait(3))
+    for _ in range(4):
+        both.update(look)
+        assert not both.done
+    both.update(look)
+    assert both.done and both.problem is None
+    stopped = Then(Wait(1, "it broke"), Wait(3))
+    stopped.update(look)
+    assert stopped.done and stopped.problem == "it broke"
+
+
+def test_a_pot_below_a_chest_is_the_one_in_the_way() -> None:
+    # The tavern's back room: pots above and below the chest, which opens from below.
+    def where(x: int, y: int) -> Position:
+        return Position(Plane.UNDERWORLD, x, y)
+
+    chest = Chest(0, where(1584, 8328), 0, False, False)
+
+    def pots(*spots: tuple[int, int, bool]) -> RoomObjects:
+        things = tuple(
+            RoomObject(slot, ObjectKind.POT, where(x, y), 0, present)
+            for slot, (x, y, present) in enumerate(spots)
+        )
+        return RoomObjects(0x103, (), (chest,), things, (), (), RoomFlags(0))
+
+    tavern = pots((1584, 8312, True), (1584, 8344, True), (1584, 8384, True))
+    assert pot_below(tavern, chest) == tavern.objects[1]
+    assert pot_below(pots((1584, 8312, True), (1584, 8344, False)), chest) is None
+    assert pot_below(pots((1600, 8344, True)), chest) is None  # beside where Link stands
 
 
 def test_three_steps_go_there_open_a_chest_and_come_back() -> None:

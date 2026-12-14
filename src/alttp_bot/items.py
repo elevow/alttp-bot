@@ -708,6 +708,7 @@ __all__ = [
 _RUNWAY = 56  # pixels from a wall Link stands to dash into it
 _REV = 90  # frames A may be held before he must be running
 _OPENS = 60  # frames given a wall to open after the blast or the bonk
+_FAR_SIDE = 128  # pixels beyond a door to look for its wall's far face
 _INTO = {
     Side.NORTH: Facing.UP,
     Side.SOUTH: Facing.DOWN,
@@ -731,7 +732,8 @@ class BreakWall(Action):
     A dash is lined up so that his body meets the doorway: he stands `_RUNWAY`
     pixels out, and 8 above the middle of a wall on the left or right (his
     position is the top of his sprite). Only the room's left wall has been
-    tried in the game (docs/items.md).
+    tried in the game (docs/items.md). A bomb is put down by the middle of the
+    wall, or as near it as Link fits.
     """
 
     timeout = 2400
@@ -765,6 +767,35 @@ class BreakWall(Action):
             return None
         return Spot((x, y), self.door.layer, _INTO[self.door.side], frames)
 
+    def _no_runway(self, state: GameState, grid: TileGrid | None) -> bool:
+        """Whether there is nowhere Link can reach to run into the wall from: the floor
+        below the wall in Kakariko's well is too short. Then a bomb does it."""
+        if grid is None:
+            return False
+        link = state.link
+        reach = NavGrid(grid).reach((link.x, link.y, link.layer))
+        return self._choose(reach, state) is None
+
+    def _bomb_spot(self, state: GameState, grid: TileGrid) -> Point:
+        """Where Link stands to put the bomb down: by the middle of the wall, or a
+        little nearer it or further out, or else a little to one side, where he
+        fits. In Kakariko's well the floor below the wall is too short for him.
+        In the chicken house the wall is bombed from the far side of the door,
+        from the room Link comes in by."""
+        link = state.link
+        reach = NavGrid(grid).reach((link.x, link.y, link.layer))
+        across = self.door.side in (Side.NORTH, Side.SOUTH)
+        # The room's side of the wall first, then the far side: a door between two
+        # rooms is the second room's, and its wall is thick.
+        for fars in ((8, 16, 24), range(-16, -_FAR_SIDE, -8)):
+            for shift in (0, -8, 8):  # in line with the wall first: a bomb to one side misses
+                for far in fars:
+                    x, y = self._out(far)
+                    x, y = (x + shift, y) if across else (x, y + shift)
+                    if reach.frames_to(x, y, self.door.layer) is not None:
+                        return x, y
+        return self._out(16)
+
     def _opened(self, state: GameState) -> Button | None:
         """Finish once the door shows open and the game has let go of Link."""
         if state.room.doors_opened == self._doors:
@@ -783,11 +814,18 @@ class BreakWall(Action):
             if self.door.kind not in (DoorKind.BOMBABLE, DoorKind.DASH):
                 return self._fail(f"a {self.door.kind.value} door does not give way")
             self._doors = state.room.doors_opened
-            if can_dash(state):
+            bombs = state.inventory.level("bombs") > 0
+            if can_dash(state) and bombs and grid is None:
+                self.reason = "waiting to look round"
+                return Button.NONE
+            if can_dash(state) and not (bombs and self._no_runway(state, grid)):
                 self.dash = True
-            elif state.inventory.level("bombs") > 0:
+            elif bombs:
+                if grid is None:
+                    self.reason = "waiting to look round"
+                    return Button.NONE
                 self.dash = False
-                self._bomb = Bomb(at=self._out(16))
+                self._bomb = Bomb(at=self._bomb_spot(state, grid))
             else:
                 return self._fail(f"{self.what} needs bombs or the boots, and Link has neither")
         done = self._opened(state)

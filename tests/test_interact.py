@@ -482,6 +482,15 @@ def test_drops_takes_everything_it_can_and_says_what_it_left() -> None:
     assert action.problem is None and action.taken == ["heart piece"] and action.left == []
     assert [loot.kind for loot in fairy.loot] == ["fairy"]
 
+    gone = ThingGame(ARENA, START)
+    heart = gone.drop("heart", 6, 6)
+    action = Drops(wait=10)
+    action.update(GameState.read(gone), gone.grid)  # it goes for the heart...
+    gone.loot.remove(heart)  # ...which is gone before the pick-up looks at it
+    gone.step(Button.NONE)
+    play(gone, action)
+    assert action.problem is None and action.left == ["pickup"]
+
     empty = ThingGame(ARENA, START)
     action = Drops(wait=10)
     play(empty, action)

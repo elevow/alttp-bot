@@ -218,6 +218,18 @@ class Forager:
         self._pot: int | None = None
         self._settle = 0
         self._health: int | None = None
+        self._home: tuple[int, int, int] | None = None
+
+    def _strands(
+        self, grid: TileGrid, field: Sequence[tuple[Box, int]], spot: Point, layer: int
+    ) -> bool:
+        """Whether Link, once at a spot, could not walk back to where he began: off a
+        ledge, say, from the chests he came for."""
+        if self._home is None:
+            return False
+        x, y, home_layer = self._home
+        back = NavGrid(grid, danger=field).reach((*spot, layer))
+        return back.frames_to(x, y, home_layer) is None
 
     def available(self, state: GameState, room: RoomObjects | None) -> bool:
         """Whether there is anything left to try: a heart to walk to, or a pot to lift."""
@@ -257,6 +269,8 @@ class Forager:
                 self._navigator = None
             return Button.NONE
         field = self.wary.field if self.wary is not None else ()
+        if self._home is None:
+            self._home = (link.x, link.y, link.layer)
 
         if self._clearing is not None:
             buttons = self._clearing.update(state, grid)
@@ -284,8 +298,8 @@ class Forager:
             if self._navigator is None or self._heart != (heart.slot, heart.kind):
                 reach = NavGrid(grid, danger=field).reach((link.x, link.y, link.layer))
                 spot = _over(reach, heart, min(link.layer, 1))
-                if spot is None:
-                    self._skip.add(heart.slot)  # nowhere to stand that touches it
+                if spot is None or self._strands(grid, field, spot, min(link.layer, 1)):
+                    self._skip.add(heart.slot)  # nowhere to stand that touches it, or no way back
                     return Button.NONE
                 self._navigator = Navigator(spot, tolerance=_REACH, timeout=_HEART_WAIT)
                 self._heart = (heart.slot, heart.kind)
@@ -304,6 +318,11 @@ class Forager:
         if pots:
             reach = NavGrid(grid, danger=field).reach((link.x, link.y, link.layer))
             spots = [(reach.object_spot(pot), pot) for pot in pots]
+            spots = [
+                (spot, pot)
+                for spot, pot in spots
+                if spot is None or not self._strands(grid, field, spot.point, spot.layer)
+            ]
             near = [(spot.frames, pot.slot, pot) for spot, pot in spots if spot is not None]
             for _, pot in spots:
                 self._tried.add(pot.slot)  # those with no way to them are not tried again

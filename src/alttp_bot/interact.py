@@ -908,6 +908,7 @@ class Drops(Action):
         self.left: list[str] = []
         self._skip: set[tuple[int, int]] = set()
         self._one: Collect | None = None
+        self._one_kind = 0
         self._quiet = 0
 
     def _act(self, state: GameState, grid: TileGrid | None) -> Button:
@@ -920,8 +921,9 @@ class Drops(Action):
                 self.taken.append(self._one.what.removeprefix("the "))
             else:
                 self.left.append(self._one.what.removeprefix("the "))
-                assert self._one._kind is not None
-                self._skip.add((self._one.slot, self._one._kind))
+                # Its kind as it was first seen: a thing gone before the pick-up
+                # looked at it has no kind of its own there.
+                self._skip.add((self._one.slot, self._one_kind))
             self._one = None
         if state.screen is Screen.DIALOG:
             # Some things come with a text box, such as a big key. Press past it.
@@ -936,6 +938,7 @@ class Drops(Action):
         if found:
             self._quiet = 0
             self._one = Collect(found[0].slot)
+            self._one_kind = found[0].kind
             return Button.NONE
         self._quiet = 0 if any(sprite.dying for sprite in state.sprites) else self._quiet + 1
         if self._quiet >= self.wait and state.can_act:

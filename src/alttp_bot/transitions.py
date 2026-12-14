@@ -26,7 +26,7 @@ from alttp_bot.recovery import Recovery
 from alttp_bot.rom import RomError, read_rom
 from alttp_bot.rooms import DoorKind, RoomObjects, read_room
 from alttp_bot.threat import Wary
-from alttp_bot.tiles import TILE, Terrain, TileGrid, TileReader
+from alttp_bot.tiles import TILE, Terrain, TileGrid, TileReader, direction, terrain
 
 BLOCK = 16  # outdoors the game places things on 16-pixel blocks
 _DOOR_TO_EDGE = 128  # a door this near the room's edge leads out of the room
@@ -216,9 +216,33 @@ def _tile_exits(
                 found = _nearest(reach, layer, beside(box, button, gap))
                 if found:
                     ways.append((found[1], found[0], button))
+            if not ways and kind is ExitKind.HOLE:
+                ways = _drops_into(reach, grid, layer, box)
             if ways:
                 frames, spot, button = min(ways)
                 yield Exit(kind, spot, layer, button, frames, (box[0], box[1]))
+
+
+_DROP = 120  # pixels above a pit to look for a ledge Link can jump off into it
+
+
+def _drops_into(
+    reach: Reach, grid: TileGrid, layer: int, box: Box
+) -> list[tuple[float, Point, Button]]:
+    """A place above a pit Link cannot get beside, at the top of a ledge he jumps
+    off into it: Kakariko's well is reached so, from the cliff above."""
+    x, top = box[0], box[1]
+    raw = grid.layers[layer]
+    for y in range(top - 24 - TILE, top - 24 - _DROP, -TILE):
+        row = (y + 24 - grid.y) // TILE
+        columns = ((x - grid.x) // TILE, (x - grid.x) // TILE + 1)
+        if not 0 <= row < grid.height or not all(0 <= c < grid.width for c in columns):
+            break
+        tiles = [raw[row * grid.width + c] for c in columns]
+        if all(terrain(tile) is Terrain.LEDGE and direction(tile) == (0, 1) for tile in tiles):
+            frames = reach.frames_to(x, y, layer)
+            return [] if frames is None else [(frames, (x, y), Button.DOWN)]
+    return []
 
 
 def _edge_exits(reach: Reach, grid: TileGrid, layer: int = 0, slack: int = 0) -> Iterator[Exit]:
@@ -278,11 +302,16 @@ def _entrance_exits(reach: Reach, doors: Sequence[Point]) -> Iterator[Exit]:
     for x, y in doors:
         # Link walks up into a doorway. It is one block wide or two, and the table
         # gives its left block, so try the middle of two first, and the nearest
-        # place below it that he fits.
-        for spot in [(x + dx, y + dy) for dy in (8, 16, 24) for dx in (8, 0)]:
+        # place below it that he fits. A few, like the tavern's back door, are at
+        # the foot of an alley from the north, and he walks down into them.
+        ways = [
+            *[((x + dx, y + dy), Button.UP) for dy in (8, 16, 24) for dx in (8, 0)],
+            *[((x + dx, y + dy), Button.DOWN) for dy in (0, -8, -16) for dx in (8, 0)],
+        ]
+        for spot, button in ways:
             frames = reach.frames_to(*spot, 0)
             if frames is not None:
-                yield Exit(ExitKind.ENTRANCE, spot, 0, Button.UP, frames, (x, y))
+                yield Exit(ExitKind.ENTRANCE, spot, 0, button, frames, (x, y))
                 break
 
 

@@ -4,12 +4,13 @@ import pytest
 
 from alttp_bot import memory_map as mm
 from alttp_bot.emulator import Button
-from alttp_bot.gamestate import Facing, GameState
+from alttp_bot.gamestate import Facing, GameState, Plane, Position
 from alttp_bot.items import (
     DASH_ITEM,
     ITEMS,
     Bomb,
     Bonk,
+    BreakWall,
     Equip,
     Item,
     LightTorch,
@@ -21,12 +22,13 @@ from alttp_bot.items import (
     register,
 )
 from alttp_bot.pathfinding import NavGrid
+from alttp_bot.rooms import Door, Side
 from dumps import HOUSE_VALUES, memory, sprite, state
 from fightgame import Enemy
 from itemgame import ItemGame, corner
 from test_combat import ARENA
 from test_interact import HALVES, play
-from test_pathfinding import at
+from test_pathfinding import X0, Y0, at, room
 
 START = at(19, 14)
 X, Y = START
@@ -375,3 +377,60 @@ def test_a_treetop_ahead_is_in_the_way_until_it_is_gone() -> None:
     assert not bonk.treetop(GameState.parse(memory({**HOUSE_VALUES, **off})))
     down = Bonk((1224, 344), Facing.DOWN)  # nor is one behind
     assert not down.treetop(GameState.parse(memory({**HOUSE_VALUES, **top})))
+
+
+SHORT_FLOOR = """
+################
+################
+################
+################
+################
+#.............##
+#.............##
+#.............##
+#.......##....##
+#.............##
+################
+"""
+
+THICK_WALL = """
+################
+#......#####...#
+#......#####...#
+#......#####...#
+#......#####...#
+################
+"""
+
+
+def cracked(side: Side, x: int, y: int) -> Door:
+    return Door(0, 0x2E, side, 0, Position(Plane.UNDERWORLD, X0 + x, Y0 + y), False)
+
+
+def test_a_bomb_is_put_down_as_near_the_middle_of_the_wall_as_link_fits() -> None:
+    # Kakariko's well: below the wall there is room for Link only close up to it.
+    wall = BreakWall(cracked(Side.NORTH, 64, 32))
+    link = state(link_x=X0 + 16, link_y=Y0 + 48)
+    assert wall._bomb_spot(link, room(SHORT_FLOOR)) == (X0 + 64, Y0 + 40)
+
+
+def test_with_the_boots_the_wall_is_bombed_where_there_is_no_room_to_run_up() -> None:
+    # Kakariko's well, once Link has the boots: the floor below the wall is too short.
+    link = state(link_x=X0 + 16, link_y=Y0 + 48, boots=1, bombs=5)
+    short = BreakWall(cracked(Side.NORTH, 64, 32))
+    short._act(link, room(SHORT_FLOOR))
+    assert short.dash is False
+    tall = BreakWall(cracked(Side.NORTH, 64, 32))
+    tall._act(link, room(SHORT_FLOOR.replace("#.............##\n", "#.............##\n" * 3)))
+    assert tall.dash is True
+    without = BreakWall(cracked(Side.NORTH, 64, 32))
+    without._act(state(link_x=X0 + 16, link_y=Y0 + 48, boots=1, bombs=0), room(SHORT_FLOOR))
+    assert without.dash is True  # with nothing else, he tries
+
+
+def test_a_wall_between_two_rooms_is_bombed_from_the_side_link_is_on() -> None:
+    # The chicken house: the door is the back room's, on its west wall, and Link
+    # comes from the front room, on the far side of a thick wall.
+    wall = BreakWall(cracked(Side.WEST, 96, 16))
+    link = state(link_x=X0 + 16, link_y=Y0 + 16)
+    assert wall._bomb_spot(link, room(THICK_WALL)) == (X0 + 40, Y0 + 16)

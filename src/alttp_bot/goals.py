@@ -32,10 +32,10 @@ from alttp_bot.combat import Fighter
 from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import GameState, Screen, Sprite
-from alttp_bot.interact import Action, Approach, Drops, OpenChest, Talk
+from alttp_bot.interact import Action, Approach, Drops, Lift, OpenChest, Talk
 from alttp_bot.journey import Traveller
 from alttp_bot.recovery import Watchdog
-from alttp_bot.rooms import RoomObjects, read_room
+from alttp_bot.rooms import Chest, ObjectKind, RoomObject, RoomObjects, read_room
 from alttp_bot.runlog import Trace
 from alttp_bot.states import StateLibrary
 from alttp_bot.survival import Careful, Continue, Forager, blocker, low
@@ -259,6 +259,32 @@ class Revive(Task):
         return buttons
 
 
+class Then(Task):
+    """Tasks done one after another. The first that fails ends it with its problem."""
+
+    def __init__(self, *tasks: Task) -> None:
+        super().__init__()
+        self.tasks = list(tasks)
+        self.roams = any(task.roams for task in tasks)
+        self.yields = all(task.yields for task in tasks)
+
+    @property
+    def heading(self) -> Point | None:
+        return self.tasks[0].heading if self.tasks else None
+
+    def update(self, look: Look) -> Button:
+        task = self.tasks[0]
+        buttons = task.update(look)
+        self.reason, self.have = task.reason, self.have | task.have
+        if task.done:
+            if task.problem is not None:
+                self.done, self.problem = True, task.problem
+            else:
+                self.tasks.pop(0)
+                self.done = not self.tasks
+        return buttons
+
+
 class Fault(Task):
     """Another task, made to fail after so many frames. It is for testing recovery."""
 
@@ -368,9 +394,28 @@ beside him and is stopped. Link goes straight down past him, left, and up to
 the chest from a little left of its middle, clear of him."""
 
 
+def pot_below(room: RoomObjects, chest: Chest) -> RoomObject | None:
+    """A pot standing where Link has to be to open a chest, as in the tavern's back room."""
+    x, y, width, height = chest.box
+    stand = (x + (width - 16) // 2, y + height, 16, 16)
+    for thing in room.objects:
+        tx, ty, tw, th = thing.box
+        if (
+            thing.present
+            and thing.kind is ObjectKind.POT
+            and tx < stand[0] + stand[2]
+            and stand[0] < tx + tw
+            and ty < stand[1] + stand[3]
+            and stand[1] < ty + th
+        ):
+            return thing
+    return None
+
+
 def open_chest(graph: WorldGraph, region: str, slot: int = 0, *, fault: int | None = None) -> Goal:
     """Open a chest of the room a region is in. What it gives is read from the game.
 
+    A pot standing below the chest, where Link opens it from, is lifted first.
     With `fault`, the first try is made to fail after that many frames.
     """
     place = graph.region(region).place
@@ -381,6 +426,10 @@ def open_chest(graph: WorldGraph, region: str, slot: int = 0, *, fault: int | No
         assert room is not None
         chosen = next(each for each in room.chests if each.slot == slot)
         task: Task = Act(OpenChest(chosen, approach=APPROACHES.get((place, slot))))
+        pot = pot_below(room, chosen)
+        if pot is not None:
+            spot = (pot.position.x, pot.position.y)
+            task = Then(Act(Lift(spot, pot.layer, name="the pot below the chest")), task)
         made[0] += 1
         return Fault(task, fault) if fault is not None and made[0] == 1 else task
 

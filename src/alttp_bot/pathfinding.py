@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 
 from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
-from alttp_bot.gamestate import Facing, GameState, Screen
+from alttp_bot.gamestate import Facing, GameState, Link, Screen
 from alttp_bot.movement import (
     OPPOSITE,
     PATIENCE,
@@ -165,6 +165,15 @@ class Leg:
     """The layer Link is on when the leg ends."""
     button: Button = Button.NONE
     """For stairs or a hop, the direction to hold to set it off."""
+
+
+def _come_out(link: Link, leg: Leg) -> bool:
+    """Whether Link, free to move, is already where stairs or a hop come out, or past it."""
+    x, y = leg.points[-1]
+    dx, dy = next((step for step, button in _BUTTONS.items() if button is leg.button), (0, 0))
+    if not (dx or dy) or min(link.layer, 1) != min(leg.layer, 1):
+        return False
+    return (link.x - x) * dx + (link.y - y) * dy >= 0
 
 
 @dataclass(frozen=True)
@@ -1174,6 +1183,12 @@ class Navigator:
             leg = self._legs[0]
             if leg.kind is not LegKind.WALK:
                 # Lean into the stairs or the ledge until the game takes over.
+                if _come_out(state.link, leg):
+                    # Some stairs Link walks down himself, and the game never takes
+                    # him: leaning on would walk him on, out of a doorway even.
+                    self._riding = -1
+                    self.frames -= 1
+                    return self._update(state, grid, avoid)
                 self._riding += 1
                 if self._riding > 90:
                     return self._again(state, grid, avoid)

@@ -25,7 +25,7 @@ from alttp_bot.locations import load_locations
 from alttp_bot.opening import Boot, Find, Finds, first_sword, in_game, resume_goals
 from alttp_bot.overlay import Overlay
 from alttp_bot.replay import POWER_ON, InputRecorder, Replay, rom_text
-from alttp_bot.runlog import Entry, RunLog, Trace
+from alttp_bot.runlog import Entry, RunLog, Trace, describe_error
 from alttp_bot.world import WorldGraph
 
 FRAME_RATE = 60.0988
@@ -208,7 +208,7 @@ def play(
     except (BridgeError, EmulatorError):
         raise  # the emulator is in trouble, not the bot
     except Exception as exc:
-        problem = f"{type(exc).__name__}: {exc}"
+        problem = describe_error(exc)
 
     state = GameState.read(recorder)
     success = problem is None and run.success(state)

@@ -25,7 +25,7 @@ if arrival.arrived:
 |---|---|---|
 | `DOOR` | A door in a room's wall | The [room's](rooms.md) open doors that are within 128 pixels of the room's edge. A door further in joins two parts of the same room and is not an exit |
 | `STAIRS` | A staircase to another room | The staircase [tiles](tiles.md), with somewhere to stand at one end |
-| `HOLE` | A pit, indoors or out | Pit tiles with somewhere to stand beside them |
+| `HOLE` | A pit, indoors or out | Pit tiles with somewhere to stand beside them, or outdoors a ledge above them to jump off into them, as at Kakariko's well |
 | `EDGE` | The edge of an overworld area, or of a room where a passage runs on into the next with no door | Each unbroken stretch of an area's edge that Link can walk to. Rock or water that splits an edge makes two exits. Indoors only the outermost line counts, and not where a doorway's tiles are, since the room's doors cover those |
 | `ENTRANCE` | A doorway outdoors, into a building or cave | A table in the ROM. See [below](#doorways-outdoors) |
 
@@ -57,7 +57,7 @@ A doorway on the overworld is not a kind of tile. The game keeps a list of them:
 
 Only the position is read. The list also says where each doorway leads, and that part is left alone.
 
-Link walks up into a doorway, so its spot is the nearest place below it that he fits, and its button is up.
+Link walks up into a doorway, so its spot is the nearest place below it that he fits, and its button is up. Where there is nowhere below, the doorway is at the foot of an alley from the north, like the tavern's back door in Kakariko: its spot is the nearest place above it, and its button is down.
 
 **Holes are not read from the ROM.** The game has a like list of holes, but the positions decoded from it did not match the game: the one for the hole into the castle's secret passage came out 128 pixels north of the real pit. So that list is not used. A hole that is open shows in the tiles as a pit and is found that way. A hole under a bush is not known until the bush is lifted.
 

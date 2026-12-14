@@ -708,6 +708,32 @@ def test_the_navigator_plans_from_where_a_hit_leaves_link() -> None:
     assert (game.px, game.py) == at(7, 5)
 
 
+def test_stairs_the_game_never_takes_link_down_are_not_leaned_on_past_their_foot() -> None:
+    # In Kakariko's well the tiles say the game carries Link down the stairs, but
+    # he walks them himself. Leaning on, he walked out of the room's doorway.
+    picture = """
+########
+#......#
+#......#
+###..###
+###ss###
+###ss###
+###..###
+#......#
+#......#
+#......#
+#......#
+########
+"""
+    grid = room(picture)
+    floor = room(picture.replace("s", "."))
+    game = WalkGame(walls_of(floor, NavGrid(floor)), start=at(3, 1))
+    navigator = Navigator(at(5, 7), tolerance=0)
+    run(game, navigator, grid)
+    assert navigator.outcome is Outcome.ARRIVED and navigator.plans == 2
+    assert max(y for _, y in game.path) <= at(5, 7)[1] + 2
+
+
 def test_the_navigator_waits_when_there_is_no_grid() -> None:
     grid = room(OPEN)
     game = WalkGame(walls_of(grid, NavGrid(grid)), start=at(1, 1))

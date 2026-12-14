@@ -16,7 +16,15 @@ from alttp_bot.gamestate import STATE_RANGES, GameState
 from alttp_bot.overlay import Overlay, draw_room, draw_tiles, draw_world
 from alttp_bot.replay import InputRecorder, Replay
 from alttp_bot.rooms import read_room
-from alttp_bot.runlog import Entry, RunLog, Trace, button_names, log_path_for, write_log
+from alttp_bot.runlog import (
+    Entry,
+    RunLog,
+    Trace,
+    button_names,
+    describe_error,
+    log_path_for,
+    write_log,
+)
 from alttp_bot.states import StateLibrary, file_sha256
 from alttp_bot.tiles import TileReader
 
@@ -156,7 +164,7 @@ def run_once(
     except (BridgeError, EmulatorError):
         raise  # the emulator is in trouble, not the behaviour
     except Exception as exc:
-        error = f"{type(exc).__name__}: {exc}"
+        error = describe_error(exc)
 
     note = error or ("" if success else f"not done within {scenario.frame_budget} frames")
     outcome: Entry = {"kind": "result", "success": success}

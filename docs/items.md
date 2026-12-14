@@ -82,10 +82,10 @@ class Grapple(Use):
 
 ## Walls that give way
 
-`BreakWall(door)` opens a door of the room that is a bombable or a dash wall (`DoorKind.BOMBABLE`, `DoorKind.DASH`). With the boots Link runs into it; without them, with bombs, he bombs it. `opened` says whether the game shows it open at the end, and `dash` which way was used. The world graph asks for it with `first = [{ blast = door }]` ([the world graph](world.md)).
+`BreakWall(door)` opens a door of the room that is a bombable or a dash wall (`DoorKind.BOMBABLE`, `DoorKind.DASH`). With the boots Link runs into it; without them, with bombs, he bombs it. He bombs it with the boots too where there is nowhere to run up from, as below the cracked wall in Kakariko's well. `opened` says whether the game shows it open at the end, and `dash` which way was used. The world graph asks for it with `first = [{ blast = door }]` ([the world graph](world.md)).
 
 - **The run.** The boots run when A is held. For about 30 frames Link revs on the spot, then runs the way he faces until he hits something. `BreakWall` stands him 56 pixels out from the wall, facing it, and holds A until he has run and stopped.
-- **Lining up.** Link's position is the top of his sprite. Run along the middle of a wall on the left, at the door's own y, he hit it below the doorway and only bounced off. 8 pixels higher, it gave way. A bomb needs no such care: one put down 16 pixels out from the middle of the wall opened it.
+- **Lining up.** Link's position is the top of his sprite. Run along the middle of a wall on the left, at the door's own y, he hit it below the doorway and only bounced off. 8 pixels higher, it gave way. A bomb needs less care: one put down 16 pixels out from the middle of the sewer's wall opened it. In Blind's hideout 16 pixels out from a north wall was too far, and 8 opened it, so a bomb goes 8 pixels out, or 16 or 24 where Link does not fit nearer, and in line with the wall before it goes to one side. In Kakariko's well the floor below the wall is too short for 16. In the chicken house the door is the back room's and Link comes from the front room, the far side of a thick wall: with nowhere to stand on the door's own side, the bomb goes on the nearest place on the far side.
 - **The door list.** After the bomb, the word the game keeps for the room's count of doors read one door fewer, though the list itself was whole. The room reader now reads the list to its first empty place and leaves the count alone ([rooms](rooms.md#doors)).
 - **Only one wall has been tried**: the cracked wall on the left of the sewer room with the block, both ways. The spots for walls on the other sides are worked out the same way, but untried.
 - **The run is taken over the bomb.** It costs nothing and does not hurt Link. A bomb by the wall took 2 of his health.
@@ -138,7 +138,7 @@ uv run alttp-bot scenario run light_torch --repeat 20
 - **One shot, one target.** `Shoot` stops at the first hit. Killing something tougher means calling it again.
 - **Only straight along a row or column.** The boomerang can be thrown diagonally and the bot never does.
 - **The boomerang's and the bow's reach are set by hand:** 88 and 96 pixels. They were not measured.
-- **Bombs have blown nothing up.** No cracked wall or floor has been tried, and nothing chooses where a bomb should go. The 56 pixels of clearance is a guess that has held.
+- **Bombs have opened four cracked walls and no floor.** The sewer's, two in Kakariko's well and Blind's hideout, and the chicken house's. Where a bomb goes is chosen only for walls. The 56 pixels of clearance is a guess that has held.
 - **The menu's bottles are not handled.** Choosing a bottle opens a second menu.
 - **Only four of the twenty equip numbers have been seen in the game.** The rest are as the ROM's table has them.
 - **Four of the seven scenarios play out the same every time**, as with the [single actions](interact.md#what-falls-short). Only the three with the guard in them vary.
