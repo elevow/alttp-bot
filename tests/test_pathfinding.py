@@ -695,6 +695,39 @@ def test_the_navigator_gives_up_on_a_wall_it_cannot_see() -> None:
     assert navigator.outcome is Outcome.BLOCKED and "gave up after 3 tries" in navigator.reason
 
 
+LANDED = """
+##############
+#............#
+#............#
+#............#
+#............#
+#............#
+#...##.......#
+#............#
+##############
+"""
+
+
+def test_off_the_tiles_and_unable_to_step_where_they_say_link_tries_the_next_way() -> None:
+    """Issue 50: a drop off a ledge left Link half on the edge of the fortune teller's
+    roof, where the tiles say he does not fit. The ground they said was just above
+    him was not there in the game; the way out was beside him."""
+    grid = room(LANDED)
+    game_tiles = room(
+        LANDED.replace("#...##.......#", "###..........#").replace(
+            "#............#\n##############", "###..........#\n##############"
+        )
+    )
+    shut = (X0 + 8, Y0 + 32, 56, 8)  # between him and the ground above, unseen
+    game = WalkGame([*walls_of(game_tiles, NavGrid(game_tiles)), shut], start=at(4, 5))
+    assert not NavGrid(grid)._body_cost(0, *at(4, 5))  # the tiles say he does not fit
+    navigator = Navigator(at(2, 2), tolerance=0)
+    run(game, navigator, grid, frames=3000)
+    assert navigator.outcome is Outcome.ARRIVED, navigator.reason
+    assert any("could not step to it" in str(each) for each in navigator.recoveries)
+    assert max(x for x, _ in game.path) >= at(8, 0)[0]  # round by the right
+
+
 def test_the_navigator_plans_from_where_a_hit_leaves_link() -> None:
     grid = room(OPEN)
     game = WalkGame(walls_of(grid, NavGrid(grid)), start=at(1, 1))

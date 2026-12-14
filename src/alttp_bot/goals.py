@@ -27,6 +27,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 
+from alttp_bot import memory_map as mm
 from alttp_bot.catalogue import Category
 from alttp_bot.combat import Fighter
 from alttp_bot.control import step
@@ -241,22 +242,87 @@ class Forage(Task):
         return buttons
 
 
+_RELOAD = 3600  # frames from the title screen to being back in the game before giving up
+_SETTLE = 30  # frames the file select screen is up before what it says of the files is read
+
+
 class Revive(Task):
-    """Answers the game over menu and waits to be back in the game, as a task."""
+    """Answers the game over menu and waits to be back in the game, as a task.
+
+    With `sanctuary`, it saves and quits, loads the same file again from the
+    title screen, and starts at the sanctuary: save and continue would put
+    Link back at his house, far from the middle of the world.
+    """
 
     roams = True
     yields = False
 
-    def __init__(self) -> None:
+    def __init__(self, sanctuary: bool = False) -> None:
+        # The screens round the game are opening's, and opening is built on goals.
+        from alttp_bot.opening import SANCTUARY, Boot, LeaveTitle, StartFile
+
         super().__init__()
-        self._continue = Continue()
+        self._continue = Continue(quit=sanctuary)
+        self._leave = LeaveTitle()
+        self._start = StartFile(Boot(made=True, start=SANCTUARY))
+        self._shown = 0
+        self._steady = 0
+        self._reloading = 0
 
     def update(self, look: Look) -> Button:
-        buttons = self._continue.update(look.state)
-        self.reason = self._continue.reason
-        if self._continue.done:
-            self.done, self.problem = True, self._continue.problem
-        return buttons
+        state = look.state
+        if not self._continue.done:
+            quitting = self._continue.quit and state.screen is Screen.GAME_OVER
+            cursor = mm.GAME_OVER_CURSOR.read(look.emulator) if quitting else 0
+            buttons = self._continue.update(state, cursor)
+            self.reason = self._continue.reason
+            if self._continue.done and (self._continue.problem or not self._continue.quit):
+                self.done, self.problem = True, self._continue.problem
+            return buttons
+        self._reloading += 1
+        if self._reloading > _RELOAD:
+            return self._stop(f"not back in the game {_RELOAD} frames after saving and quitting")
+        if not self._leave.done:
+            buttons = self._leave.update(look.emulator, state)
+            self.reason = self._leave.reason
+            return buttons
+        boot = self._start.boot
+        if boot.slot is None:
+            # The file is the one just saved: the cursor is on it, or it is the one in use.
+            choosing = (
+                state.mode == mm.MODE_FILE_SELECT and state.submode == mm.FILE_SELECT_CHOOSING
+            )
+            self._shown = self._shown + 1 if choosing else 0
+            if self._shown < _SETTLE:
+                self.reason = "waiting to be able to choose the file"
+                return Button.NONE
+            from alttp_bot.opening import FILES, files_in_use
+
+            used, cursor = files_in_use(look.emulator), mm.FILE_CURSOR.read(look.emulator)
+            boot.slot = (
+                cursor
+                if cursor < FILES and used[cursor]
+                else next((slot for slot, in_use in enumerate(used) if in_use), None)
+            )
+            if boot.slot is None:
+                return self._stop("no file holds a game to go on with")
+        if not self._start.done:
+            buttons = self._start.update(look.emulator, state)
+            self.reason = self._start.reason
+            if self._start.problem:
+                return self._stop(self._start.problem)
+            return buttons
+        self._steady = self._steady + 1 if state.can_act else 0
+        if self._steady >= 3:
+            self.done = True
+            self.reason = f"back in {state.location.name}"
+        else:
+            self.reason = "waiting to be put back in the game"
+        return Button.NONE
+
+    def _stop(self, problem: str) -> Button:
+        self.done, self.problem, self.reason = True, problem, problem
+        return Button.NONE
 
 
 class Then(Task):
@@ -885,7 +951,12 @@ class Executor:
             if self.deaths > self.lives:
                 self._end(f"Link died {self.deaths} times")
                 return Button.NONE
-            self._interrupt = ("Link died: continue", Revive(), None)
+            # Once Zelda is in the sanctuary, Link starts again there rather than at
+            # his house; but in a dungeon, continuing puts him at its door.
+            sanctuary = (
+                state.progress >= mm.PROGRESS_ZELDA_RESCUED and state.location.dungeon is None
+            )
+            self._interrupt = ("Link died: continue", Revive(sanctuary), None)
             self.interrupted += 1
             self._note("interrupt", "Link died: continuing", what="died", deaths=self.deaths)
 

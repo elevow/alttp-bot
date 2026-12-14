@@ -69,7 +69,7 @@ Three things can be handed to a `Fighter` to change this for one kind of enemy, 
 |---|---|
 | `None` | No wanted enemy has been in the room for 20 frames |
 | `Link died` | His health ran out |
-| `N out of reach` | For 60 frames there was no way to any stance for an enemy, so it was left alone, and nothing else is left to fight |
+| `N out of reach` | For 60 frames there was no way to any stance for an enemy, or for 120 frames Link went towards one without moving 4 pixels, so it was left alone, and nothing else is left to fight |
 | `still fighting after N frames` | The `timeout` ran out. It is 3,600 frames unless set |
 
 ## Scenarios

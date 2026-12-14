@@ -6,14 +6,16 @@ from typing import cast
 import pytest
 
 from alttp_bot import memory_map as mm
-from alttp_bot.emulator import Button, EmulatorError
+from alttp_bot.emulator import Button, Emulator, EmulatorError
 from alttp_bot.gamestate import GameState, Screen
-from alttp_bot.goals import Act, Executor, Fault, Goal, Kit, Look
+from alttp_bot.goals import Act, Executor, Fault, Goal, Kit, Look, Revive
 from alttp_bot.interact import OpenChest
 from alttp_bot.itemids import ITEM_IDS
 from alttp_bot.newgame import start_new_game
 from alttp_bot.opening import (
+    HOUSE,
     OPENING_CHECKS,
+    SANCTUARY,
     Boot,
     Check,
     CreateFile,
@@ -132,6 +134,59 @@ def test_starting_fails_without_a_file_made() -> None:
     with pytest.raises(EmulatorError, match="no file has been made"):
         run_step(game, StartFile(Boot()), limit=600)
     assert game.pressed == []
+
+
+def test_a_loaded_game_past_zeldas_rescue_starts_where_it_is_told() -> None:
+    for start, where in ((SANCTUARY, 1), (HOUSE, 0)):
+        game = BootGame(used=[0], spawn=True)
+        run_step(game, LeaveTitle(), limit=600)
+        run_step(game, StartFile(Boot(slot=0, made=True, start=start)), limit=600)
+        assert game.pressed == [("start", 0), ("from", where)]
+        assert in_game(GameState.read(game))
+
+
+def test_the_sanctuary_is_where_a_loaded_game_starts_unless_told() -> None:
+    assert Boot().start == SANCTUARY
+
+
+def revive(game: BootGame, task: Revive, frames: int = 3000) -> list[str]:
+    """Run a Revive on the made-up console. Gives each reason once."""
+    kit = Kit(cast(TileReader, NoTiles()))
+    reasons: list[str] = []
+    for _ in range(frames):
+        look = Look(cast(Emulator, game), GameState.read(game), None, kit)
+        buttons = task.update(look)
+        if not reasons or reasons[-1] != task.reason:
+            reasons.append(task.reason)
+        if task.done:
+            break
+        game.step(buttons)
+    return reasons
+
+
+def test_after_dying_it_saves_and_quits_and_starts_the_file_again_at_the_sanctuary() -> None:
+    game = BootGame(used=[1], spawn=True, dead=True)
+    task = Revive(sanctuary=True)
+    reasons = revive(game, task)
+    assert task.done and task.problem is None, reasons
+    assert game.pressed == [("quit",), ("start", 1), ("from", 1)]
+    assert "choosing to save and quit" in reasons and "starting at the sanctuary" in reasons
+
+
+def test_without_the_sanctuary_it_saves_and_continues() -> None:
+    game = BootGame(used=[0], spawn=True, dead=True)
+    task = Revive()
+    revive(game, task)
+    assert task.done and task.problem is None
+    assert game.pressed == [("continue",)]
+
+
+def test_with_no_file_in_use_after_quitting_it_stops_and_says_so() -> None:
+    game = BootGame(spawn=True, dead=True)
+    task = Revive(sanctuary=True)
+    revive(game, task)
+    assert task.done and task.problem == "no file holds a game to go on with"
+    assert game.pressed == [("quit",)]
 
 
 def test_a_step_that_never_ends_is_given_up() -> None:

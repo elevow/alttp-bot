@@ -177,6 +177,9 @@ def _terrain_table() -> tuple[Terrain, ...]:
 
 _TERRAIN = _terrain_table()
 
+BUSHES = (0x50, 0x51)
+"""The liftable tiles the sword cuts: bushes, and not rocks or signs."""
+
 _DIRECTIONS: dict[int, tuple[int, int]] = {
     0x28: (0, -1),
     0x29: (0, 1),

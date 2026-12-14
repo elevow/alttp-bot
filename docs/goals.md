@@ -75,7 +75,7 @@ A `Task` is given a frame at a time and gives buttons back. These wrap what the 
 | `Act(action)` | A [single action](interact.md), an [item](items.md), a fight or a [battle](tactics.md) |
 | `Go(region)` | Plans a route across the world graph from where Link is, and follows it with a `Traveller` |
 | `Forage` | Gets health back from the room's hearts and pots |
-| `Revive` | Answers the game over menu and waits to be back in the game |
+| `Revive` | Answers the game over menu and waits to be back in the game. Outdoors after Zelda's rescue it saves, quits and starts the file again at the sanctuary |
 | `Fault(task, after)` | Another task, made to fail after so many frames. It is there to test recovery |
 | `Chain(*tasks)` | Several tasks, one after another. It fails with the first that fails |
 
@@ -98,7 +98,7 @@ A task can refuse interrupts. A fight does, so a fight is never interrupted by a
 
 ## Dying, and being somewhere else
 
-**Death** is the one interrupt that is built in. The game over menu is answered, and when Link is back in the game the executor plans again from the outermost goal: he may be anywhere. After `lives` deaths, three unless said otherwise, the run is given up.
+**Death** is the one interrupt that is built in. The game over menu is answered, and when Link is back in the game, at the sanctuary if he died outdoors once Zelda was rescued, the executor plans again from the outermost goal: he may be anywhere. After `lives` deaths, three unless said otherwise, the run is given up.
 
 **A wrong room.** A task says whether it `roams`. One that does not, such as opening a chest, is taken to stay where it started. If Link is then found in another place, something has gone wrong, and the executor plans again.
 

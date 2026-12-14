@@ -180,6 +180,10 @@ _SOON = 6  # frames ahead that being too close is looked for
 _COMING = 16  # pixels nearer an enemy must be getting, a second on, to count as coming at Link
 _HOLD = 90  # frames to stand with a spin ready before carrying it to the enemy
 _OUT_OF_REACH = 600  # frames to leave alone an enemy there was no way to
+_NOT_MOVING = (
+    120  # frames of going round to an enemy without moving before it counts as out of reach
+)
+_MOVED = 4  # pixels Link must have gone for going round to count as getting somewhere
 _REFRESH = 20  # frames after which what Link can walk to is worked out again
 _PATIENCE = 60  # frames of there being no way to an enemy before it counts as out of reach
 _CHARGE_ROOM = 72  # pixels: with every enemy at least this far off there is time to charge
@@ -245,6 +249,8 @@ class Fighter:
         self._unreachable: dict[int, int] = {}
         self._no_way: dict[int, int] = {}
         self._reached: tuple[TileGrid, Point, Reach, int] | None = None
+        self._round: tuple[Point, int] | None = None
+        """Where Link was when going round last got him somewhere, and the frames since."""
 
     def _end(self, problem: str | None, reason: str) -> Button:
         self.done, self.problem, self.reason = True, problem, reason
@@ -519,7 +525,20 @@ class Fighter:
             self._navigator = None
             self.reason = f"closing on the {target.name} to swing {facing.name.lower()}"
             return _toward(here, spot, facing)
-        # Something is between them. Walk round by the room's own tiles.
+        # Something is between them. Walk round by the room's own tiles. If that
+        # leaves Link where he is, the way the tiles show is not there: as when he
+        # is pressed against a house the tiles have wrong, he is not getting round.
+        last = self._round
+        if last is None or gap((*last[0], 1, 1), (*here, 1, 1)) > _MOVED:
+            self._round = (here, 0)
+        else:
+            self._round = (last[0], last[1] + 1)
+            if last[1] + 1 >= _NOT_MOVING:
+                self._round = None
+                self._navigator = None
+                self._unreachable[target.slot] = self.frames + _OUT_OF_REACH
+                self.reason = f"not getting round to the {target.name}"
+                return Button.NONE
         navigator = self._navigator
         if navigator is None or gap((*navigator.goal, 1, 1), (*spot, 1, 1)) > 16:
             navigator = Navigator(spot, layer, tolerance=3)  # the target has moved on

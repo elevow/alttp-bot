@@ -11,9 +11,15 @@ It goes as the real game was seen to:
 - Name entry takes a letter for each A, and Start ends it if there is a letter.
 - A started file loads, puts a text box up that wants A three times, and then
   has Link in bed until A is pressed.
+- `BootGame(dead=True)` starts at the game over menu, with Link dying first.
+  Its cursor goes between save and continue and save and quit; save and quit
+  goes to the title screen. ("continue",) or ("quit",) is put in `pressed`.
+- With `spawn`, a file in use is a game past Zelda's rescue: started, it asks
+  where to start, Link's house or the sanctuary, and Link is up at once.
 
-`pressed` lists what was chosen: ("name", file), ("start", file), ("copy",) or
-("erase",). Buttons count when they go down, not while they are held.
+`pressed` lists what was chosen: ("name", file), ("start", file), ("copy",),
+("erase",) or ("from", place), place 0 for the house and 1 for the sanctuary.
+Buttons count when they go down, not while they are held.
 """
 
 from collections.abc import Sequence
@@ -27,11 +33,20 @@ _UP = 5  # frames before a screen can be used
 _LATE = 4  # frames more before the files in use are shown
 _LOAD = 12
 _BOXES = 3
+_DYING = 30
 
 
 class BootGame:
-    def __init__(self, used: Sequence[int] = (), lines: Sequence[int] = (0, 1, 2, 3, 4)) -> None:
+    def __init__(
+        self,
+        used: Sequence[int] = (),
+        lines: Sequence[int] = (0, 1, 2, 3, 4),
+        spawn: bool = False,
+        dead: bool = False,
+    ) -> None:
         self._start = set(used)
+        self.spawn = spawn
+        self.dead = dead
         self.lines = list(lines)
         self.pressed: list[tuple[object, ...]] = []
         self.reset()
@@ -39,14 +54,16 @@ class BootGame:
     def reset(self) -> None:
         self._frame = 0
         self.used = set(self._start)
-        self.screen = "title"
+        self.screen = "dying" if self.dead else "title"
         self.age = 0
+        self.menu = 0
         self.cursor = 0
         self.naming: int | None = None
         self.letters = 0
         self.started: int | None = None
         self.boxes = 0
         self.asleep = True
+        self.choice = 0
         self._held = Button.NONE
 
     @property
@@ -61,7 +78,19 @@ class BootGame:
         self.age += 1
         down = buttons & ~self._held
         self._held = buttons
-        if self.screen == "title":
+        if self.screen == "dying":
+            if self.age > _DYING:
+                self._go("game over")
+        elif self.screen == "game over":
+            if self.age <= _UP:
+                return
+            if Button.DOWN in down or Button.UP in down:
+                self.menu = 1 - self.menu
+            if Button.A in down:
+                self.pressed.append(("quit",) if self.menu else ("continue",))
+                self.asleep = bool(self.menu)
+                self._go("title" if self.menu else "up")
+        elif self.screen == "title":
             if Button.START in down and self.age > _DEAF:
                 self._go("files")
         elif self.screen == "files":
@@ -80,7 +109,7 @@ class BootGame:
                 elif self.cursor in self.used:
                     self.pressed.append(("start", self.cursor))
                     self.started = self.cursor
-                    self._go("loading")
+                    self._go("spawn" if self.spawn else "loading")
                 else:
                     self.pressed.append(("name", self.cursor))
                     self.naming, self.letters = self.cursor, 0
@@ -94,6 +123,17 @@ class BootGame:
                 assert self.naming is not None
                 self.used.add(self.naming)
                 self._go("files")
+        elif self.screen == "spawn":
+            if self.age <= _UP:
+                return
+            if Button.DOWN in down:
+                self.choice = min(self.choice + 1, 1)
+            if Button.UP in down:
+                self.choice = max(self.choice - 1, 0)
+            if Button.A in down:
+                self.pressed.append(("from", self.choice))
+                self.asleep = False
+                self._go("up")
         elif self.screen == "loading":
             if self.age > _LOAD:
                 self._go("text")
@@ -117,7 +157,11 @@ class BootGame:
             ram[at : at + entry.size] = value.to_bytes(entry.size, "little")
 
         usable = self.age > _UP
-        if self.screen == "title":
+        if self.screen in ("dying", "game over"):
+            put(mm.MODE, mm.MODE_GAME_OVER)
+            put(mm.SUBMODE, mm.GAME_OVER_MENU if self.screen == "game over" else 0x03)
+            put(mm.GAME_OVER_CURSOR, self.menu)
+        elif self.screen == "title":
             put(mm.MODE, mm.MODE_TITLE)
         elif self.screen == "files":
             put(mm.MODE, mm.MODE_FILE_SELECT)
@@ -129,6 +173,9 @@ class BootGame:
         elif self.screen == "name":
             put(mm.MODE, mm.MODE_NAME_ENTRY)
             put(mm.SUBMODE, mm.NAME_ENTRY_TYPING if usable else 0)
+        elif self.screen == "spawn":
+            put(mm.MODE, mm.MODE_SPAWN_SELECT)
+            put(mm.MESSAGE_CHOICE, self.choice)
         elif self.screen == "loading":
             put(mm.MODE, mm.MODE_LOAD_FILE)
         elif self.screen == "text":

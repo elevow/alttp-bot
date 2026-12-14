@@ -10,9 +10,9 @@ from alttp_bot.cli import main
 from alttp_bot.emulator import Button
 from alttp_bot.fixtures import ROUTES, load_route
 from alttp_bot.gamestate import GameState, Plane, Position
-from alttp_bot.journey import Clearing, Traveller, shut_shutter
+from alttp_bot.journey import Clearing, Traveller, first_bush, shut_shutter
 from alttp_bot.newgame import LINKS_HOUSE
-from alttp_bot.pathfinding import NavGrid
+from alttp_bot.pathfinding import Costs, NavGrid
 from alttp_bot.rooms import Door, RoomObjects, Side
 from alttp_bot.tiles import ROOM_TILES, TileGrid, TileReader, room_grid
 from alttp_bot.transitions import Exit, ExitKind
@@ -581,6 +581,24 @@ def test_clearing_walks_beside_the_block_faces_it_and_lifts() -> None:
         out_of_reach.done
         and out_of_reach.problem == f"no way to the bush at ({X0 + 400},{Y0 + 400})"
     )
+
+
+def test_a_way_through_bushes_names_the_first_bush_on_it() -> None:
+    """Issue 50: boxed in by bushes beside the fortune teller's house, a way is cut."""
+    tiles = bytearray([0x01]) * (ROOM_TILES * ROOM_TILES)
+    for row in range(1, 12):
+        for column in range(1, 12):
+            tiles[row * ROOM_TILES + column] = 0x00
+    for row in range(1, 12):  # a hedge right across, two bushes thick
+        for column in (6, 7):
+            tiles[row * ROOM_TILES + column] = 0x50
+    grid = room_grid(0x0104, bytes(tiles), bytes([0x1C]) * len(tiles))
+    start, goal = (X0 + 8, Y0 + 32, 0), (X0 + 80, Y0 + 32)
+    assert NavGrid(grid).plan(start, goal, 0) is None  # bushes are walls to walk
+    route = NavGrid(grid, Costs(bushes=4.0)).plan(start, goal, 0)
+    assert route is not None
+    assert first_bush(grid, start[:2], route.waypoints) == (X0 + 48, Y0 + 32)
+    assert first_bush(grid, start[:2], [(X0 + 24, Y0 + 32)]) is None  # short of the hedge
 
 
 def test_a_traveller_with_nothing_to_do_is_done() -> None:

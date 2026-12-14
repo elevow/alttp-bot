@@ -340,6 +340,22 @@ def test_link_is_got_out_of_bed_when_he_is_put_back_in_it() -> None:
     assert step.done and step.problem is None
 
 
+def test_to_quit_the_cursor_is_moved_down_to_save_and_quit_and_the_title_screen_ends_it() -> None:
+    menu = GameState.parse(memory({**DYING_VALUES, mm.SUBMODE: mm.GAME_OVER_MENU}))
+    title = GameState.parse(memory({**HOUSE_VALUES, mm.MODE: 0x00, mm.SUBMODE: 0x00}))
+    assert title.screen is Screen.TITLE
+    step = Continue(quit=True)
+    assert step.update(title) == Button.NONE and not step.done  # not before the menu
+    moved = [step.update(menu, cursor=0) for _ in range(60)]
+    assert Button.A not in moved and Button.DOWN in moved
+    assert step.reason == "moving to save and quit"
+    chosen = [step.update(menu, cursor=1) for _ in range(20)]
+    assert Button.DOWN not in chosen and Button.A in chosen
+    assert step.reason == "choosing to save and quit"
+    step.update(title)
+    assert step.done and step.problem is None and step.reason == "saved and quit"
+
+
 def test_being_in_control_before_any_menu_is_not_being_back() -> None:
     step = Continue()
     back = GameState.parse(memory(HOUSE_VALUES))

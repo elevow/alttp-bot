@@ -18,13 +18,13 @@ from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import GameState, Screen
 from alttp_bot.interact import Action, Gate, Shift, Unlock
 from alttp_bot.items import Bonk, BreakWall
-from alttp_bot.movement import BUTTON, Outcome, Turner
-from alttp_bot.pathfinding import NavGrid, Navigator, Reach, sprite_boxes
+from alttp_bot.movement import BUTTON, Outcome, Point, Turner
+from alttp_bot.pathfinding import Costs, NavGrid, Navigator, Reach, sprite_boxes
 from alttp_bot.recovery import Recovery, Watchdog
 from alttp_bot.rooms import Door, DoorKind, RoomObjects, Side, read_room
 from alttp_bot.runlog import Trace
 from alttp_bot.states import StateLibrary
-from alttp_bot.tiles import TileGrid, TileReader
+from alttp_bot.tiles import BUSHES, TILE, TileGrid, TileReader
 from alttp_bot.transitions import Crosser, Crossing, Entrances, Exit, beside, find_exits
 from alttp_bot.world import (
     Blocked,
@@ -53,12 +53,33 @@ _TAP = (2, 6)  # a text box wants A pressed for 2 frames, then let go for 6
 _BUDGET = (3, 1200)  # an edge gets this many times its estimate, and this many frames more
 _APPROACHES = 2  # times a shut shutter is walked up to before the edge is given up
 _SHUTTER_WAIT = 60  # frames given a shutter to open once Link is in front of it
+_CUTS = 8  # bushes cut on one edge to make a way where there was none
+_CUTTING = Costs(bushes=4.0)  # a bush is worth cutting through rather than going far round
 _PUSH = {
     Side.NORTH: Button.UP,
     Side.SOUTH: Button.DOWN,
     Side.WEST: Button.LEFT,
     Side.EAST: Button.RIGHT,
 }
+
+
+def first_bush(grid: TileGrid, start: Point, waypoints: Sequence[Point]) -> Point | None:
+    """The 16-pixel block of the first bush Link's body would walk into, going from
+    a position through waypoints."""
+    here = start
+    for there in waypoints:
+        steps = max(abs(there[0] - here[0]), abs(there[1] - here[1]), 1)
+        for step_ in range(steps + 1):
+            x = here[0] + (there[0] - here[0]) * step_ // steps
+            y = here[1] + (there[1] - here[1]) * step_ // steps
+            for px, py in ((x, y + 8), (x + 15, y + 8), (x, y + 23), (x + 15, y + 23)):
+                column, row = (px - grid.x) // TILE, (py - grid.y) // TILE
+                if not (0 <= column < grid.width and 0 <= row < grid.height):
+                    continue
+                if grid.layers[0][row * grid.width + column] in BUSHES:
+                    return px // 16 * 16, py // 16 * 16
+        here = there
+    return None
 
 
 class Clearing:
@@ -323,6 +344,9 @@ class Traveller:
         self._approach: Navigator | None = None
         self._approached = 0
         self._standing = 0
+        self._heading: Point | None = None
+        """Where the edge in hand was last walked to: its exit, or its region."""
+        self._cuts = 0
 
     @property
     def edge(self) -> Edge | None:
@@ -427,6 +451,7 @@ class Traveller:
             return self._give_up(f"came out in {where}")
         self.taken += 1
         self._drop()
+        self._heading, self._cuts = None, 0
         self.have = self.graph.arrive(region.key, self.have)
         self.done = self.taken == len(self.edges)
         self.reason = f"in {region.name}"
@@ -461,6 +486,30 @@ class Traveller:
                 return False
         return True
 
+    def _cut_way(self, state: GameState, grid: TileGrid | None) -> bool:
+        """Outdoors, where the way to the edge's exit or region is shut, cut the first
+        bush on a way through bushes, and try the edge again after. A drop off a
+        ledge can leave Link boxed in by them, as beside the fortune teller's house."""
+        heading = self._heading
+        if grid is None or state.is_indoors or heading is None or self._cuts >= _CUTS:
+            return False
+        link = state.link
+        start = (link.x, link.y, link.layer)
+        route = NavGrid(grid, _CUTTING).plan(start, heading, 0)
+        if route is None:
+            return False
+        bush = first_bush(grid, (link.x, link.y), route.waypoints)
+        if bush is None:
+            return False
+        clearing = Clearing(Clear(bush, cut=True), NavGrid(grid).reach(start))
+        if clearing.problem:
+            return False
+        self._cuts += 1
+        self._crossing = self._navigator = None
+        self._clearing, self.target = clearing, bush
+        self._note("cut", f"{self.edge}: cutting the bush at {bush} to make a way", at=list(bush))
+        return True
+
     def update(self, emulator: Emulator) -> Button:
         if self.done:
             return Button.NONE
@@ -485,6 +534,8 @@ class Traveller:
             if not self._crossing.done:
                 return buttons
             if self._crossing.problem:
+                if self._cut_way(state, grid):
+                    return Button.NONE
                 return self._give_up(self._crossing.problem)
             assert grid is not None
             return self._arrived(state, grid)
@@ -584,7 +635,7 @@ class Traveller:
             assert target.anchor is not None
             if self._navigator is None:
                 self._navigator = Navigator(target.anchor, target.layer)
-                self.target = target.anchor
+                self.target = self._heading = target.anchor
             buttons = self._navigator.update(state, grid, sprite_boxes(state))
             if self._navigator.reread:
                 self.tiles.invalidate()
@@ -593,6 +644,8 @@ class Traveller:
             if not self._navigator.done:
                 return buttons
             if self._navigator.outcome is not Outcome.ARRIVED:
+                if self._cut_way(state, grid):
+                    return Button.NONE
                 return self._give_up(f"did not get there: {self._navigator.reason}")
             return self._arrived(state, grid)
 
@@ -611,9 +664,11 @@ class Traveller:
                 self.target = spot.point
                 self.reason = f"going up to the shut door {door.slot}"
                 return Button.NONE
+            if self._cut_way(state, grid):
+                return Button.NONE
             return self._give_up(f"no such {edge.by} can be reached from here", retry=False)
         self._crossing = self.cross(exit_, room) if self.cross else Crossing(exit_)
-        self.target = exit_.spot
+        self.target = self._heading = exit_.spot
         self.reason = self._crossing.reason
         return Button.NONE
 

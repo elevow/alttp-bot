@@ -51,6 +51,11 @@ _STEP_LIMIT = 6000  # frames one step may take when run without an executor
 _BEFORE_THE_GAME = (Screen.TITLE, Screen.FILE_SELECT, Screen.NAME_ENTRY)
 
 
+HOUSE, SANCTUARY = 0, 1
+"""The choices where to start a file loaded once Zelda is in the sanctuary."""
+_STARTS = {HOUSE: "Link's house", SANCTUARY: "the sanctuary"}
+
+
 @dataclass
 class Boot:
     """What the steps before the game have to tell each other."""
@@ -62,6 +67,9 @@ class Boot:
     idle: int = 0
     """Frames to let go by on the file select screen before a file is chosen.
     The game's random numbers come out differently for each, so runs differ."""
+    start: int = SANCTUARY
+    """Where to start a file loaded once Zelda is in the sanctuary, when the game asks:
+    `HOUSE` or `SANCTUARY`. The sanctuary is nearer the middle of the world."""
 
 
 def files_in_use(emulator: Emulator) -> tuple[bool, ...]:
@@ -233,6 +241,13 @@ class StartFile(_OnFileSelect):
         slot = self.boot.slot
         if in_game(state):
             return self._finish("the game has started")
+        if state.mode == mm.MODE_SPAWN_SELECT:
+            # Once Zelda is in the sanctuary, a loaded file asks where to start.
+            want, choice = self.boot.start, mm.MESSAGE_CHOICE.read(emulator)
+            where = _STARTS[want]
+            if choice == want:
+                return self._tap(Button.A, f"starting at {where}")
+            return self._tap(Button.DOWN if choice < want else Button.UP, f"choosing {where}")
         if slot is None or not self.boot.made:
             return self._fail("no file has been made to start")
         if state.screen is Screen.NAME_ENTRY:

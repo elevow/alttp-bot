@@ -424,6 +424,7 @@ _MENU_WAIT = 40  # frames the game over menu is left alone before A is pressed
 _TAP = (2, 28)
 _IN_BED = 240  # frames of being held, after the menu, before Link is taken to be in his bed
 _REVIVE = 3600  # frames from death to being back in control before giving up
+_SAVE_AND_QUIT = 1  # the game over menu's line that saves and goes back to the title screen
 
 
 class Continue:
@@ -437,9 +438,14 @@ class Continue:
     get him up. Call `update` once
     a frame from the moment he dies. `problem` is set if he is not back in
     control in a minute.
+
+    With `quit`, it saves and quits instead, the menu's second line, and is
+    done once the title screen is up: a file loaded from there can start at
+    the sanctuary. `update` is then given the menu's cursor.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, quit: bool = False) -> None:
+        self.quit = quit
         self.done = False
         self.problem: str | None = None
         self.reason = "dying"
@@ -449,7 +455,7 @@ class Continue:
         self._talked = 0
         self._held = 0
 
-    def update(self, state: GameState) -> Button:
+    def update(self, state: GameState, cursor: int = 0) -> Button:
         if self.done:
             return Button.NONE
         self.frames += 1
@@ -461,9 +467,19 @@ class Continue:
             return Button.NONE
         if state.screen is Screen.GAME_OVER:
             self._menu += 1
-            self.reason = "choosing to save and continue"
             wait = self._menu - _MENU_WAIT
-            return Button.A if wait > 0 and (wait - 1) % sum(_TAP) < _TAP[0] else Button.NONE
+            press = wait > 0 and (wait - 1) % sum(_TAP) < _TAP[0]
+            if self.quit and cursor != _SAVE_AND_QUIT:
+                self.reason = "moving to save and quit"
+                return Button.DOWN if press else Button.NONE
+            self.reason = (
+                "choosing to save and quit" if self.quit else "choosing to save and continue"
+            )
+            return Button.A if press else Button.NONE
+        if self.quit and self._menu and state.screen is Screen.TITLE:
+            self.done = True
+            self.reason = "saved and quit"
+            return Button.NONE
         if self._menu and state.screen is Screen.DIALOG:
             # Put back at the start of the game, Link is spoken to again. Press past it.
             self._talked += 1

@@ -139,6 +139,23 @@ FILES_IN_USE = _add(
     "On the file select screen: not zero for each of the three files that holds a game",
     count=3,
 )
+GAME_OVER_CURSOR = _add(
+    "game_over_cursor",
+    0x7E00B0,
+    1,
+    "SUBSUB",
+    "On the game over menu: the line the cursor is on. 0 is save and continue, "
+    "1 is save and quit, which goes back to the title screen",
+)
+MESSAGE_CHOICE = _add(
+    "message_choice",
+    0x7E1CE8,
+    1,
+    "MSGCHOICE",
+    "In a text box with choices, such as where to start a file loaded after Zelda is "
+    "in the sanctuary: the choice the cursor is on, from 0. There, 0 is Link's house "
+    "and 1 the sanctuary",
+)
 FILE_CURSOR = _add(
     "file_cursor",
     0x7E00C8,

@@ -347,6 +347,25 @@ def test_an_enemy_round_a_wall_is_walked_to() -> None:
     assert max(y for _, y in game.path) > start[1] + 16  # he went down and round the wall
 
 
+def test_going_round_to_an_enemy_without_moving_soon_counts_it_out_of_reach() -> None:
+    """Issue 50: pressed against the fortune teller's house, where the tiles showed a
+    way, Link went round to a guard for a minute without moving."""
+    grid = room(WALLED)
+    start = at(1, 1)
+    # In the game, though not in the tiles, he is boxed in where he stands.
+    box = [(start[0] - 2, start[1] + 6, 20, 2), (start[0] - 2, start[1] + 24, 20, 2)]
+    box += [(start[0] - 2, start[1] + 6, 2, 20), (start[0] + 16, start[1] + 6, 2, 20)]
+    far = at(8, 3)
+    game = FightGame(
+        [Enemy(0, far[0], far[1], speed=0)], [*walls_of(grid, NavGrid(grid)), *box], start
+    )
+    reasons: list[str] = []
+    fighter = battle(game, grid, on_frame=lambda state, held, f: reasons.append(f.reason))
+    assert fighter.problem == "1 out of reach", fighter.problem
+    assert any(reason.startswith("not getting round to the") for reason in reasons)
+    assert fighter.frames < 400
+
+
 SEALED = """
 ############
 #....#.....#

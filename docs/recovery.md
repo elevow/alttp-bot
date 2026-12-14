@@ -50,6 +50,14 @@ There is a limit of 40 such places. Past it the walk ends as `BLOCKED`. If the w
 
 The walls belong to one navigator. The next walk starts with the tiles as they are read.
 
+## Standing where the tiles say he cannot
+
+A hop off a ledge can land Link a little further than the tiles say it should, at a place where they say his body does not fit. Off the ledge north of the fortune teller's house in Kakariko, he lands on the edge of its roof. The game lets him move only one way from there, and the search, which starts from the nearest place he fits, sends him another. So when a walk is blocked and Link has not moved since it was planned, from a place his body does not fit, the first step of the way is taken for a wall at once, without climbing the ladder. The next plan tries another way off, until one works or 40 places are walls.
+
+## A way through bushes
+
+Outdoors, when the traveller cannot get where an edge goes, it looks for a way that cuts through bushes before it gives the edge up. Bushes then cost four times open ground. The first bush on that way is cut from its nearest side, and the edge is tried again. That happens at most 8 times on one edge. In Kakariko, Link off the fortune teller's roof gets down beside the house, and a bush there is the only way on.
+
 ## Something standing in the way
 
 A sprite that blocks Link counts as solid for 3 seconds. If that leaves no way to the goal, and there would be one without it, the navigator waits. It looks again every 15 frames and goes as soon as the sprite has moved off. After 300 frames of waiting in all, the walk ends as `BLOCKED`: "something is standing in the only way to (x,y) and has not moved".
@@ -108,6 +116,8 @@ Failures were put in on purpose, in two places.
 - **A wrong collision tile.** A block the tiles know nothing of. Link climbs the ladder, takes three places for wall and walks round it.
 - **Stale tiles.** The same, but reading afresh brings the block into the tiles. Nothing is guessed, and Link walks round.
 - **A wrong tile with no way round.** The walk ends without Link getting through, in under 1,500 frames.
+- **Landed off the tiles.** Link stands where his body does not fit and cannot step where the plan says. The first step is taken for a wall and he gets off the other way.
+- **A way through bushes.** Bushes across the only way: the first one on it is named for cutting.
 - **A body in the only way** that moves off after 200 frames: Link waits, and goes within 100 frames of it leaving. One that never moves: `BLOCKED` in under 900 frames.
 - **Plans changing back and forth.** Something always stands in whichever of two gaps Link has just chosen. He keeps to one plan and arrives.
 - **A door that will not open.** It is tried twice, then the stairs are taken and Link arrives. With no stairs, the journey ends with both reasons.
@@ -122,6 +132,7 @@ Failures were put in on purpose, in two places.
 - **An edge that is not there.** A graph whose first choice out of Link's house is a staircase that does not exist. Link goes out by the door instead.
 - **Overrunning.** The same blocked door with a budget of 150 frames, run as a scenario. It is stopped by the watchdog, the log has the event, the replay and log are saved, and running it again ends in exactly the same state.
 - **`travel_to_castle`**, three attempts.
+- **Off the fortune teller's roof**, on the user's seed, from a savestate taken where a real run was stuck for a minute. Link took two places for walls, got down beside the house, cut a bush and went on into the tavern's back room in 1,191 frames.
 
 ## What has not been checked, and what is missing
 

@@ -34,7 +34,7 @@ from alttp_bot.movement import (
 )
 from alttp_bot.recovery import Ladder, Oscillation, Recovery, Rung
 from alttp_bot.rooms import Chest, Door, RoomObject, RoomObjects, Side
-from alttp_bot.tiles import TILE, Terrain, TileGrid, TileReader, direction, terrain
+from alttp_bot.tiles import BUSHES, TILE, Terrain, TileGrid, TileReader, direction, terrain
 
 type Box = tuple[int, int, int, int]
 type Place = tuple[int, int, int]
@@ -123,6 +123,8 @@ class Costs:
     with_conveyor: float = 0.6
     against_conveyor: float | None = 4.0
     across_conveyor: float = 1.5
+    bushes: float | None = None
+    """Bushes, to plan a way to cut through. Left out, they are walls like rocks."""
 
     def table(self) -> bytes:
         """The cost of standing on each of the 256 tile types; 0 is not allowed."""
@@ -147,6 +149,9 @@ class Costs:
         }
         table = bytearray(costs.get(terrain(tile), 0) for tile in range(256))
         table[_MANUAL_STAIRS] = 35  # 0.69 pixels a frame
+        if self.bushes is not None:
+            for tile in BUSHES:
+                table[tile] = scaled(self.bushes)
         return bytes(table)
 
 
@@ -941,6 +946,8 @@ class Navigator:
         self.walls: list[Point] = []
         """Positions the tiles say Link fits at, where the game would not let him go."""
         self._doubt: tuple[tuple[Point, ...], tuple[bytes, ...]] | None = None
+        self._from: Point | None = None
+        """Where Link was when the way was last planned."""
         self._back = Button.NONE
         self._backing = 0
         self._pause = 0
@@ -994,6 +1001,7 @@ class Navigator:
         self._mover = None
         self._riding = 0
         self._looked = self.frames
+        self._from = (link.x, link.y)
         self._through = _crosses((link.x, link.y), self._walk_ahead(), avoid)
         if self.route and self.timeout is None:
             self.timeout = self.frames + int(self.route.frames * 3) + 600
@@ -1122,6 +1130,18 @@ class Navigator:
     ) -> Button:
         """A walk failed: do the next thing on the ladder about it."""
         x, y = state.link.x, state.link.y
+        if self._off_the_tiles(state) and self.route and self.route.waypoints:
+            # The tiles say Link does not fit where he stands, so the way began at
+            # ground near him, and he could not take one step to it. That ground is
+            # shut from here: try the next nearest. Below the fortune teller's house
+            # a ledge's drop left him on its roof's edge, with the way out beside it.
+            if len(self.walls) >= _WALLS:
+                return self._end(Outcome.BLOCKED, f"no way off where Link stands at ({x},{y})")
+            self._wall([self.route.waypoints[0]])
+            self._note("take it for a wall", state, "Link could not step to it")
+            self._nav = None
+            self.frames -= 1
+            return self._update(state, grid, avoid)
         # Whatever Link is up against is solid after all.
         against = False
         for bx, by, bw, bh in avoid:
@@ -1173,6 +1193,14 @@ class Navigator:
             self._doubt = (ahead, grid.layers)
         self.reason = "reading the tiles again"
         return Button.NONE
+
+    def _off_the_tiles(self, state: GameState) -> bool:
+        """Whether Link has not moved since the way was planned, and stands where the
+        tiles say his body does not fit."""
+        link = state.link
+        if self._nav is None or self._from != (link.x, link.y):
+            return False
+        return not self._nav._body_cost(self._nav._layer(link.layer), link.x, link.y)
 
     def _advance(self, state: GameState, grid: TileGrid, avoid: Sequence[Box]) -> Button:
         while True:

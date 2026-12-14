@@ -23,7 +23,7 @@ The first four are `Step`s: things done on screens where there is no Link to mov
 
 - `LeaveTitle` presses Start until the file select screen is up.
 - `CreateFile` reads which of the three files hold a game, moves the cursor to the first that is empty, and presses A. On the name entry screen it enters one letter and presses Start. It is done when the game is back on the file select screen and shows that file as in use.
-- `StartFile` moves the cursor to the file just made and presses A.
+- `StartFile` moves the cursor to the file just made and presses A. A file past Zelda's rescue asks where to start; it answers with `Boot.start`, the sanctuary unless told otherwise.
 - `GetUp` presses past the opening's text. Link then lies in bed until a button is pressed, so it presses A until he can be moved.
 
 Two things the game was seen to do shaped them. The game marks a file just named as in use a few frames after the cursor can be moved again, so the file select screen is given ten frames before what it says of the files is believed. Without that the bot pressed A on the new file a second time before knowing it was made. And once his uncle has gone Link is still asleep, in what the screen reading calls a cutscene, until A is pressed.

@@ -74,6 +74,7 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `room` | `$7E00A0` | 2 | Indoor room number. Only current while indoors | `ROOM` | yes |
 | `previous_room` | `$7E00A2` | 2 | The room Link was in before | `PREVROOM` | no |
 | `floor` | `$7E00A4` | 1 | Dungeon floor: 0 is the first floor, negative is a basement | `FLOOR` | yes |
+| `game_over_cursor` | `$7E00B0` | 1 | On the game over menu: the line the cursor is on. 0 is save and continue, 1 is save and quit, which goes back to the title screen | `SUBSUB` | no |
 | `files_in_use` | `$7E00BF` | 3 x 2 | On the file select screen: not zero for each of the three files that holds a game | `TMPTRAL` | no |
 | `file_cursor` | `$7E00C8` | 1 | On the file select screen: the line the cursor is on. 0 to 2 are the files, 3 is copy and 4 is erase | `TMPTRDL` | no |
 | `camera_x` | `$7E00E2` | 2 | World X of the left edge of the picture | `BG2H` | yes |
@@ -135,6 +136,7 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `door_types` | `$7E1980` | 16 x 2 | Each door's type in the low byte. See DOORTYPE in the disassembly's values.asm | `DOOR0ATYPE` | yes |
 | `door_tilemaps` | `$7E19A0` | 16 x 2 | Where each door is: twice its tile number in the room, plus 2000 on the lower layer | `DOOR0ATMAPL` | yes |
 | `door_sides` | `$7E19C0` | 16 x 2 | The wall each door is in: north 0, south 1, west 2, east 3 | `DOOR0ADIR` | yes |
+| `message_choice` | `$7E1CE8` | 1 | In a text box with choices, such as where to start a file loaded after Zelda is in the sanctuary: the choice the cursor is on, from 0. There, 0 is Link's house and 1 the sanctuary | `MSGCHOICE` | no |
 | `room_flags` | `$7EF000` | 296 x 2 | One word per room, indexed by room number. See the ROOM_FLAG_ values | `RMFLG000 to RMFLG127` | yes |
 | `overworld_flags` | `$7EF280` | 128 x 1 | One byte per overworld screen. Bits: item taken 40, overlay 20, bomb wall 02 | `OWFLG00 to OWFLG7F` | no |
 | `inventory` | `$7EF340` | 28 x 1 | Every inventory slot in memory order. See ITEMS for each one | `BOW to ARMOR` | yes |
