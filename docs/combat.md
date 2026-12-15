@@ -62,12 +62,15 @@ Three things can be handed to a `Fighter` to change this for one kind of enemy, 
 - **`shield(state, enemy)`** gives the way Link must face to take a shot on his shield. While it gives one, he turns that way, stands, and does not swing. This comes before everything in the list.
 - **`stand_off(enemy)`** gives how many pixels to keep from an enemy for now. While it gives any, he backs off to that distance and waits. This comes next.
 - **`angles(enemy)`** gives the ways he may face when he goes to a stance. If none of those can be reached, any will do.
+- **`sword_point(enemy)`** gives a box that turns a swing aside if the swing touches it before the enemy's body: a [soldier's sword](tactics.md#what-the-game-showed). He does not begin such a swing, and does not go to a stance from which he would have to.
+
+`Fighter(one_hit=True)` ends the fight, with no problem, as soon as a wanted enemy takes a hit. The [`Fight` interrupt](goals.md#interrupts) fights this way outdoors, so that Link can go on.
 
 ## How a fight ends
 
 | `problem` | Meaning |
 |---|---|
-| `None` | No wanted enemy has been in the room for 20 frames |
+| `None` | No wanted enemy has been in the room for 20 frames, or with `one_hit` one has just been hit |
 | `Link died` | His health ran out |
 | `N out of reach` | For 60 frames there was no way to any stance for an enemy, or for 120 frames Link went towards one without moving 4 pixels, so it was left alone, and nothing else is left to fight |
 | `still fighting after N frames` | The `timeout` ran out. It is 3,600 frames unless set |

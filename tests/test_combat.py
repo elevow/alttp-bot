@@ -364,6 +364,15 @@ def test_a_charge_the_game_did_not_take_is_let_go_and_pressed_again() -> None:
     assert not game.enemies and fighter.frames < 900
 
 
+def test_fighting_for_one_hit_stops_at_the_first_that_lands() -> None:
+    grid, walls = arena()
+    enemy = Enemy(0, MIDDLE[0] + 70, MIDDLE[1], health=8)
+    game = FightGame([enemy], walls, MIDDLE)
+    fighter = battle(game, grid, one_hit=True)
+    assert fighter.problem is None and fighter.reason == "hit the green knife guard: going on"
+    assert enemy.hits == 1 and game.enemies == [enemy] and fighter.swings == 1
+
+
 def test_an_enemy_round_a_wall_is_walked_to() -> None:
     grid = room(WALLED)
     walls = walls_of(grid, NavGrid(grid))

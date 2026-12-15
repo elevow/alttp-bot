@@ -461,6 +461,28 @@ def test_an_enemy_that_comes_close_is_fought_and_then_the_walk_goes_on() -> None
     assert max(abs(game.px - FAR[0]), abs(game.py - FAR[1])) <= 4
 
 
+def test_outdoors_the_walk_goes_on_once_an_enemy_close_by_has_been_hit() -> None:
+    # Too tough to kill quickly. A hit throws it back, and that is enough to go on.
+    enemy = Enemy(0, START[0] + 60, START[1] - 30, health=40, speed=0.4)
+    game = GoalGame(ARENA, START, [enemy])
+    game.outdoors = True
+    executor = Executor(walk_to(FAR, "go"), kit(game))
+    run(game, executor)
+    assert executor.problem is None and game.enemies == [enemy]
+    assert 1 <= enemy.hits < 20
+    assert max(abs(game.px - FAR[0]), abs(game.py - FAR[1])) <= 4
+
+
+def test_indoors_an_enemy_close_by_is_fought_until_it_is_dead() -> None:
+    # In a room there is no getting away: one hit and it would only come back.
+    enemy = Enemy(0, START[0] + 60, START[1] - 30, health=8, speed=0.4)
+    game = GoalGame(ARENA, START, [enemy])
+    executor = Executor(walk_to(FAR, "go"), kit(game))
+    run(game, executor)
+    assert executor.problem is None and game.enemies == []
+    assert enemy.hits >= 2 and executor.interrupted == 1  # one fight, to the end
+
+
 def test_an_enemy_far_off_but_in_the_only_way_is_fought() -> None:
     start, end = at(1, 1), at(22, 1)
     guard = at(14, 1)

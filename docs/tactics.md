@@ -16,8 +16,8 @@ print(battle.report)  # {'swings': 3, 'arrows': 0, 'lost': 0, 'used': ['sword'],
 
 | Enemy | Weapon | Come at it | Avoid only | Notes |
 |---|---|---|---|---|
-| green soldier | sword | any side | no | Two hits with the first sword. |
-| blue soldier | sword | any side | no | Three hits. |
+| green soldier | sword | any side | no | Two hits with the first sword. A swing that meets the green guard's sword before its body does no harm, and throws them both back. The knife guard has no such sword. |
+| blue soldier | sword | any side | no | Three hits. Its sword turns a swing aside as the green guard's does. |
 | archer | sword | head on, behind the shield | no | Its arrows stop on the shield if Link faces it with his sword away. It shoots every 72 frames; he strikes in between. |
 | ball-and-chain trooper | sword | any side | no | Eight hits. Link strikes while it walks or makes ready, and stands 64 pixels off while it spins and throws the ball. |
 | rat | sword | any side | no | One hit. |
@@ -55,13 +55,23 @@ So `stand_off(enemy)` gives 64 pixels while it spins or throws, and the fighter 
 
 **The eyegores.** The red one takes three arrows and the green one two. The sword does kill the green one, but only lands while its eye is open: about 26 swings and 14 seconds, against 3 seconds with the bow. So the bow comes first and the sword is what is left without it.
 
+**The soldiers.** On the road from the sanctuary to Kakariko, Link swung at one green guard a dozen times and it never took a hit. Each swing met its sword: the guard was thrown back with no damage, and so was Link, while two more guards came at him from behind. He lost 16 health on that road, and died on the road home from Kakariko.
+
+The game's code decides it each frame of a swing (`Guard_ParrySwordAttacks` in zelda3). A blue, green or red guard has a 3 by 3 point at the corner of its sword's tile. If Link's swing touches that point, the swing is turned aside; only if it misses the point and touches the body does it do harm. A spin attack skips the point. The green knife guard has no such check: any swing that reaches it lands.
+
+Where the point sits depends on which of its 14 drawings the guard shows, its pose ([`sprite_pose`](memory-map.md)). `sword_point(enemy)` looks that up in the game's own offsets for the sword's tile, and adds a pixel all round for a pose that changes mid-swing. Facing down, the point is just below the guard and to the screen's left; facing up, above it and to the right; facing left or right, well out in front.
+
+So the [fighter](combat.md#what-the-fighter-does-each-frame) does not begin a swing that would touch the point before the body, nor walk to a place to swing from where it would. He may come at a guard from any side, head on too: the point sits off to one side of a guard facing him, and a swing from straight in front can pass beside it.
+
+A first try fitted the point by its facing alone, from seven swings, and kept Link off a guard's front entirely. The offsets were several pixels out, and in a narrow passage where the only way in was head on, Link stepped back and forth while the guard hit him. Reading the game's table put that right.
+
 **The rest.** Rats, bats, snakes, stalfos, popos and octoroks all fell to the plain sword without touching Link, in 20 fights of 20 each. Nothing special is done for them.
 
 ## Fighting a room
 
 `Battle()` sorts the enemies in the room by `weapon`:
 
-1. **For the sword:** a `swordsman` fights them. That is a [`Fighter`](combat.md) given `behind_shield`, `stand_off` and the table's angles. They are fought first if any of them is within 64 pixels, or if there is nothing for the bow.
+1. **For the sword:** a `swordsman` fights them. That is a [`Fighter`](combat.md) given `behind_shield`, `stand_off`, `sword_point` and the table's angles. They are fought first if any of them is within 64 pixels, or if there is nothing for the bow.
 2. **For the bow:** the nearest is [shot](items.md) one arrow at a time until it is dead. An enemy three shots running could not be aimed at is given up.
 3. **For neither:** left alone, and named in `left`.
 
@@ -123,7 +133,8 @@ Three new [memory entries](memory-map.md) are behind this: the way a sprite face
 - **Sixteen of the nineteen scenarios are staged.** Only the soldiers were met where the game puts them. Every other enemy was written into an emptied castle room. The enemy itself is the game's own, but nothing else about the meeting is: not the room's shape, not the pits and spikes of the Eastern Palace, not the dark of the sewers, and not the company. A rat was fought alone on open floor, and in the sewers they come several at a time in a narrow passage.
 - **One enemy at a time.** No kit has two enemies in it, so an archer with a soldier beside it, or two anti-fairies, has never been tried. The offline tests mix kinds, but on made-up enemies.
 - **The trooper still costs health.** Four hits in 20 fights, a heart each, against eleven without the stand-off. A measurement run before it showed none in 20, so it varies. The 64 pixels and the two steps it applies to were set from where the ball was seen to hit, not from the ball's real reach, which was never measured. The real trooper also stands in a small room beside Zelda's cell, where there may not be 64 pixels to back into.
-- **The soldiers cost health too**, as they did before this: four hearts over 20 fights in the throne room. The table does nothing new for them.
+- **The guard's sword point comes from the game's code, read in the zelda3 decompilation.** The offsets are the game's, but Link's swing boxes beside them were measured, not read, and a pose can change mid-swing. A guard that has just been hit or has turned aside a swing may also be drawn in a pose its pose byte does not show, for a moment; that case is not handled.
+- **The red spear guard is not in the table.** It parries like the others, and `sword_point` knows it, but no fight with one has been seen.
 - **The cannonball's speed is a guess.** It was set rolling at a pixel and a half a frame. How fast the Eastern Palace's roll, and how often they come, has not been seen. One ball was dodged; a stream of them was not tried. Two of the four walks past play out nearly the same every run.
 - **The anti-fairy never came near.** In all 20 walks Link did not have to step aside for it once, so those say only that the way round was clear.
 - **The green eyegore's eye is not read.** With the sword Link swings at it whether its eye is open or shut. That works, slowly. With the bow, both arrows landed every time, but whether an arrow can be wasted on a shut eye was not looked into.

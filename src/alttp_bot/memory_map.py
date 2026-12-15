@@ -507,6 +507,13 @@ SPRITE_PROBE = _sprite(
     "SPR0MISCC",
     "For a guard's sprite, not 0 if it is a probe the guard sent out to look for Link",
 )
+SPRITE_POSE = _sprite(
+    "sprite_pose",
+    0x7E0DC0,
+    "SPR0ANIM",
+    "Which of its drawings each sprite shows; for a guard, 0 to 3 face down, 4 to 6 left, "
+    "7 to 10 up and 11 to 13 right",
+)
 SPRITE_FACING = _sprite(
     "sprite_facing",
     0x7E0DE0,

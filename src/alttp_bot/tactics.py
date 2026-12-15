@@ -57,8 +57,22 @@ class Tactic:
 _SWORD, _BOW = (Weapon.SWORD,), (Weapon.BOW,)
 
 TACTICS: tuple[Tactic, ...] = (
-    Tactic("green soldier", (0x42, 0x4B), _SWORD, Angle.ANY, "Two hits with the first sword."),
-    Tactic("blue soldier", (0x41,), _SWORD, Angle.ANY, "Three hits."),
+    Tactic(
+        "green soldier",
+        (0x42, 0x4B),
+        _SWORD,
+        Angle.ANY,
+        "Two hits with the first sword. A swing that meets the green guard's sword "
+        "before its body does no harm, and throws them both back. The knife guard has "
+        "no such sword.",
+    ),
+    Tactic(
+        "blue soldier",
+        (0x41,),
+        _SWORD,
+        Angle.ANY,
+        "Three hits. Its sword turns a swing aside as the green guard's does.",
+    ),
     Tactic(
         "archer",
         (0x46,),
@@ -216,6 +230,45 @@ def angles(enemy: Sprite) -> Collection[Facing]:
     return tuple(Facing)
 
 
+# Where a guard's sword point is, from its position, for each of its drawings
+# (its pose): the top left of a 3 by 3 box. Poses 0 to 3 face down, 4 to 6 left, 7
+# to 10 up and 11 to 13 right. These are the game's own offsets for the sword's
+# tile, which its parry routine reads back (kSoldier_Draw3_Xd and _Yd in zelda3).
+_SWORD_POINT = (
+    (-3, 11),
+    (-4, 11),
+    (-4, 10),
+    (-4, 14),
+    (-11, 8),
+    (-11, 8),
+    (-16, 6),
+    (12, -10),
+    (12, -9),
+    (12, -9),
+    (12, -16),
+    (21, 8),
+    (21, 8),
+    (24, 6),
+)
+_PARRIES = mm.GUARDS_WITH_PROBES  # the blue, green and red guards: the knife guard has no parry
+_POINT_MARGIN = 1  # pixels added all round, for the frame it may change to mid-swing
+
+
+def sword_point(enemy: Sprite) -> Box | None:
+    """The box a swing must not touch before the body: a guard's sword point. None for others.
+
+    The game checks it ahead of the body each frame of a swing, and a swing
+    that meets it does no harm and throws Link and the guard back. A spin
+    attack is not turned aside.
+    """
+    if enemy.kind not in _PARRIES or enemy.probe or enemy.pose >= len(_SWORD_POINT):
+        return None
+    dx, dy = _SWORD_POINT[enemy.pose]
+    margin = _POINT_MARGIN
+    x, y = enemy.position.x, enemy.position.y
+    return x + dx - margin, y + dy - margin, 3 + 2 * margin, 3 + 2 * margin
+
+
 _TROOPER = 0x6A
 _BALL = 64  # pixels the ball is kept clear of
 
@@ -233,14 +286,20 @@ def stand_off(enemy: Sprite) -> int:
 
 
 def swordsman(
-    wanted: Callable[[Sprite], bool] | None = None, *, spin: bool = True, timeout: int = 3600
+    wanted: Callable[[Sprite], bool] | None = None,
+    *,
+    spin: bool = True,
+    timeout: int = 3600,
+    one_hit: bool = False,
 ) -> Fighter:
     """A sword fighter that comes at each enemy from its side of the table and uses the shield."""
     return Fighter(
         wanted,
         spin=spin,
         timeout=timeout,
+        one_hit=one_hit,
         angles=angles,
+        sword_point=sword_point,
         shield=behind_shield,
         stand_off=stand_off,
     )

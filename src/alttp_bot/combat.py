@@ -201,11 +201,16 @@ class Fighter:
     `wanted` picks which enemies to fight; left out, it is every hostile sprite
     that is alive. `path` makes the first target whatever stands on that way.
     `angles` gives, for an enemy, the ways Link may face as he goes in to strike
-    it; left out, or if none of them can be got to, it is any way. `shield`
+    it; left out, or if none of them can be got to, it is any way. `sword_point`
+    gives, for an enemy, a box that turns a swing aside if the swing touches it
+    before the body, as a soldier's sword does; he does not begin such a swing,
+    or go to stand where he would have to. `shield`
     gives, for an enemy, the way Link must face and stand, with his sword away,
     to take what it is about to shoot on his shield; None when nothing is coming.
     `stand_off` gives, for an enemy, how many pixels Link must keep from it for
-    now, because of what it is doing; 0 when he may go in.
+    now, because of what it is doing; 0 when he may go in. With `one_hit` the
+    fight is over, with no problem, the moment a wanted enemy takes a hit: one
+    thrown back is far enough off for Link to go on his way.
     """
 
     def __init__(
@@ -216,11 +221,16 @@ class Fighter:
         spin: bool = True,
         timeout: int = 3600,
         angles: Callable[[Sprite], Collection[Facing]] | None = None,
+        sword_point: Callable[[Sprite], Box | None] | None = None,
         shield: Callable[[GameState, Sprite], Facing | None] | None = None,
         stand_off: Callable[[Sprite], int] | None = None,
+        one_hit: bool = False,
     ) -> None:
         self.wanted = wanted
+        self.one_hit = one_hit
+        self._flinched: dict[int, int] = {}  # each enemy's damage timer, as last seen
         self.angles = angles
+        self.sword_point = sword_point
         self.shield = shield
         self.stand_off = stand_off
         self.stood_off = 0
@@ -281,11 +291,44 @@ class Fighter:
             # Flying back from the last hit, where it lands is anyone's guess. And
             # for a moment after one hit, the next does it no harm.
             return False
+        point = None if self.sword_point is None else self.sword_point(enemy)
+        motion = self.tracker.motion(enemy)
         for frame in range(SWING_FRAMES):
             box = swing_box(facing, x, y, frame)
+            if box is None:
+                continue
             # The state after a press shows frame 0, so frame n is n + 1 frames away.
-            if box is not None and overlap(box, self._future(enemy, frame + 1)):
+            if point is not None:
+                ahead = frame + 1
+                px, py, width, height = point
+                moved = (
+                    px + round(motion.dx * ahead),
+                    py + round(motion.dy * ahead),
+                    width,
+                    height,
+                )
+                if overlap(box, moved):
+                    return False  # it would meet the enemy's sword before its body
+            if overlap(box, self._future(enemy, frame + 1)):
                 return True
+        return False
+
+    def _turned_aside(self, facing: Facing, enemy: Sprite, body: Box, x: int, y: int) -> bool:
+        """Whether a swing from a stance would meet the enemy's sword before its body,
+        the enemy standing where `body` is."""
+        point = None if self.sword_point is None else self.sword_point(enemy)
+        if point is None:
+            return False
+        shift_x, shift_y = body[0] - enemy.box[0], body[1] - enemy.box[1]
+        point = (point[0] + shift_x, point[1] + shift_y, point[2], point[3])
+        for frame in range(SWING_FRAMES):
+            box = swing_box(facing, x, y, frame)
+            if box is None:
+                continue
+            if overlap(box, point):
+                return True
+            if overlap(box, body):
+                return False
         return False
 
     def update(self, state: GameState, grid: TileGrid | None) -> Button:
@@ -304,6 +347,11 @@ class Fighter:
         if self._busy:
             self._busy -= 1
         enemies = self.enemies(state)
+        if self.one_hit:
+            seen, self._flinched = self._flinched, {e.slot: e.damage_timer for e in enemies}
+            for enemy in enemies:
+                if enemy.damage_timer and seen.get(enemy.slot) == 0:
+                    return self._end(None, f"hit the {enemy.name}: going on")
         if not enemies:
             self._quiet += 1
             self._charging = False
@@ -517,6 +565,8 @@ class Fighter:
         for facings in (allowed, set(Facing) - allowed):
             for facing in sorted(facings):
                 for x, y in stances(facing, ahead):
+                    if self._turned_aside(facing, target, ahead, x, y):
+                        continue
                     frames = reach.frames_to(x, y, layer)
                     if frames is not None:
                         spots.append((frames, facing.value, facing, (x, y)))
@@ -603,19 +653,24 @@ def fight(
     spin: bool = True,
     timeout: int = 3600,
     angles: Callable[[Sprite], Collection[Facing]] | None = None,
+    sword_point: Callable[[Sprite], Box | None] | None = None,
     shield: Callable[[GameState, Sprite], Facing | None] | None = None,
     stand_off: Callable[[Sprite], int] | None = None,
+    one_hit: bool = False,
     on_frame: Callable[[GameState, Button, Fighter], None] | None = None,
 ) -> Fighter:
-    """Fight until no wanted enemy is left, stepping the game. Check `fighter.problem`."""
+    """Fight until no wanted enemy is left, or one is hit with `one_hit`, stepping the game.
+    Check `fighter.problem`."""
     fighter = Fighter(
         wanted,
         path=tuple(path),
         spin=spin,
         timeout=timeout,
         angles=angles,
+        sword_point=sword_point,
         shield=shield,
         stand_off=stand_off,
+        one_hit=one_hit,
     )
     state = GameState.read(emulator)
     while True:

@@ -3,7 +3,8 @@
 Two things are added to the game with things in it:
 
 - `room` is the number of the room Link is in, which a test can change to
-  put him somewhere he was not meant to be.
+  put him somewhere he was not meant to be. With `outdoors` set he is on the
+  overworld instead, in the area outside his house.
 - Dying is as the real game was seen to do it: some frames of falling over,
   the menu, which wants A, a wait, and then Link back at `home` with his
   health given back.
@@ -33,6 +34,7 @@ class GoalGame(ThingGame):
         health: int = 24,
     ) -> None:
         self.room = HOUSE
+        self.outdoors = False
         self.home = start
         """Where Link is put after dying."""
         self.home_room = HOUSE
@@ -58,6 +60,10 @@ class GoalGame(ThingGame):
     def _report(self) -> None:
         super()._report()
         self.values[mm.ROOM] = self.room
+        if self.outdoors:
+            self.values[mm.INDOORS] = 0
+            self.values[mm.MODE] = 0x09
+            self.values[mm.OVERWORLD_SCREEN] = 0x2C
         if self.health <= 0 and self._fallen > _FALL:
             self.values[mm.SUBMODE] = mm.GAME_OVER_MENU
 

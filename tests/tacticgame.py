@@ -13,6 +13,9 @@ Each is simpler than the real one, but works the way the real one was watched to
   measured: these are guesses that fit where it was seen to hit.
 - The buzzblob takes no harm from the sword and shocks Link for a heart when hit.
 - The red eyegore and the anti-fairy take no harm from the sword.
+- The soldier walks at Link and faces him. Its sword is a 3 by 3 point held
+  out the way it faces. A swing that touches the point before the body does
+  no harm and throws them both back; a spin attack passes it by.
 """
 
 from collections.abc import Sequence
@@ -23,11 +26,19 @@ from alttp_bot.emulator import Button
 from alttp_bot.gamestate import Facing
 from alttp_bot.movement import VECTOR
 from alttp_bot.threat import gap
-from fightgame import ARROW, Enemy
+from fightgame import ARROW, RECOIL, Enemy
 from itemgame import ItemGame
 from walkgame import Box
 
 ARCHER, TROOPER, BUZZBLOB, RED_EYEGORE, ANTIFAIRY = 0x46, 0x6A, 0x0D, 0x84, 0x15
+SOLDIER = 0x42
+POSE = {Facing.DOWN: 0, Facing.LEFT: 4, Facing.UP: 7, Facing.RIGHT: 11}  # a pose for each way
+POINT = {  # the top left of a soldier's sword point, from its position, in those poses
+    Facing.DOWN: (-3, 11),
+    Facing.LEFT: (-11, 8),
+    Facing.UP: (12, -10),
+    Facing.RIGHT: (21, 8),
+}
 SWORD_PROOF = frozenset({BUZZBLOB, RED_EYEGORE, ANTIFAIRY})
 AIM, DRAW, REST = 60, 24, 48
 READY, SPIN, THROW = 24, 48, 31
@@ -53,6 +64,8 @@ class TacticGame(ItemGame):
         self.arrowed = 0
         self.balled = 0
         self.shocks = 0
+        self.clinks = 0
+        """Swings turned aside by a soldier's sword."""
         super().__init__(picture, start, enemies, owned=owned, arrows=arrows)
 
     def _body(self) -> Box:
@@ -67,7 +80,17 @@ class TacticGame(ItemGame):
         if any(e.kind == BUZZBLOB and overlap(blade, e.box) for e in proof) and not self.safe:
             self.shocks += 1
             self._hurt()
-        self.enemies = [enemy for enemy in self.enemies if enemy.kind not in SWORD_PROOF]
+        if not self.spin:
+            for enemy in self.enemies:
+                if enemy.kind != SOLDIER or enemy.safe or enemy.recoil:
+                    continue
+                dx, dy = POINT[self.faces.get(enemy.slot, Facing.DOWN)]
+                if overlap(blade, (round(enemy.x) + dx, round(enemy.y) + dy, 3, 3)):
+                    self.clinks += 1
+                    enemy.recoil = RECOIL
+                    self.frozen = max(self.frozen, 8)
+                    proof.append(enemy)
+        self.enemies = [enemy for enemy in self.enemies if all(enemy is not p for p in proof)]
         super()._hit(blade, damage)
         self.enemies = sorted([*self.enemies, *proof], key=lambda enemy: enemy.slot)
 
@@ -146,6 +169,8 @@ class TacticGame(ItemGame):
                     self._trooper(enemy)
                 elif enemy.kind in SWORD_PROOF:
                     enemy.speed = 0
+                elif enemy.kind == SOLDIER:
+                    self.faces[enemy.slot] = self._toward_link(enemy)
             self._arrows()
         super()._one(buttons)
 
@@ -153,6 +178,10 @@ class TacticGame(ItemGame):
         super()._report()
         values = self.values
         for enemy in self.enemies:
+            if enemy.kind == SOLDIER and enemy.slot in self.faces:
+                facing = self.faces[enemy.slot]
+                values[mm.SPRITE_FACING.at(enemy.slot)] = mm.SPRITE_FACES.index(facing)
+                values[mm.SPRITE_POSE.at(enemy.slot)] = POSE[facing]
             if enemy.slot in self.routine and enemy.kind in (ARCHER, TROOPER):
                 step, timer = self.routine[enemy.slot]
                 values[mm.SPRITE_STEP.at(enemy.slot)] = step

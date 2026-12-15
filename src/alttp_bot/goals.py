@@ -708,7 +708,8 @@ def fetch(
 
 # --- interrupts ---
 
-_THINK = 15  # frames between looks at whether there is something to fight
+_THINK = 15  # frames between looks at whether health wants getting back
+_ALERT = 4  # frames between looks at whether there is something to fight: guards run fast
 _NEAR = 28  # pixels: an enemy this close is fought before anything else is gone on with
 _REST = (60, 300)  # frames before the same interrupt may take over again: it worked, it did not
 
@@ -718,15 +719,23 @@ class Interrupt:
 
     `wants` is called every frame that Link can be moved and the task allows
     it. It gives what to call the interruption and the task that deals with
-    it, or None.
+    it, or None. `rest` is how many frames go by before it is asked again,
+    after its task worked and after it did not.
     """
+
+    rest: tuple[int, int] = _REST
 
     def wants(self, look: Look, task: Task | None) -> tuple[str, Task] | None:
         raise NotImplementedError
 
 
 class Fight(Interrupt):
-    """Combat. Fights an enemy for the sword that is close, or in the only way on."""
+    """Combat. Fights an enemy for the sword that is close, or in the only way on.
+    Outdoors only until it takes a hit: thrown back, it is out of the way, and the
+    task goes on. Indoors until it is dead."""
+
+    # A fight outdoors ends with the enemy hit, not dead: if it comes back, take it on at once.
+    rest = (0, _REST[1])
 
     def __init__(self, near: int = _NEAR) -> None:
         self.near = near
@@ -737,7 +746,7 @@ class Fight(Interrupt):
         state, grid = look.state, look.grid
         self.wary.look(state)
         self._frames += 1
-        if grid is None or self._frames % _THINK != 1:
+        if grid is None or self._frames % _ALERT != 1:
             return None
         kinds = {sprite.slot: sprite.kind for sprite in state.enemies}
         foes = [
@@ -762,7 +771,10 @@ class Fight(Interrupt):
                 return None
             close, why = in_way, "is in the only way"
         slot = close.slot
-        fighter = swordsman(lambda sprite: sprite.slot == slot, spin=False)
+        # Outdoors one hit throws it back far enough to go on: no need to stay and
+        # kill it. Indoors there is no room to get away, and it comes straight back.
+        hit_and_run = not state.is_indoors
+        fighter = swordsman(lambda sprite: sprite.slot == slot, spin=False, one_hit=hit_and_run)
         return f"fight the {close.name}, which {why}", Act(fighter)
 
 
@@ -1069,7 +1081,7 @@ class Executor:
         self._interrupt = None
         self.kit.tiles.invalidate()
         if source is not None:
-            self._rested[source] = self.frames + _REST[1 if task.problem else 0]
+            self._rested[source] = self.frames + source.rest[1 if task.problem else 0]
         if isinstance(task, Revive):
             if task.problem:
                 self._end(task.problem)

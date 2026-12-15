@@ -123,6 +123,7 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `sprite_speed_x` | `$7E0D50` | 16 x 1 | Each sprite's speed right, signed, in 16ths of a pixel | `SPR0VX` | yes |
 | `sprite_step` | `$7E0D80` | 16 x 1 | Which step of its own routine each sprite is on; what a number means differs by kind | `SPR0AI` | yes |
 | `sprite_probe` | `$7E0DB0` | 16 x 1 | For a guard's sprite, not 0 if it is a probe the guard sent out to look for Link | `SPR0MISCC` | yes |
+| `sprite_pose` | `$7E0DC0` | 16 x 1 | Which of its drawings each sprite shows; for a guard, 0 to 3 face down, 4 to 6 left, 7 to 10 up and 11 to 13 right | `SPR0ANIM` | yes |
 | `sprite_state` | `$7E0DD0` | 16 x 1 | What each slot is doing. See the SPRITE_ values | `SPR0STATE` | yes |
 | `sprite_facing` | `$7E0DE0` | 16 x 1 | For a guard, an archer or a trooper, the way it faces: 0 right, 1 left, 2 down, 3 up | `SPR0MISCD` | yes |
 | `sprite_timer` | `$7E0DF0` | 16 x 1 | Counts down to the end of the step each sprite is on | `SPR0TIMERA` | yes |

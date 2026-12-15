@@ -8,7 +8,7 @@ from alttp_bot import memory_map as mm
 from alttp_bot.config import load_config
 from alttp_bot.control import step
 from alttp_bot.emulator import BizHawkEmulator, Button
-from alttp_bot.gamestate import GameState, Screen
+from alttp_bot.gamestate import Facing, GameState, Screen
 from alttp_bot.harness import run_scenario
 from alttp_bot.pathfinding import NavGrid
 from alttp_bot.rooms import read_room
@@ -111,6 +111,23 @@ def test_a_guards_probe_is_told_from_the_guard(fixtures: StateLibrary, emulator_
     assert (guard.name, guard.probe, guard.hostile) == ("blue guard", False, True)
     assert (probe.name, probe.probe, probe.hostile) == ("guard's probe", True, False)
     assert state.enemies == (guard,)
+
+
+@pytest.mark.reference
+def test_a_guards_pose_draws_it_facing_the_way_it_faces(
+    fixtures: StateLibrary, emulator_at: At
+) -> None:
+    emulator = emulator_at("castle_west")
+    poses = {Facing.DOWN: range(4), Facing.LEFT: range(4, 7), Facing.UP: range(7, 11)}
+    poses[Facing.RIGHT] = range(11, 14)
+    seen = set()
+    for _ in range(240):
+        emulator.step(Button.NONE)
+        guard = GameState.read(emulator).sprite(0)
+        assert guard is not None and guard.facing is not None
+        assert guard.pose in poses[guard.facing], (guard.facing, guard.pose)
+        seen.add(guard.pose)
+    assert len(seen) >= 2  # it walks, so its drawing changes
 
 
 def test_the_hall_is_crossed_past_three_soldiers_without_fighting(

@@ -91,6 +91,7 @@ STATE_ENTRIES: tuple[mm.Entry, ...] = (
     mm.SPRITE_STEP,
     mm.SPRITE_PROBE,
     mm.SPRITE_FACING,
+    mm.SPRITE_POSE,
     mm.SPRITE_TIMER,
     mm.SPRITE_LAYER,
     mm.SPRITE_COLLISION,
@@ -440,6 +441,8 @@ class Sprite:
     """Which step of its own routine it is on. What a number means differs by kind."""
     timer: int = 0
     """Counts down to the end of that step."""
+    pose: int = 0
+    """Which of its drawings it shows. For a guard this places its sword."""
 
     @property
     def name(self) -> str:
@@ -503,6 +506,7 @@ def _sprites(memory: mm.MemoryView, plane: Plane) -> tuple[Sprite, ...]:
     recoil, damage = table(mm.SPRITE_RECOIL), table(mm.SPRITE_DAMAGE_TIMER)
     probes, faces = table(mm.SPRITE_PROBE), table(mm.SPRITE_FACING)
     steps, timers = table(mm.SPRITE_STEP), table(mm.SPRITE_TIMER)
+    poses = table(mm.SPRITE_POSE)
     return tuple(
         Sprite(
             slot=slot,
@@ -524,6 +528,7 @@ def _sprites(memory: mm.MemoryView, plane: Plane) -> tuple[Sprite, ...]:
             ),
             step=steps[slot],
             timer=timers[slot],
+            pose=poses[slot],
         )
         for slot in range(mm.SPRITE_SLOTS)
         if states[slot] != mm.SPRITE_EMPTY

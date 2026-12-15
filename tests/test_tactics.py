@@ -7,7 +7,7 @@ import pytest
 from alttp_bot import memory_map as mm
 from alttp_bot.combat import Fighter
 from alttp_bot.emulator import Button
-from alttp_bot.gamestate import Facing, GameState
+from alttp_bot.gamestate import Facing, GameState, Sprite
 from alttp_bot.tactics import (
     SWORD_KINDS,
     TACTICS,
@@ -19,13 +19,14 @@ from alttp_bot.tactics import (
     behind_shield,
     markdown_table,
     stand_off,
+    sword_point,
     swordsman,
     tactic,
     weapon,
 )
 from dumps import HOUSE_VALUES, sprite, state
 from fightgame import ARROW, Enemy
-from tacticgame import ANTIFAIRY, ARCHER, BUZZBLOB, RED_EYEGORE, TROOPER, TacticGame
+from tacticgame import ANTIFAIRY, ARCHER, BUZZBLOB, RED_EYEGORE, SOLDIER, TROOPER, TacticGame
 from test_combat import ARENA
 from test_interact import play
 from test_pathfinding import at
@@ -192,12 +193,55 @@ def test_a_trooper_is_stood_off_from_while_it_spins_and_throws() -> None:
     assert guard is not None and stand_off(guard) == 0  # a number that means nothing for a guard
 
 
-def test_an_archer_is_come_at_head_on_and_a_guard_from_anywhere() -> None:
+def test_an_archer_is_come_at_head_on_and_a_soldier_from_anywhere() -> None:
     facing_down = archer_state(2, 100).enemies[0]
     assert tuple(angles(facing_down)) == (Facing.UP,)
     values = {**sprite(0, 0x42, X, Y - 60)}
+    values[mm.SPRITE_FACING.at(0)] = 2  # down
     guard = seen(values).sprite(0)
     assert guard is not None and set(angles(guard)) == set(Facing)
+
+
+def guard_in_pose(kind: int, pose: int) -> Sprite:
+    values = {**sprite(0, kind, X, Y)}
+    values[mm.SPRITE_POSE.at(0)] = pose
+    guard = seen(values).sprite(0)
+    assert guard is not None and guard.pose == pose
+    return guard
+
+
+def test_a_guards_sword_point_is_where_its_pose_draws_the_sword() -> None:
+    middles = {}
+    for pose in range(14):
+        box = sword_point(guard_in_pose(0x41, pose))
+        assert box is not None and box[2:] == (5, 5)
+        middles[pose] = (box[0] + 2 - X, box[1] + 2 - Y)
+    assert all(middles[pose][1] > 8 for pose in range(4))  # facing down, below the body
+    assert all(middles[pose][0] < 0 for pose in range(4, 7))  # facing left
+    assert all(middles[pose][1] < 0 for pose in range(7, 11))  # facing up, above it
+    assert all(middles[pose][0] > 16 for pose in range(11, 14))  # facing right
+    assert sword_point(guard_in_pose(0x42, 7)) == sword_point(guard_in_pose(0x41, 7))
+
+
+def test_only_the_spear_guards_turn_a_swing_aside() -> None:
+    assert sword_point(guard_in_pose(0x4B, 0)) is None  # the knife guard has no parry
+    assert sword_point(guard_in_pose(0x6D, 0)) is None  # nor has a rat
+    assert sword_point(guard_in_pose(0x41, 14)) is None  # a pose that draws no sword
+
+
+def test_a_soldier_is_killed_with_no_swing_turned_aside() -> None:
+    game = TacticGame(ARENA, START, [Enemy(0, X - 70, Y + 4, speed=0.5, kind=SOLDIER)])
+    battle = Battle(spin=False)
+    play(game, battle, 3000)
+    assert battle.problem is None and game.enemies == []
+    assert game.clinks == 0
+
+
+def test_fought_plainly_a_soldier_turns_swings_aside() -> None:
+    game = TacticGame(ARENA, START, [Enemy(0, X - 70, Y + 4, speed=0.5, kind=SOLDIER)])
+    fighter = Fighter(spin=False)
+    play(game, fighter, 3000)
+    assert game.clinks >= 1
 
 
 # --- fighting by the table ---
@@ -325,7 +369,8 @@ def test_a_battle_link_dies_in_is_a_problem() -> None:
 def test_the_swordsman_is_a_fighter_with_the_table_behind_it() -> None:
     fighter = swordsman(spin=False)
     assert fighter.angles is angles and fighter.shield is behind_shield
-    assert fighter.stand_off is stand_off and not fighter.spin
+    assert fighter.stand_off is stand_off and fighter.sword_point is sword_point
+    assert not fighter.spin and not fighter.one_hit
 
 
 # --- walking past ---
