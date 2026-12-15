@@ -334,6 +334,36 @@ def test_a_spin_attack_is_charged_when_there_is_time_and_let_go_among_them() -> 
     assert plain.problem is None and again.spins == 0 and plain.spins == 0
 
 
+def test_a_charge_the_game_did_not_take_is_let_go_and_pressed_again() -> None:
+    """Issue 53: on the frame a spin attack ended in the flooded sewer the game did
+    not take the press that began the next charge. B stayed held, so the sword never
+    came out, and Link stood there until the fight ran out of time."""
+    grid, walls = arena()
+    game = FightGame(
+        [
+            Enemy(0, MIDDLE[0] + 104, MIDDLE[1] - 8, speed=0.75),
+            Enemy(1, MIDDLE[0] - 100, MIDDLE[1] + 8, speed=0.75),
+        ],
+        walls,
+        MIDDLE,
+    )
+    one = game._one
+    eaten: list[Button] = []
+
+    def miss_the_first_press(buttons: Button) -> None:
+        if Button.B in buttons and not eaten:
+            eaten.append(buttons)
+            game._b = True  # the game takes it for B held from before: nothing is drawn
+        one(buttons)
+
+    game._one = miss_the_first_press  # type: ignore[method-assign]
+    reasons: list[str] = []
+    fighter = battle(game, grid, on_frame=lambda state, held, f: reasons.append(f.reason))
+    assert fighter.problem is None, fighter.problem
+    assert "letting go of B: the sword did not come out" in reasons
+    assert not game.enemies and fighter.frames < 900
+
+
 def test_an_enemy_round_a_wall_is_walked_to() -> None:
     grid = room(WALLED)
     walls = walls_of(grid, NavGrid(grid))

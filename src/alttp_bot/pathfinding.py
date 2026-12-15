@@ -939,6 +939,7 @@ class Navigator:
         self.route: Route | None = None
         self._nav: NavGrid | None = None
         self._legs: list[Leg] = []
+        self._lining_up: Leg | None = None  # the step to a hop's exact pixel, walked exactly
         self._mover: Mover | None = None
         self._riding = 0
         self._place: str | None = None
@@ -1209,6 +1210,30 @@ class Navigator:
             return False
         return not self._nav._body_cost(self._nav._layer(link.layer), link.x, link.y)
 
+    def _line_up(self, state: GameState, takeoff: Point) -> None:
+        """Before a hop, put in a step to the exact pixel across the ledge it starts from.
+
+        Along the hop, the ledge itself stops Link a pixel or so short, which does
+        not matter. Across it, where the game puts him down depends on what is under
+        his whole body: off the cliff above the house in the woods north of
+        Kakariko, a pixel to the right put him over a bush, and the game carried him
+        on until he came down wedged against the house's roof.
+        """
+        if not self._legs or self._legs[0].kind is not LegKind.HOP:
+            return
+        hop, link = self._legs[0], state.link
+        across = (
+            (takeoff[0], link.y)
+            if hop.button in (Button.UP, Button.DOWN)
+            else (
+                link.x,
+                takeoff[1],
+            )
+        )
+        if across != (link.x, link.y):
+            self._lining_up = Leg(LegKind.WALK, (across,), hop.layer)
+            self._legs.insert(0, self._lining_up)
+
     def _advance(self, state: GameState, grid: TileGrid, avoid: Sequence[Box]) -> Button:
         while True:
             if not self._legs:
@@ -1235,7 +1260,8 @@ class Navigator:
                 # Before stairs or a ledge, near is enough: the last pixel is theirs.
                 # Where the tiles have been wrong already, less waiting shows a wall.
                 patience = _WARY if self.walls else PATIENCE
-                self._mover = Mover(leg.points, self.tolerance if last else 1, patience=patience)
+                tolerance = 0 if leg is self._lining_up else self.tolerance if last else 1
+                self._mover = Mover(leg.points, tolerance, patience=patience)
             buttons = self._mover.update(state)
             if not self._mover.done:
                 self.reason = self._mover.reason
@@ -1245,6 +1271,7 @@ class Navigator:
             self._mover = None
             if outcome is Outcome.ARRIVED:
                 self._legs.pop(0)
+                self._line_up(state, target)
                 continue
             if outcome is Outcome.INTERRUPTED:
                 return self._end(outcome, reason)

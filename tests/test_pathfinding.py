@@ -789,6 +789,38 @@ def test_stairs_the_game_never_takes_link_down_are_not_leaned_on_past_their_foot
     assert max(y for _, y in game.path) <= at(5, 7)[1] + 2
 
 
+CLIFF = """
+##############
+#............#
+#............#
+#vvvvvvvvvv..#
+###########..#
+###########..#
+#............#
+#............#
+##############
+"""
+
+
+@pytest.mark.parametrize("nudge", [0, 1, 2, 3])
+def test_link_walks_to_the_exact_pixel_he_hops_from(nudge: int) -> None:
+    """Issue 53: in the woods north of Kakariko, Link hopped a pixel to the right of
+    where the plan said. That pixel put his body over a bush, the game carried him on
+    down, and he came down wedged against the roof of a house, unable to move."""
+    grid = outdoors(CLIFF)
+    x, y = at(6, 1)
+    game = WalkGame(walls_of(grid, NavGrid(grid)), start=(x + nudge, y))
+    navigator = Navigator(at(1, 6))
+    for _ in range(300):
+        buttons = navigator.update(GameState.read(game), grid)
+        if navigator.reason.startswith("taking the hop"):
+            break
+        game.step(buttons)
+    else:
+        raise AssertionError(f"never came to the ledge: {navigator.reason}")
+    assert (game.px, game.py) == at(1, 1)
+
+
 def test_the_navigator_waits_when_there_is_no_grid() -> None:
     grid = room(OPEN)
     game = WalkGame(walls_of(grid, NavGrid(grid)), start=at(1, 1))

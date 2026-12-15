@@ -52,7 +52,7 @@ It takes the first of these that applies:
 1. **Swing**, if a swing begun now would reach an enemy the way Link faces. Each frame of the swing is tried against where the enemy will be by then, from how it has been [moving](sprites.md).
 2. **Turn**, if a swing would reach one facing another way. A turn is one step.
 3. **Step back** from an enemy that will touch him within 6 frames, over ground the [tiles](tiles.md) say is safe.
-4. **Charge a spin attack**, if there are two enemies or more, none is within 72 pixels, and one is coming. He lets go when an enemy is inside the spin's box. If none comes within 90 frames he carries it to his target. If one gets too near before it is ready, he gives the charge up.
+4. **Charge a spin attack**, if there are two enemies or more, none is within 72 pixels, and one is coming. He lets go when an enemy is inside the spin's box. If none comes within 90 frames he carries it to his target. If one gets too near before it is ready, he gives the charge up. The game draws the sword only on a fresh press of B, and on the frame a spin ends it can miss one. Then B is held with the sword away, which charges nothing. If the sword is not out 4 frames after B went down, he lets go so that the next press is a fresh one. In the flooded sewer he once stood holding B until the fight ran out of time.
 5. **Go to a stance.** Of the four ways to face the target, he picks the stance that is quickest to [walk to](pathfinding.md). He gets into line across the swing first and takes the last steps along it, so that he arrives facing the enemy. With a wall between, a navigator takes him round.
 
 While Link is thrown back or spinning, nothing is pressed.

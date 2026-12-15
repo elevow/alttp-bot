@@ -179,6 +179,7 @@ _TOO_CLOSE = 3  # pixels between Link's body and an enemy at which he steps back
 _SOON = 6  # frames ahead that being too close is looked for
 _COMING = 16  # pixels nearer an enemy must be getting, a second on, to count as coming at Link
 _HOLD = 90  # frames to stand with a spin ready before carrying it to the enemy
+_UNDRAWN = 4  # frames B may be held to charge with the sword not out before letting go
 _OUT_OF_REACH = 600  # frames to leave alone an enemy there was no way to
 _NOT_MOVING = (
     120  # frames of going round to an enemy without moving before it counts as out of reach
@@ -246,6 +247,7 @@ class Fighter:
         self.lost = 0
         """Health lost since the fight began, in eighths of a heart."""
         self._held = 0
+        self._undrawn = 0  # frames of a charge with B held and the sword still away
         self._unreachable: dict[int, int] = {}
         self._no_way: dict[int, int] = {}
         self._reached: tuple[TileGrid, Point, Reach, int] | None = None
@@ -385,7 +387,7 @@ class Fighter:
         # 4. Room and time to charge a spin: do, with enemies on more sides than one.
         if self.spin and self._worth_charging(enemies, body):
             self._charging = True
-            self._held = 0
+            self._held = self._undrawn = 0
             self._navigator = None
             self._busy = SWING_FRAMES
             self.swings += 1
@@ -442,6 +444,18 @@ class Fighter:
     def _charge(
         self, link: Link, enemies: list[Sprite], body: Box, grid: TileGrid, target: Sprite
     ) -> Button:
+        if link.sword_step == 0:
+            # The game draws the sword only on a fresh press of B. A press it did not
+            # take, as on the frame a spin attack ends, leaves B held down and the
+            # sword away for good: in the flooded sewer Link stood like that until
+            # the fight ran out of time. Let go, and the next press is a fresh one.
+            self._undrawn += 1
+            if self._undrawn > _UNDRAWN:
+                self._charging = False
+                self.reason = "letting go of B: the sword did not come out"
+                return Button.NONE
+        else:
+            self._undrawn = 0
         spin = _at(SPIN_BOX, link.x, link.y)
         inside = [enemy for enemy in enemies if overlap(spin, self._future(enemy, 2))]
         if link.spin_charge >= mm.SPIN_READY:
