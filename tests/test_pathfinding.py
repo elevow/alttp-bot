@@ -601,6 +601,28 @@ def test_sprite_boxes_leave_out_pickups_and_the_dead() -> None:
     assert box == (x - 2, y - 2, width + 4, height + 4)
 
 
+def test_the_lumberjacks_are_kept_clear_of_where_they_stop_link_not_only_their_hitbox() -> None:
+    # As measured in their clearing: the sprite at (1224, 304), and Link's body
+    # stopped from 1190 to 1273 across and from 310 to 332 down.
+    game = state({**HOUSE_VALUES, **sprite(0, 0x2C, 1224, 304, shape=7)})
+    hitbox, barrier = sprite_boxes(game, margin=0)
+    assert hitbox == game.sprites[0].box == (1216, 288, 32, 40)
+    assert barrier == (1190, 310, 83, 22)
+
+    # Link where he was stopped in the run on the seed: inside the barrier, clear of the hitbox.
+    def touch(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> bool:
+        return (
+            a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
+        )
+
+    def body(x: int, y: int) -> tuple[int, int, int, int]:
+        return x, y + 8, 16, 16
+
+    assert not touch(body(1184, 324), hitbox) and touch(body(1184, 323), barrier)
+    assert not touch(body(1174, 300), barrier) and touch(body(1175, 300), barrier)
+    assert not touch(body(1273, 316), barrier) and touch(body(1272, 316), barrier)
+
+
 def test_planning_is_quick_enough_to_do_often() -> None:
     import time
 

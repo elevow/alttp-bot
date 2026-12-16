@@ -593,3 +593,12 @@ HITBOXES: tuple[tuple[int, int, int, int], ...] = (
     (-2, -8, 4, 8),  # 1E
     (4, 10, 8, 12),  # 1F
 )
+
+# People who stand in the way over more ground than their hitbox: where, from the
+# sprite's position, is ground Link's body (x, y + 8, 16, 16) cannot go into, and
+# its size. Measured by walking Link into them from each side.
+BARRIERS: dict[int, tuple[int, int, int, int]] = {
+    # The two men at either end of their saw. Their hitbox is the 32 pixels round
+    # the tree between them; Link is stopped 34 pixels to its left and 49 to its right.
+    0x2C: (-34, 6, 83, 22),
+}

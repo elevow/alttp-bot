@@ -5,6 +5,9 @@ escape to the sanctuary first. Agahnim's defeat and the boots are written into
 memory, as a seed might have had them by then (test only): the story value the
 game sets as Link leaves Agahnim's tower, the hollow tree it opens with it, and
 the boots with the run they give.
+
+The walk past the lumberjacks themselves (issue 57) starts from a savestate of
+Link come into their clearing from the south, built from the same start once.
 """
 
 from collections.abc import Callable
@@ -12,13 +15,18 @@ from collections.abc import Callable
 import pytest
 
 from alttp_bot import memory_map as mm
+from alttp_bot.bridge import Bridge
 from alttp_bot.castle import escape
 from alttp_bot.collect import START, Collecting, Progress, collect, place_targets
 from alttp_bot.config import load_config
 from alttp_bot.emulator import BizHawkEmulator, Button
+from alttp_bot.gamestate import GameState
 from alttp_bot.goals import Executor, Kit, go_to, pursue
 from alttp_bot.itemlogic import load_logic
 from alttp_bot.locations import by_name, load_locations
+from alttp_bot.pathfinding import Navigator
+from alttp_bot.pathfinding import go_to as walk
+from alttp_bot.states import StateLibrary
 from alttp_bot.tiles import OverworldTables, TileReader
 from alttp_bot.transitions import Entrances
 from alttp_bot.world import load_graph
@@ -73,3 +81,52 @@ def test_once_agahnim_is_beaten_the_tree_is_run_into_and_the_cave_below_had(
 
     back = pursue(emulator, Executor(go_to(GRAPH, "sanctuary_yard"), kit()))
     assert back.problem is None, back.log
+
+
+SOUTH = "lumberjacks_south"
+DOOR = (1352, 120)  # just below the door north of the house, to the cave's foot
+
+
+@pytest.fixture(scope="session")
+def south(bridge: Bridge, library: StateLibrary) -> StateLibrary:
+    """The library with Link come into the lumberjacks' clearing from the south.
+
+    Built once from `zelda_rescued`: the escape played to the sanctuary, then the
+    walk up to the clearing.
+    """
+    if SOUTH not in library:
+        if "zelda_rescued" not in library:
+            pytest.skip("no savestate named 'zelda_rescued'")
+        emulator = BizHawkEmulator(bridge)
+        library.load(emulator, "zelda_rescued")
+        assert pursue(emulator, Executor(escape(GRAPH), kit())).problem is None
+        there = pursue(emulator, Executor(go_to(GRAPH, "lumberjacks"), kit()))
+        assert there.problem is None, there.log
+        emulator.step(Button.NONE, 30)
+        library.save(
+            emulator,
+            SOUTH,
+            "Link come into the lumberjacks' clearing from the south, after the escape",
+        )
+    return library
+
+
+def test_the_walk_north_goes_round_the_lumberjacks_without_being_stopped(
+    bridge: Bridge, south: StateLibrary
+) -> None:
+    """Issue 57: they stop Link over more ground than their hitbox, and the walk
+    ran into them, backed off and read the tiles again before it got by."""
+    emulator = BizHawkEmulator(bridge)
+    south.load(emulator, SOUTH)
+    state = GameState.read(emulator)
+    assert any(sprite.kind == 0x2C for sprite in state.sprites), state.sprites
+    walks: list[Navigator] = []
+    result = walk(
+        emulator,
+        *DOOR,
+        TileReader(OverworldTables.load(load_config().rom_path)),
+        on_frame=lambda _state, _buttons, navigator: walks.append(navigator),
+    )
+    assert result.arrived, result
+    assert walks[-1].recoveries == [], walks[-1].recoveries
+    assert result.frames < 450, result  # 355 round them; 622 into them and round

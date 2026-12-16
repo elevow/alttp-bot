@@ -828,13 +828,14 @@ def sprite_boxes(state: GameState, margin: int = 2) -> tuple[Box, ...]:
     """The hitboxes of the sprites to keep away from, grown by `margin` pixels.
 
     Pickups are left out: walking into those is the point. So are guards'
-    probes, which are not there to be touched.
+    probes, which are not there to be touched. A person who stands in the way
+    over more than their hitbox, as the lumberjacks do, gives that ground too.
     """
     boxes = []
     for sprite in state.sprites:
         if sprite.alive and not sprite.pickup and not sprite.probe:
-            x, y, width, height = sprite.box
-            boxes.append((x - margin, y - margin, width + 2 * margin, height + 2 * margin))
+            for x, y, width, height in filter(None, (sprite.box, sprite.barrier)):
+                boxes.append((x - margin, y - margin, width + 2 * margin, height + 2 * margin))
     return tuple(boxes)
 
 

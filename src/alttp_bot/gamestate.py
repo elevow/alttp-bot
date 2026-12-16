@@ -16,6 +16,7 @@ from typing import Any, Self
 
 from alttp_bot import memory_map as mm
 from alttp_bot.catalogue import (
+    BARRIERS,
     HITBOXES,
     Category,
     ancilla_name,
@@ -475,6 +476,16 @@ class Sprite:
         """The part that touches things: x, y, width, height in world pixels."""
         dx, dy, width, height = HITBOXES[self.shape]
         return self.position.x + dx, self.position.y + dy - self.height, width, height
+
+    @property
+    def barrier(self) -> tuple[int, int, int, int] | None:
+        """For a person who stands in the way over more than their hitbox, the ground
+        Link's body cannot go into, in world pixels. None for anything else."""
+        shape = BARRIERS.get(self.kind)
+        if shape is None or self.probe:
+            return None
+        dx, dy, width, height = shape
+        return self.position.x + dx, self.position.y + dy, width, height
 
     @property
     def centre(self) -> Position:
