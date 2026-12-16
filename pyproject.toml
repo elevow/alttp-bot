@@ -34,7 +34,7 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
 
 [tool.mypy]
 strict = true
-files = ["src", "tests"]
+files = ["src", "tests", "scripts"]
 mypy_path = ["tests"]
 
 [tool.pytest.ini_options]
@@ -44,5 +44,6 @@ addopts = "--strict-markers"
 markers = [
     "needs_emulator: test drives a real BizHawk instance; skipped unless --emulator is given",
     "journey: a long end-to-end live test; skipped unless --journeys or --reliability is given",
+    "gate: a journey run before each commit too, picked out with -m \"not journey or gate\"; the rest run nightly",
     "reference: a live test of a fixed fact read from the game, which changes only with the code that reads it; skipped unless --reference is given",
 ]

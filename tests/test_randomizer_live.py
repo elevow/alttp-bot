@@ -36,6 +36,22 @@ pytestmark = [pytest.mark.needs_emulator, pytest.mark.journey]
 SEEDS = sorted(load_config().seeds_dir.glob("*.sfc")) if Path("config.toml").exists() else []
 
 
+def _code(seed: Path) -> str:
+    return seed.stem.rsplit("_", 1)[-1]
+
+
+GATE_SEED = next(
+    (seed for seed in SEEDS if _code(seed) == "6v1abk3dv7"), SEEDS[0] if SEEDS else None
+)
+"""The seed whose collect run is in the gate before each commit: one the bot has
+long passed on, so that a seed added later does not change the gate."""
+
+GATE_SEEDS = [
+    pytest.param(seed, id=_code(seed), marks=[pytest.mark.gate] if seed == GATE_SEED else [])
+    for seed in SEEDS
+]
+
+
 @pytest.fixture
 def on_seed(bridge: Bridge) -> Iterator[Callable[[Path], BizHawkEmulator]]:
     """Load a seed in BizHawk, with its save data emptied. The seed's save data is
@@ -90,7 +106,7 @@ def _kit(seed: Path) -> Kit:
 
 
 @pytest.mark.skipif(not SEEDS, reason="no randomizer seeds in the seeds folder")
-@pytest.mark.parametrize("seed", SEEDS, ids=lambda seed: seed.stem.rsplit("_", 1)[-1])
+@pytest.mark.parametrize("seed", GATE_SEEDS)
 def test_the_collect_loop_plays_the_escape_on_a_seed(
     seed: Path,
     on_seed: Callable[[Path], BizHawkEmulator],
@@ -133,7 +149,8 @@ def test_a_collect_run_goes_on_in_its_file_after_the_power_goes(
 ) -> None:
     """Issue 35: the console is reset with nothing saved by hand, as a crash would.
     The next run goes on in the same file, knowing what it learned, and finishes."""
-    seed = SEEDS[0]
+    seed = GATE_SEED
+    assert seed is not None
     emulator = on_seed(seed)
     kit = _kit(seed)
     store = tmp_path / "progress.json"
@@ -171,7 +188,8 @@ def test_a_collect_run_goes_on_after_dying_past_a_door_it_unlocked(
     """Issue 55: Link dies in the castle after the key of its first locked door
     was spent, and the file is saved with the door open. Played again, the run
     goes through the door with no key, and Zelda is taken to the sanctuary."""
-    seed = SEEDS[0]
+    seed = GATE_SEED
+    assert seed is not None
     emulator = on_seed(seed)
     kit = _kit(seed)
     assert kit.graph is not None

@@ -49,6 +49,7 @@ uv run alttp-bot launch              # start BizHawk with the game and the bridg
 ```sh
 uv run pytest             # tests that do not need an emulator
 uv run pytest --emulator  # also run tests that drive a live BizHawk (starts it if needed)
+uv run pytest --emulator --journeys -m "not journey or gate"  # the gate before each commit
 uv run pytest --emulator --journeys     # and the long end-to-end journeys
 uv run pytest --emulator --reference    # and the fixed facts read from the game
 uv run pytest --emulator --reliability  # and every scenario as often as its issue's bar asks
@@ -57,7 +58,9 @@ uv run ruff format        # format
 uv run mypy               # type check
 ```
 
-The live tests come in tiers. `--emulator` runs each repeated scenario three times, two to succeed (or all three where the issue asks for every run), and leaves out the long journeys and the reference tests: it is the everyday check of what the bot does, and took 31 minutes. `--reference` adds the 92 tests of fixed facts read from the game (what each savestate's sprites, tiles and rooms read as, Link's speeds, the sword's hitbox, the bridge and the harness), about 8 minutes on their own; they change only when the code that reads them does, so run them when it does. With `--journeys` the everyday check is about an hour and a quarter. `--journeys` adds the seven tests that play long stretches of the game, from the cold-boot opening to power-on to the sanctuary. `--reliability` runs everything, the reference tests included, with each scenario repeated as often as its issue's bar asks and the power-on run's replay checked; it takes about three and a half hours, and is for closing an issue or a milestone.
+The live tests come in tiers. `--emulator` runs each repeated scenario three times, two to succeed (or all three where the issue asks for every run), and leaves out the long journeys and the reference tests: it is the everyday check of what the bot does, and took 54 minutes. `--reference` adds the 92 tests of fixed facts read from the game (what each savestate's sprites, tiles and rooms read as, Link's speeds, the sword's hitbox, the bridge and the harness), about 8 minutes on their own; they change only when the code that reads them does, so run them when it does. `--journeys` adds the tests that play long stretches of the game, from the cold-boot opening and power-on to the sanctuary, on every randomizer seed: about an hour and a half more.
+
+The gate before each commit is the everyday tier and one journey marked `gate`: the collect loop on seed 6v1abk3dv7, about an hour in all, with any journey the change touches run by name as well. The rest run every night: `scripts/nightly.py` runs `--emulator --journeys --reference`, keeps each seed's save data first and puts back any a test left changed, and writes `runs/nightly/<date>/report.txt` (passed or failed, the commit and any uncommitted changes, the failures and the 40 slowest tests), with `runs/nightly/latest.txt` naming the newest. A Windows scheduled task, "alttp-bot nightly tests", starts it at 2am while you are logged on, or as soon after as the PC is on. Read the report before starting the day's work. `--reliability` runs everything, the reference tests included, with each scenario repeated as often as its issue's bar asks and the power-on run's replay checked; it takes about three and a half hours, and is for closing an issue or a milestone.
 
 Bot code talks to the game through the [`Emulator` interface](docs/emulator.md), which has a real implementation and a replay-based fake for tests. Underneath, a small Lua script inside BizHawk speaks the [bridge protocol](docs/bridge-protocol.md).
 
