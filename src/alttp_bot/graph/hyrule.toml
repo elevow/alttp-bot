@@ -609,6 +609,36 @@ name = "the road south of Kakariko"
 place = "overworld 29"
 anchor = [976, 2944]
 
+[regions.library]
+name = "the library"
+place = "room 0107"
+anchor = [3704, 8640]
+
+[regions.brothers_east]
+name = "the east room of the quarreling brothers' house"
+place = "room 00F5"
+anchor = [2680, 8128]
+
+[regions.brothers_west]
+name = "the west room of the quarreling brothers' house"
+place = "room 00F4"
+anchor = [2440, 8120]
+
+[regions.race_field]
+name = "the field below the race game's course"
+place = "overworld 28"
+anchor = [200, 2940]
+
+[regions.race_front]
+name = "the ground before the quarreling brothers' west door"
+place = "overworld 28"
+anchor = [440, 2930]
+
+[regions.race_ledge]
+name = "the race game's finish, above the field"
+place = "overworld 28"
+anchor = [176, 2856]
+
 [regions.grove_corner]
 name = "the corner south-west of the haunted grove"
 place = "overworld 2A"
@@ -1428,6 +1458,111 @@ to = "kakariko_south"
 by = "edge"
 side = "down"
 frames = 1200
+checked = false
+
+# --- South of Kakariko: the library, and the race game west of it ---
+# The race game's course is above the field west of the road, behind ledges
+# that only drop down. Its way in is through the quarreling brothers' house:
+# in at the east room's door, through the wall between the rooms with a bomb,
+# and out of the west room's door onto the course.
+
+[[edges]]
+from = "kakariko_south"
+to = "library"
+by = "entrance"
+at = [624, 2672]
+frames = 500
+checked = false
+
+[[edges]]
+from = "library"
+to = "kakariko_south"
+by = "door"
+slot = 1
+frames = 300
+checked = false
+
+[[edges]]
+from = "kakariko_south"
+to = "race_field"
+by = "edge"
+side = "left"
+at = [512, 3008]
+frames = 500
+checked = false
+
+[[edges]]
+from = "race_field"
+to = "kakariko_south"
+by = "edge"
+side = "right"
+at = [496, 3008]
+frames = 500
+checked = false
+
+[[edges]]
+from = "kakariko_south"
+to = "brothers_east"
+by = "entrance"
+at = [560, 2912]
+frames = 500
+checked = false
+
+[[edges]]
+from = "brothers_east"
+to = "kakariko_south"
+by = "door"
+slot = 1
+frames = 300
+checked = false
+
+[[edges]]
+from = "brothers_east"
+to = "brothers_west"
+by = "door"
+slot = 0
+first = [{blast = 0}]
+needs = [["bombs"]]
+frames = 600
+checked = false
+
+[[edges]]
+from = "brothers_west"
+to = "brothers_east"
+by = "door"
+slot = 0
+frames = 400
+checked = false
+
+[[edges]]
+from = "brothers_west"
+to = "race_front"
+by = "door"
+slot = 1
+frames = 300
+checked = false
+
+[[edges]]
+from = "race_front"
+to = "brothers_west"
+by = "entrance"
+at = [432, 2912]
+frames = 400
+checked = false
+
+# The bushes north of the west door are cut to get into the course.
+[[edges]]
+from = "race_front"
+to = "race_ledge"
+by = "walk"
+frames = 900
+checked = false
+
+[[edges]]
+from = "race_ledge"
+to = "race_field"
+by = "walk"
+frames = 300
 checked = false
 
 # --- East to the palace ---

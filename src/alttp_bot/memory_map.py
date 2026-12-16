@@ -861,6 +861,11 @@ SPRITE_SHOWS = _add(
     count=SPRITE_SLOTS,
 )
 STANDING_ITEMS = frozenset({0xEA, 0xEB})  # the heart container and heart piece sprites
+DASH_ITEM = 0x3B  # the sprite a run knocks down: the library's book, the lumberjacks' treetop
+ITEMS_IN_SIGHT = STANDING_ITEMS | {DASH_ITEM}
+"""Sprites that stand for an item Link can see before he has it. The randomizer
+keeps the item beside each (`SPRITE_SHOWS`); seen on the real game for the heart
+piece at the race game's finish and the item on the library's shelf."""
 ITEM_RECEIPT = 0x22  # the ancilla that holds an item up over Link as he is handed it
 FOLLOWER_ZELDA = 0x01  # seen on the real game once she was spoken to in her cell
 PROGRESS_ZELDA_RESCUED = 2  # seen on the real game once the priest had spoken in the sanctuary

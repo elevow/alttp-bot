@@ -371,13 +371,49 @@ SIGHTS = (
         worth=2.0,
         sees="Lumberjack Tree",
     ),
+    Target(
+        "a look at the library's shelf",
+        Check("library", see=True),
+        needs=_RESCUED,
+        worth=2.0,
+        sees="Library",
+    ),
+    Target(
+        "a look at the race game's prize",
+        Check("race_field", see=True),
+        needs=_RESCUED,
+        worth=2.0,
+        sees="Maze Race",
+    ),
 )
-"""Items to be seen before they can be had (issue 49). The tree's is had only
-once Agahnim is beaten, so it is worth knowing early whether a seed has put
+"""Items to be seen before they are had (issues 49 and 59). The tree's is had
+only once Agahnim is beaten, so it is worth knowing early whether a seed has put
 something needed there: from the door north of the lumberjacks' house it can be
-seen on its ledge. It is worth more than a place, so that it is seen on the way past, before
-the Lost Woods next door. The unrandomized game is passed over: there the tree
-holds a heart piece, and nothing beside the sprite says so."""
+seen on its ledge. The library's is on top of a shelf and is had only with the
+boots, but it is in sight from the door, so whether the boots are needed for it
+is known. The race game's is at the course's finish, in sight from the field
+below, and is had only if it is worth the way in (`ONLY_UNIQUE`). Each is worth
+more than a place, so that it is seen on the way past. The unrandomized game is
+passed over: there nothing beside the sprite says what it is."""
+
+MINOR = frozenset(
+    {
+        "Nothing",
+        *("OneRupee", "FiveRupees", "TwentyRupees", "TwentyRupees2", "FiftyRupees"),
+        *("OneHundredRupees", "ThreeHundredRupees", "Rupoor"),
+        *("Arrow", "TenArrows", "Bomb", "ThreeBombs", "TenBombs"),
+        *("ArrowUpgrade5", "ArrowUpgrade10", "ArrowUpgrade70"),
+        *("BombUpgrade5", "BombUpgrade10", "BombUpgrade50"),
+        *("Heart", "PieceOfHeart", "HeartContainer", "HeartContainerNoAnimation"),
+        *("BossHeartContainer", "SmallMagic", "GreenClock", "BlueClock", "RedClock"),
+    }
+)
+"""Items a seed has many of, none of them needed to win."""
+
+ONLY_UNIQUE = frozenset({"Maze Race"})
+"""Places had only once they have been seen to hold an item not `MINOR`. The race
+game's prize takes a bomb through the quarreling brothers' wall and a way cut
+through bushes, which a heart piece or rupees are not worth."""
 
 
 WAIT = {"Sanctuary": ("zelda_rescued",)}
@@ -492,6 +528,11 @@ class Collecting:
             return target.place in had
         return target.name in self.made
 
+    def worth_having(self, place: str) -> bool:
+        """Whether a place has been seen to hold an item not `MINOR`."""
+        item = self.progress.seen.get(place)
+        return item is not None and item not in MINOR
+
     def open_targets(self, look: Look) -> tuple[list[Target], Inventory]:
         had = self.had(look)
         # Where things are stays known after a crash, even where the game lost them.
@@ -508,6 +549,7 @@ class Collecting:
             and (target.place is None or target.place in reach)
             and all(need in holding for need in target.needs)
             and look.state.inventory.rupees >= target.price
+            and (target.place not in ONLY_UNIQUE or self.worth_having(target.place))
             and (keep is None or target.place is None or self.logic.region_of[target.place] in keep)
         ]
         return fights_first(found), have

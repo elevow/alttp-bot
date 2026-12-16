@@ -14,7 +14,7 @@ import pytest
 
 from alttp_bot import memory_map as mm
 from alttp_bot.bridge import Bridge
-from alttp_bot.collect import Collecting, Progress, collect, place_targets
+from alttp_bot.collect import SIGHTS, Collecting, Progress, collect, place_targets
 from alttp_bot.config import load_config
 from alttp_bot.control import step
 from alttp_bot.emulator import BizHawkEmulator
@@ -216,6 +216,43 @@ def test_the_bottle_merchant_sells_his_item_once_link_has_100_rupees(
     if spoiler_for(seed).is_file():
         logged = read_seed(spoiler_for(seed), logic).placement[merchant.name]
         assert got == logged or ITEM_IDS.get(got) in ids_of(logged), (got, logged)
+
+
+@pytest.mark.skipif(not SEEDS, reason="no randomizer seeds in the seeds folder")
+def test_the_library_and_the_race_prize_are_seen_and_a_prize_worth_it_is_had(
+    on_seed: Callable[[Path], BizHawkEmulator],
+) -> None:
+    """Issue 59: south of Kakariko the library's item is seen from its door and
+    the race game's from the field below. On this seed the race holds the boots,
+    so Link bombs through the quarreling brothers' wall, cuts into the course and
+    takes them."""
+    seed = GATE_SEED
+    assert seed is not None
+    emulator = on_seed(seed)
+    kit = _kit(seed)
+    graph = kit.graph
+    assert graph is not None
+    outcome = play(emulator, kit, RUNS["escape"])
+    assert outcome.success, f"{outcome.problem} while: {' > '.join(outcome.failing)}"
+    locations = by_name(load_locations())
+    race = locations["Maze Race"]
+    sights = [target for target in SIGHTS if target.sees in ("Library", "Maze Race")]
+    work = Collecting(
+        load_logic(),
+        graph,
+        [*sights, *place_targets([race])],
+        {name: locations[name] for name in ("Library", "Maze Race")},
+        Progress("seed"),
+    )
+    executor = pursue(emulator, Executor(collect(work), kit))
+    assert executor.problem is None, executor.log
+    seen = work.progress.seen
+    assert set(seen) == {"Library", "Maze Race"}, seen
+    if spoiler_for(seed).is_file():
+        placement = read_seed(spoiler_for(seed), load_logic()).placement
+        for name in seen:
+            assert seen[name] == placement[name], (name, seen[name], placement[name])
+    assert race.collected(emulator) is work.worth_having("Maze Race")
 
 
 _CELLS = 0x72  # the castle dungeon's first floor down, with its locked door 0

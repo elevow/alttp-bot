@@ -1323,6 +1323,7 @@ address = 0x180010
 [[locations]]
 name = "Library"
 area = "Light World"
+region = "library"
 kind = "dash"
 flag = ["npc", 0x80]
 address = 0x180012
@@ -1330,6 +1331,7 @@ address = 0x180012
 [[locations]]
 name = "Maze Race"
 area = "Light World"
+region = "race_ledge"
 kind = "standing"
 screen = 0x28
 flag = ["overworld", 0x28]

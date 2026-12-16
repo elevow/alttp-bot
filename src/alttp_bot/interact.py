@@ -13,7 +13,7 @@ put anything anywhere.
 See docs/interact.md.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from alttp_bot import memory_map as mm
@@ -866,12 +866,14 @@ class Collect(Action):
         goal = self._goal
         if self._navigator is None or goal is None or _far(goal, sprite, 6):
             reach = NavGrid(grid).reach((link.x, link.y, link.layer))
-            spot = over(reach, sprite.box, min(link.layer, 1))
+            spot = over(reach, sprite.box, min(link.layer, 1), sprite_boxes(state))
             if spot is None:
                 return self._fail(f"no way to {self.what}")
             self._goal = (sprite.position.x, sprite.position.y)
             self._navigator = Navigator(spot, tolerance=2)
-        buttons = self._navigator.update(state, grid)
+        # The way keeps off people standing about, as the race game's man beside
+        # its prize: walked into, he stops Link.
+        buttons = self._navigator.update(state, grid, sprite_boxes(state))
         self.reread = self._navigator.reread
         self.reason = f"going to {self.what}"
         if self._navigator.done:
@@ -912,6 +914,13 @@ class Drops(Action):
         self._quiet = 0
 
     def _act(self, state: GameState, grid: TileGrid | None) -> Button:
+        if state.screen is Screen.DIALOG:
+            # Some things come with a text box, such as a big key, and some
+            # people speak as Link goes by, as at the race game's finish.
+            # Press past it, and go on after.
+            self._quiet = 0
+            self.reason = "pressing past a text box"
+            return self._tap()
         if self._one is not None:
             buttons = self._one.update(state, grid)
             self.reread, self.reason = self._one.reread, self._one.reason
@@ -925,11 +934,6 @@ class Drops(Action):
                 # looked at it has no kind of its own there.
                 self._skip.add((self._one.slot, self._one_kind))
             self._one = None
-        if state.screen is Screen.DIALOG:
-            # Some things come with a text box, such as a big key. Press past it.
-            self._quiet = 0
-            self.reason = "pressing past a text box"
-            return self._tap()
         found = [
             sprite
             for sprite in pickups(state)
@@ -954,11 +958,15 @@ def _far(goal: Point, sprite: Sprite, by: int) -> bool:
     return max(abs(goal[0] - sprite.position.x), abs(goal[1] - sprite.position.y)) > by
 
 
-def over(reach: Reach, box: Box, layer: int) -> Point | None:
+def over(reach: Reach, box: Box, layer: int, clear: Sequence[Box] = ()) -> Point | None:
     """Where Link can stand touching a box: as near its middle as he can get.
 
     His head counts, as it does for the game: a key that fell against a wall
-    is taken by standing below it.
+    is taken by standing below it. A spot where his feet would be in one of
+    the `clear` boxes, someone standing there, is taken only if there is no
+    other: the race game's man stands beside its prize. His feet, the lower
+    half of his body, because that is what people stop: Link walked below the
+    man there with the top of his body 2 pixels inside the man's box.
     """
     x, y, width, height = box
     ideal = (x + width // 2 - 8, y + height // 2 - 16)
@@ -968,6 +976,7 @@ def over(reach: Reach, box: Box, layer: int) -> Point | None:
         ((dx, dy) for dx in range(-16, 17, 4) for dy in range(-16, 17, 4)),
         key=lambda shift: (max(abs(shift[0]), abs(shift[1])), shift),
     )
+    found = []
     for dx, dy in shifts:
         px, py = ideal[0] + dx, ideal[1] + dy
         touches = (
@@ -977,8 +986,14 @@ def over(reach: Reach, box: Box, layer: int) -> Point | None:
             and inner[1] < py + 24
         )
         if touches and reach.frames_to(px, py, layer) is not None:
+            found.append((px, py))
+    for px, py in found:
+        if not any(
+            px < cx + cw and cx < px + 16 and py + 16 < cy + ch and cy < py + 24
+            for cx, cy, cw, ch in clear
+        ):
             return (px, py)
-    return None
+    return found[0] if found else None
 
 
 def pickups(state: GameState) -> list[Sprite]:

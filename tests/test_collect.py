@@ -215,7 +215,7 @@ def test_what_the_tree_was_seen_to_hold_is_kept_and_it_is_not_looked_at_again(
 ) -> None:
     graph = load_graph()
     path = tmp_path / "seed.json"
-    work = Collecting(LOGIC, graph, SIGHTS, LOCATIONS, Progress("abc"), store=path)
+    work = Collecting(LOGIC, graph, (TREE_SIGHT,), LOCATIONS, Progress("abc"), store=path)
     rescued = Look(cast(Emulator, Blank()), state(progress=2), None, Kit(TileReader(), graph))
     assert work.open_targets(rescued)[0] == [TREE_SIGHT]
     vanilla = Look(rescued.emulator, rescued.state, None, Kit(TileReader(), graph, vanilla=True))
@@ -230,7 +230,7 @@ def test_what_the_tree_was_seen_to_hold_is_kept_and_it_is_not_looked_at_again(
     assert Progress.load(path, "abc").seen == work.progress.seen
     assert work.open_targets(rescued)[0] == []
     # After a crash, what was seen is still known, and it is not looked at again.
-    again = Collecting(LOGIC, graph, SIGHTS, LOCATIONS, Progress.load(path, "abc"))
+    again = Collecting(LOGIC, graph, (TREE_SIGHT,), LOCATIONS, Progress.load(path, "abc"))
     assert again.open_targets(rescued)[0] == []
 
 
@@ -251,6 +251,50 @@ def test_the_bottle_merchant_is_open_only_once_link_holds_his_price() -> None:
     assert work.open_targets(holding(99))[0] == []
     assert work.open_targets(holding(100))[0] == [merchant]
     assert work.open_targets(holding(300))[0] == [merchant]
+
+
+def test_the_library_and_the_race_prize_are_looked_at_from_where_they_are_in_sight() -> None:
+    """Issue 59: the library's item is seen from its door, and the race game's
+    from the field below the course; neither takes anything but the escape."""
+    graph = load_graph()
+    sights = {target.sees: target for target in SIGHTS}
+    assert sights["Library"].check == Check("library", see=True)
+    assert sights["Maze Race"].check == Check("race_field", see=True)
+    rescued = frozenset({"zelda_rescued"})
+    for region in ("library", "race_field"):
+        assert isinstance(graph.route("kakariko_south", region, rescued), Plan), region
+        assert isinstance(graph.route(region, "kakariko_south", rescued), Plan), region
+
+
+def test_the_race_prize_is_had_only_once_seen_to_be_an_item_not_minor() -> None:
+    """Issue 59: the way in is through the quarreling brothers' wall, with a bomb,
+    so the prize is gone for only when it is worth it."""
+    graph = load_graph()
+    (race,) = place_targets([LOCATIONS["Maze Race"]])
+    assert race.check == Check("race_ledge", pick=True)
+    route = graph.route("kakariko_south", "race_ledge", frozenset({"zelda_rescued", "bombs"}))
+    assert isinstance(route, Plan)
+    assert [edge.target for edge in route.edges] == [
+        "brothers_east",
+        "brothers_west",
+        "race_front",
+        "race_ledge",
+    ]
+    no_bombs = graph.route("kakariko_south", "race_ledge", frozenset({"zelda_rescued"}))
+    assert not isinstance(no_bombs, Plan)
+
+    kit = Kit(TileReader(), graph)
+    look = Look(cast(Emulator, Blank()), state(progress=2), None, kit)
+    for seen, open_ in (
+        (None, False),
+        ("PieceOfHeart", False),
+        ("TwentyRupees", False),
+        ("PegasusBoots", True),
+        ("ProgressiveSword", True),
+    ):
+        progress = Progress("abc", seen={} if seen is None else {"Maze Race": seen})
+        work = Collecting(LOGIC, graph, [race], LOCATIONS, progress)
+        assert (work.open_targets(look)[0] == [race]) is open_, seen
 
 
 def test_the_tree_is_seen_on_the_way_past_before_the_lost_woods() -> None:

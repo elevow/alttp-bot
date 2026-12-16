@@ -870,7 +870,9 @@ class BreakWall(Action):
 
 _AHEAD = 32  # pixels past the runway that rocks to dash into are looked for
 _FALLS = 240  # frames given a treetop to come down after the bonk: its leaves blow about first
-DASH_ITEM = 0x3B  # the sprite a run knocks down: the treetop over the lumberjacks' hole, a key
+DASH_ITEM = (
+    mm.DASH_ITEM
+)  # the sprite a run knocks down: the treetop over the lumberjacks' hole, a key
 
 
 _HOP_START = 90  # frames of walking on before a hop that has not left the ground fails
