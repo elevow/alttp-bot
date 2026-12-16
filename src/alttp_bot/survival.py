@@ -795,7 +795,13 @@ class Persistent:
             here = self.graph.locate(state, grid)
             if here is None:
                 return self._fail(f"{state.location.name} is in no region of the graph")
-            plan = self.graph.route(here.key, self.goal, having(state), vanilla=self.vanilla)
+            plan = self.graph.route(
+                here.key,
+                self.goal,
+                having(state),
+                vanilla=self.vanilla,
+                keys=state.inventory.keys or 0,
+            )
             if isinstance(plan, Blocked):
                 return self._fail(str(plan))
             self.traveller = Traveller(

@@ -273,7 +273,8 @@ def looking(region: str | None, *owned: str, health: int = 24) -> Look:
     )
     held = having(cast(GameState, state))
     return cast(
-        Look, SimpleNamespace(region=region, state=state, have=frozenset(), held=held, place="x")
+        Look,
+        SimpleNamespace(region=region, state=state, have=frozenset(), held=held, keys=0, place="x"),
     )
 
 

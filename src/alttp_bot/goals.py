@@ -117,6 +117,12 @@ class Look:
         """What a route can count on: what Link has, and the events."""
         return having(self.state) | self.events
 
+    @property
+    def keys(self) -> int:
+        """The small keys Link holds, of the dungeon he is in: a route counts them,
+        one to each locked door still shut."""
+        return self.state.inventory.keys or 0
+
     @cached_property
     def region(self) -> str | None:
         """The region of the world graph Link is in, if there is a graph and he is in one."""
@@ -223,7 +229,9 @@ class Go(Task):
                 return Button.NONE
             if look.region is None:
                 return self._fail(f"{look.place} is in no region of the graph")
-            plan = graph.route(look.region, self.region, look.held, vanilla=look.kit.vanilla)
+            plan = graph.route(
+                look.region, self.region, look.held, vanilla=look.kit.vanilla, keys=look.keys
+            )
             if isinstance(plan, Blocked):
                 return self._fail(str(plan))
             self.traveller = Traveller(

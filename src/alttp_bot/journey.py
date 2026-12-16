@@ -449,6 +449,7 @@ class Traveller:
             having(state) | self.have,
             vanilla=self.vanilla,
             avoid=self._shut,
+            keys=state.inventory.keys or 0,
         )
         if isinstance(plan, Blocked):
             return self._fail(f"{problem}; and there is no other way: {plan}")

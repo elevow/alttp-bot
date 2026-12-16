@@ -190,10 +190,14 @@ class Edge:
     def allowed(self, have: Iterable[str]) -> bool:
         return not self.missing(have)
 
+    def spends(self, have: Iterable[str]) -> bool:
+        """Whether taking it uses up a small key: it is a locked door still shut."""
+        return "small_key" in self.needs and self.unlocked not in set(have)
+
     def missing(self, have: Iterable[str]) -> tuple[Need, ...]:
         """The needs that what Link has does not meet."""
         held = set(have)
-        opened = self.unlocks and self.unlocked in held
+        opened = self.unlocked in held
         return tuple(
             need
             for need in self.needs
@@ -235,6 +239,8 @@ class Plan:
     """What Link is expected to have at the end."""
     vanilla: bool = False
     """Whether it counts on what the unrandomized game gives on the way."""
+    keys: int | None = None
+    """The small keys Link is expected to hold at the end, if they were counted."""
 
     @property
     def regions(self) -> tuple[str, ...]:
@@ -325,6 +331,21 @@ class WorldGraph:
         region = self.region(key)
         return frozenset({*have, *region.sets, *(region.vanilla if vanilla else ())})
 
+    def _enter(
+        self, key: str, have: frozenset[str], keys: int | None, vanilla: bool
+    ) -> tuple[str, frozenset[str], int]:
+        """Arriving in a region on a route: what Link has then, and his small keys
+        if they are counted (0 if not). Counted, `small_key` is had while one is left."""
+        held = self.arrive(key, have, vanilla)
+        if keys is None:
+            return key, held, 0
+        taken = f"key taken: {key}"
+        region = self.regions[key]
+        if vanilla and "small_key" in region.vanilla and taken not in have:
+            held, keys = held | {taken}, keys + 1
+        held = held - {"small_key"} | ({"small_key"} if keys > 0 else set())
+        return key, held, keys
+
     def route(
         self,
         start: str,
@@ -333,6 +354,7 @@ class WorldGraph:
         *,
         vanilla: bool = False,
         avoid: Container[Edge] = (),
+        keys: int | None = None,
     ) -> Plan | Blocked:
         """The cheapest way from one region to another with what Link has.
 
@@ -340,27 +362,33 @@ class WorldGraph:
         `vanilla` set, the route also counts on what the unrandomized game
         gives Link in the regions it passes through. Edges in `avoid` are not used.
 
+        With `keys`, the small keys Link holds are counted: each locked door
+        still shut on the way uses one up, and is open after. A key the
+        unrandomized game gives in a region adds one, once. Without it, a
+        small key is had or not, and one opens every door.
+
         When there is no way, the answer is a `Blocked` that says what is missing.
         """
         self.region(goal)
-        first = self.arrive(start, have, vanilla)
-        queue: list[tuple[int, int, str, frozenset[str]]] = [(0, 0, start, first)]
-        came: dict[tuple[str, frozenset[str]], tuple[tuple[str, frozenset[str]], Edge] | None]
-        came = {(start, first): None}
-        best = {(start, first): 0}
+        type Node = tuple[str, frozenset[str], int]
+        first = self._enter(start, frozenset(have), keys, vanilla)
+        queue: list[tuple[int, int, str, frozenset[str], int]] = [(0, 0, *first)]
+        came: dict[Node, tuple[Node, Edge] | None] = {first: None}
+        best = {first: 0}
         wanted: dict[Edge, tuple[Need, ...]] = {}
         count = 0
         while queue:
-            cost, _, here, held = heapq.heappop(queue)
-            if cost > best[here, held]:
+            cost, _, here, held, left = heapq.heappop(queue)
+            if cost > best[here, held, left]:
                 continue
             if here == goal:
                 edges: list[Edge] = []
-                node: tuple[str, frozenset[str]] = (here, held)
+                node: Node = (here, held, left)
                 while (step := came[node]) is not None:
                     node, edge = step
                     edges.append(edge)
-                return Plan(start, goal, tuple(reversed(edges)), cost, held, vanilla)
+                counted = left if keys is not None else None
+                return Plan(start, goal, tuple(reversed(edges)), cost, held, vanilla, counted)
             for edge in self._out[here]:
                 if edge in avoid:
                     continue
@@ -369,13 +397,18 @@ class WorldGraph:
                     wanted[edge] = lacking
                     continue
                 wanted.pop(edge, None)
-                after = (edge.target, self.arrive(edge.target, held, vanilla))
+                through, keeps = held, left
+                if keys is not None and edge.spends(held):
+                    through, keeps = held | {edge.unlocked}, left - 1
+                after = self._enter(
+                    edge.target, through, keeps if keys is not None else None, vanilla
+                )
                 total = cost + edge.frames
                 if total < best.get(after, total + 1):
-                    best[after], came[after] = total, ((here, held), edge)
+                    best[after], came[after] = total, ((here, held, left), edge)
                     count += 1
                     heapq.heappush(queue, (total, count, *after))
-        reached = frozenset(key for key, _ in best)
+        reached = frozenset(key for key, _, _ in best)
         # An edge Link cannot take matters only if it leads somewhere he cannot get to.
         closed = tuple((edge, lack) for edge, lack in wanted.items() if edge.target not in reached)
         return Blocked(start, goal, reached, closed)

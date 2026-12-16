@@ -302,6 +302,29 @@ def test_options_have_the_walk_and_what_they_would_strand() -> None:
     assert best is not None and best.target.check.region == "b"
 
 
+def test_with_one_key_the_rats_come_before_the_sewers_secret_room() -> None:
+    """Issue 56: on seed 5yoA64E4Mm Link stood in the sewers' key room with one
+    key, and went for the secret room, two locked doors on. Counted, the one key
+    reaches the rats, whose key opens the second door."""
+    graph = load_graph()
+    places = {each.name: each for each in place_targets(load_locations())}
+    rats = next(each for each in ESCAPE_TARGETS if each.name == "sewer rats")
+    open_ = [places["Sewers - Secret Room - Left"], rats]
+    have = frozenset({"small_key", "bombs", "lamp"})
+
+    def reached(keys: int | None) -> list[str]:
+        return [option.target.name for option in options(graph, "sewer_key", open_, have, keys)]
+
+    assert reached(1) == ["sewer rats"]
+    assert reached(2) == ["Sewers - Secret Room - Left", "sewer rats"]
+    assert reached(None) == ["Sewers - Secret Room - Left", "sewer rats"]  # as it was
+    # From the rats' room, with their key, the secret room is next.
+    assert [o.target.name for o in options(graph, "sewer_water_2", open_, have, 1)] == [
+        "Sewers - Secret Room - Left",
+        "sewer rats",
+    ]
+
+
 def test_what_cannot_be_walked_to_is_no_option() -> None:
     found = options(GRAPH, "c", [target("a"), target("c")], frozenset())
     assert [option.target.check.region for option in found] == ["c"]

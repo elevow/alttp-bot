@@ -563,7 +563,9 @@ def find(
             check
             for check in checks
             if check.goal(graph).name not in finds.checked
-            and not isinstance(graph.route(look.region, check.region, have), Blocked)
+            and not isinstance(
+                graph.route(look.region, check.region, have, keys=look.keys), Blocked
+            )
         ]
         if not every_chest:
             open_.sort(key=lambda check: check.chest is not None)  # stable: order kept otherwise
@@ -614,7 +616,9 @@ def sweep(
             check
             for check in checks
             if check.goal(graph).name not in finds.checked | given_up
-            and not isinstance(graph.route(look.region, check.region, have), Blocked)
+            and not isinstance(
+                graph.route(look.region, check.region, have, keys=look.keys), Blocked
+            )
         ]
 
     def give_up(called: str) -> Callable[[Look, str, int], Handling]:

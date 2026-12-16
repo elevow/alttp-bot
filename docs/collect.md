@@ -35,7 +35,7 @@ Within a region, a fight still open holds back the other targets there (`fights_
 
 ## Choosing
 
-For each open target, `options` asks the graph for the walk from where Link is, and how many of the other open targets could no longer be walked to from there. That count is how many it *strands*: the sewers go one way, and a choice that goes down them first leaves the chests above behind. `choose` takes one that strands nothing if there is one, and of those, the one with the most worth for the time. The time is the walk plus `CHECK_FRAMES` for the check itself.
+For each open target, `options` asks the graph for the walk from where Link is, and how many of the other open targets could no longer be walked to from there. That count is how many it *strands*: the sewers go one way, and a choice that goes down them first leaves the chests above behind. `choose` takes one that strands nothing if there is one, and of those, the one with the most worth for the time. The time is the walk plus `CHECK_FRAMES` for the check itself. The walks count the small keys Link holds, one to each locked door still shut ([what Link has](world.md#what-link-has)): a target behind two doors is no option with one key, and a walk that spends the last key strands what lies behind another door.
 
 A target marked `last` is chosen only when nothing else can be. Taking Zelda to the sanctuary is one: it ends the escape. The graph thinks the castle can be walked back into from the sanctuary, but only with keys that will have been spent by then. Before this rule, three seeds out of five took Zelda there with the Dark Cross chest still unopened, and then could not get back to it.
 

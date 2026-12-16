@@ -147,13 +147,16 @@ def options(
     here: str,
     open_: Sequence[Target],
     have: frozenset[str],
+    keys: int | None = None,
 ) -> list[Option]:
     """The open targets that can be walked to from `here`, each with its walk and
-    how many of the others it would leave out of reach."""
+    how many of the others it would leave out of reach. With `keys`, the small
+    keys Link holds are counted, and a walk that spends the last one strands
+    what lies behind another locked door."""
     routes: dict[str, Plan] = {}
     for target in open_:
         if target.check.region not in routes:
-            route = graph.route(here, target.check.region, have)
+            route = graph.route(here, target.check.region, have, keys=keys)
             if isinstance(route, Plan):
                 routes[target.check.region] = route
     found = []
@@ -168,7 +171,9 @@ def options(
                 for other in open_
                 if other is not target
                 and other.check.region in routes
-                and isinstance(graph.route(there, other.check.region, plan.have), Blocked)
+                and isinstance(
+                    graph.route(there, other.check.region, plan.have, keys=plan.keys), Blocked
+                )
             ]
         )
         found.append(Option(target, plan.frames, strands))
@@ -509,7 +514,7 @@ class Collecting:
         self.note_finds()
         open_, _ = self.open_targets(look)
         holding = look.held
-        return choose(options(self.graph, look.region, open_, holding))
+        return choose(options(self.graph, look.region, open_, holding, look.keys))
 
 
 def collect(

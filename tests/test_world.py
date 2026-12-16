@@ -497,6 +497,76 @@ def test_a_door_the_game_says_is_open_needs_no_key() -> None:
     plan(castle.route("castle_cells_1", "castle_cells_1_lower", castle.opened({0x72: 0x8000})))
 
 
+TWO_DOORS = """
+format = "alttp-bot graph 1"
+
+[regions.hall]
+place = "room 0010"
+
+[regions.middle]
+place = "room 0011"
+vanilla = ["small_key"]
+
+[regions.end]
+place = "room 0012"
+
+[[edges]]
+from = "hall"
+to = "middle"
+by = "door"
+side = "up"
+first = [{ unlock = 0 }]
+needs = ["small_key"]
+
+[[edges]]
+from = "middle"
+to = "end"
+by = "door"
+side = "up"
+first = [{ unlock = 1 }]
+needs = ["small_key"]
+
+[[edges]]
+from = "middle"
+to = "hall"
+by = "door"
+side = "down"
+"""
+
+
+def test_counted_each_locked_door_still_shut_uses_up_a_key() -> None:
+    """Issue 56: one key is not two. Without a count, one opens every door."""
+    graph = parse_graph(TWO_DOORS)
+    first, second = graph.edges[0], graph.edges[1]
+    plan(graph.route("hall", "end", ["small_key"]))  # had or not, as before
+    assert plan(graph.route("hall", "end", ["small_key"])).keys is None
+    assert isinstance(graph.route("hall", "end", ["small_key"], keys=1), Blocked)
+    assert plan(graph.route("hall", "end", ["small_key"], keys=2)).keys == 0
+    assert plan(graph.route("hall", "middle", ["small_key"], keys=2)).keys == 1
+    blocked(graph.route("hall", "middle", [], keys=0))
+    # A door already open takes none.
+    assert plan(graph.route("hall", "end", ["small_key", first.unlocked], keys=1)).keys == 0
+    assert plan(graph.route("hall", "end", [first.unlocked, second.unlocked], keys=0)).keys == 0
+
+
+def test_counted_a_key_the_unrandomized_game_gives_is_one_more_once() -> None:
+    graph = parse_graph(TWO_DOORS)
+    way = plan(graph.route("hall", "end", ["small_key"], keys=1, vanilla=True))
+    assert way.keys == 0  # one spent on the first door, one given past it and spent
+    assert isinstance(graph.route("hall", "end", [], keys=0, vanilla=True), Blocked)
+
+
+def test_the_sewers_two_locked_doors_take_two_keys() -> None:
+    """On seed 5yoA64E4Mm Link held one key in the sewers' key room, and the way
+    to the secret room was planned through both locked doors with it."""
+    sewers = load_graph()
+    have = ["small_key", "bombs", "lamp"]
+    assert isinstance(sewers.route("sewer_key", "sewer_secret", have, keys=1), Blocked)
+    assert plan(sewers.route("sewer_key", "sewer_water_2", have, keys=1)).keys == 0
+    plan(sewers.route("sewer_key", "sewer_secret", have, keys=2))
+    plan(sewers.route("sewer_water_2", "sewer_secret", have, keys=1))  # with the rats' key
+
+
 class SavedRooms:
     """Work RAM with some rooms' saved words set."""
 
