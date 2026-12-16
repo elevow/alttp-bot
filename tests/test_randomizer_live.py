@@ -14,16 +14,22 @@ import pytest
 
 from alttp_bot import memory_map as mm
 from alttp_bot.bridge import Bridge
-from alttp_bot.collect import Progress
+from alttp_bot.collect import Collecting, Progress, collect, place_targets
 from alttp_bot.config import load_config
 from alttp_bot.control import step
 from alttp_bot.emulator import BizHawkEmulator
 from alttp_bot.fullrun import LIVES, REPLANS, RUNS, collecting, play
 from alttp_bot.gamestate import GameState
-from alttp_bot.goals import Executor, Kit
+from alttp_bot.goals import Executor, Kit, pursue
 from alttp_bot.itemids import ITEM_IDS, ids_of
 from alttp_bot.itemlogic import load_logic, read_seed
-from alttp_bot.locations import against_spoiler, load_locations, read_spoiler, spoiler_for
+from alttp_bot.locations import (
+    against_spoiler,
+    by_name,
+    load_locations,
+    read_spoiler,
+    spoiler_for,
+)
 from alttp_bot.opening import Boot, Finds
 from alttp_bot.romrules import MANTLE_WITHOUT_LAMP, read_rules
 from alttp_bot.runlog import Trace
@@ -168,6 +174,48 @@ def test_a_collect_run_goes_on_in_its_file_after_the_power_goes(
     after = Progress.load(store, "seed")
     assert after.slot == kept.slot
     assert set(kept.seen) <= set(after.seen)
+
+
+@pytest.mark.skipif(not SEEDS, reason="no randomizer seeds in the seeds folder")
+def test_the_bottle_merchant_sells_his_item_once_link_has_100_rupees(
+    on_seed: Callable[[Path], BizHawkEmulator],
+) -> None:
+    """Issue 58: in Kakariko, among the townsfolk, Link walks to the merchant,
+    buys what he sells, and what it was is read from the game."""
+    seed = GATE_SEED
+    assert seed is not None
+    emulator = on_seed(seed)
+    kit = _kit(seed)
+    graph = kit.graph
+    assert graph is not None
+    outcome = play(emulator, kit, RUNS["escape"])
+    assert outcome.success, f"{outcome.problem} while: {' > '.join(outcome.failing)}"
+    merchant = by_name(load_locations())["Bottle Merchant"]
+    logic = load_logic()
+
+    def work() -> Collecting:
+        targets = place_targets([merchant])
+        return Collecting(logic, graph, targets, {merchant.name: merchant}, Progress("seed"))
+
+    # Test only: the rupees are written into memory, as checks might have given them.
+    emulator.poke(mm.RUPEES.address, (99).to_bytes(2, "little"))
+    step(emulator)
+    short = work()
+    assert pursue(emulator, Executor(collect(short), kit)).problem is None
+    assert not merchant.collected(emulator) and short.finds.made == []
+
+    emulator.poke(mm.RUPEES.address, (150).to_bytes(2, "little"))
+    step(emulator)
+    buying = work()
+    executor = pursue(emulator, Executor(collect(buying), kit))
+    assert executor.problem is None, executor.log
+    assert merchant.collected(emulator)
+    assert GameState.read(emulator).inventory.rupees == 50
+    got = buying.progress.seen.get(merchant.name)
+    assert got is not None and got != "Nothing", buying.progress.seen
+    if spoiler_for(seed).is_file():
+        logged = read_seed(spoiler_for(seed), logic).placement[merchant.name]
+        assert got == logged or ITEM_IDS.get(got) in ids_of(logged), (got, logged)
 
 
 _CELLS = 0x72  # the castle dungeon's first floor down, with its locked door 0

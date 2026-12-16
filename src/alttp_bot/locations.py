@@ -106,6 +106,14 @@ class Location:
     chest: int | None = None
     """For a chest, its slot in the room."""
     screen: int | None = None
+    person: int | None = None
+    """For someone to talk to where others are about, as in a village, their
+    sprite's kind. Without it the bot talks to whoever is there."""
+    stands: tuple[int, int] | None = None
+    """Where that person stands, out of doors, where people are put in the game
+    only once the screen comes near them."""
+    price: int = 0
+    """The rupees it costs, for something bought."""
 
     def check(self) -> Check | None:
         """The check the bot makes here, if it can make one yet."""
@@ -114,7 +122,7 @@ class Location:
         if self.kind in ("chest", "big_chest"):
             return Check(self.region, chest=self.chest)
         if self.kind == "npc":
-            return Check(self.region)
+            return Check(self.region, person=self.person, stands=self.stands)
         if self.kind == "standing":
             return Check(self.region, pick=True)
         return None
@@ -151,7 +159,20 @@ def _flag(raw: object, where: str) -> Flag:
     return Flag(kind, numbers[0], numbers[1])
 
 
-_FIELDS = {"name", "area", "kind", "region", "room", "chest", "screen", "flag", "address"}
+_FIELDS = {
+    "name",
+    "area",
+    "kind",
+    "region",
+    "room",
+    "chest",
+    "screen",
+    "flag",
+    "address",
+    "person",
+    "stands",
+    "price",
+}
 
 
 def parse_locations(text: str) -> tuple[Location, ...]:
@@ -177,7 +198,14 @@ def parse_locations(text: str) -> tuple[Location, ...]:
             room=entry.get("room"),
             chest=chest,
             screen=entry.get("screen"),
+            person=entry.get("person"),
+            stands=tuple(entry["stands"]) if "stands" in entry else None,
+            price=entry.get("price", 0),
         )
+        if location.person is not None and location.kind != "npc":
+            raise LocationError(f"{where}: only someone to talk to has a person")
+        if location.stands is not None and (location.person is None or len(location.stands) != 2):
+            raise LocationError(f"{where}: where a person stands is an x and a y, with the person")
         if chest is not None and location.flag != Flag(
             "room", location.room or 0, mm.chest_bit(chest)
         ):

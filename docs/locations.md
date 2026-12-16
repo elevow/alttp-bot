@@ -13,10 +13,13 @@ Each place has:
 | `name` | the randomizer's name, as in a spoiler log |
 | `area` | the heading it is under in the log: Light World, Hyrule Castle, Eastern Palace, ... |
 | `kind` | how it is had: `chest`, `big_chest`, `npc`, `standing`, `boss`, `dash`, `dig`, `tablet`, `pedestal`, `game` |
-| `region` | the [world graph](world.md) region it is in, where the graph has one: so far the eleven between Link's house and the sanctuary, the sewer's secret room among them, the bonk rocks' cave west of the sanctuary, the cave under the lumberjacks' tree, the mushroom's patch and the top of the thieves' hideout in the Lost Woods, and the tavern's back room, the well, Blind's hideout and the chicken house in Kakariko |
+| `region` | the [world graph](world.md) region it is in, where the graph has one: so far the eleven between Link's house and the sanctuary, the sewer's secret room among them, the bonk rocks' cave west of the sanctuary, the cave under the lumberjacks' tree, the mushroom's patch and the top of the thieves' hideout in the Lost Woods, and the tavern's back room, the well, Blind's hideout, the chicken house and the bottle merchant in Kakariko |
 | `room` | the dungeon or house room it is in |
 | `chest` | for a chest, its slot in the room |
 | `screen` | the overworld screen it is on |
+| `person` | for someone to talk to where others are about, their sprite's kind: the bottle merchant (`0x75`) among Kakariko's townsfolk |
+| `stands` | where that person stands, as the ROM's list of the area's people has it. Out of doors, people are put in the game only once the screen comes near them, so Link walks toward it until they are in sight (`goals.Meet`) |
+| `price` | the rupees it costs: the collect loop opens it only when Link holds that many |
 | `flag` | what in the save data marks it as had |
 | `address` | where a seed's ROM holds the id of its item |
 
@@ -38,7 +41,7 @@ Each place has:
 | kind | how | the bot can |
 | --- | --- | --- |
 | `chest`, `big_chest` | open it, a big one with the dungeon's big key: `Check(region, chest=slot)`, with `open_chest` | yes |
-| `npc` | talk to whoever is there: `Check(region)`, with `talk_to` | yes |
+| `npc` | talk to whoever is there: `Check(region)`, with `talk_to`; or to one `person`, walked toward where they `stand` | yes |
 | `boss` | beat the boss and pick up the heart it leaves | not yet |
 | `standing` | walk onto it: `Check(region, pick=True)`, with `pick_up` | yes |
 | `dash` | run into it with the boots | not yet |

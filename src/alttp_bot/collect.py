@@ -116,6 +116,8 @@ class Target:
     sees: str | None = None
     """The logic's place it shows what is in, without having it. It is done once
     that is known."""
+    price: int = 0
+    """The rupees it costs: it is open only when Link holds that many."""
 
 
 @dataclass(frozen=True)
@@ -402,6 +404,7 @@ def place_targets(locations: Iterable[Location]) -> tuple[Target, ...]:
             location.name,
             needs=WAIT.get(location.name, ()),
             unless=UNTIL.get(location.name, ()),
+            price=location.price,
         )
         for location in locations
         if (check := location.check()) is not None
@@ -504,6 +507,7 @@ class Collecting:
             and not (target.sees is not None and look.kit.vanilla)
             and (target.place is None or target.place in reach)
             and all(need in holding for need in target.needs)
+            and look.state.inventory.rupees >= target.price
             and (keep is None or target.place is None or self.logic.region_of[target.place] in keep)
         ]
         return fights_first(found), have

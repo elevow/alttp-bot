@@ -144,6 +144,7 @@ def test_a_chest_is_marked_by_its_slots_bit() -> None:
         ('kind = "chest"\nchest = 1\nroom = 5\nflag = ["room", 5, 0x10]', "slot's bit"),
         ('kind = "npc"\nflag = ["room", 5]', "a room flag has 2 numbers"),
         ('kind = "npc"\nflag = ["npc", 1]\ncolour = "red"', "not known"),
+        ('kind = "standing"\nflag = ["npc", 1]\nperson = 0x75', "only someone to talk to"),
     ],
 )
 def test_a_table_that_is_wrong_is_refused(entry: str, problem: str) -> None:

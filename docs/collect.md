@@ -29,7 +29,8 @@ A target is something the loop can do: a `Check` (open a chest, talk, fight, or 
 A target is open when:
 - it is not done;
 - its logic place, if it has one, can be had;
-- Link has what it `needs`.
+- Link has what it `needs`;
+- Link holds its `price` in rupees, for something bought. The bottle merchant's item costs 100. Talking to him answers his question with the first choice, which buys.
 
 Within a region, a fight still open holds back the other targets there (`fights_first`). A guard can stand in the way of a chest and hurt Link while he tries to reach it.
 

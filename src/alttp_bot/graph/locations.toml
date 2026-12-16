@@ -11,6 +11,10 @@
 #          entries in the game's chest table, which is the order the game
 #          numbers a room's chests in
 # screen   the overworld screen it is on
+# person   for someone to talk to where others are about, their sprite's kind
+# stands   where that person stands out of doors, where people are put in the
+#          game only once the screen comes near them
+# price    the rupees it costs, for something bought
 # flag     what marks it as had, in the save data in memory:
 #            ["room", room, mask]       the room's word at $7EF000 + 2 * room
 #            ["overworld", screen]      bit 0x40 of $7EF280 + screen
@@ -1150,6 +1154,10 @@ address = 0xEB3F
 name = "Bottle Merchant"
 area = "Light World"
 kind = "npc"
+region = "kakariko"
+person = 0x75
+stands = [384, 1888]  # from the ROM's list of Kakariko's people
+price = 100
 flag = ["save", 0x7EF3C9, 2]
 address = 0x2EB18
 

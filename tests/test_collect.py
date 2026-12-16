@@ -234,6 +234,25 @@ def test_what_the_tree_was_seen_to_hold_is_kept_and_it_is_not_looked_at_again(
     assert again.open_targets(rescued)[0] == []
 
 
+def test_the_bottle_merchant_is_open_only_once_link_holds_his_price() -> None:
+    """Issue 58: he is talked to in Kakariko, and not among the townsfolk at
+    random, and what he sells is bought only with 100 rupees in hand."""
+    graph = load_graph()
+    (merchant,) = place_targets([LOCATIONS["Bottle Merchant"]])
+    assert merchant.check == Check("kakariko", person=0x75, stands=(384, 1888))
+    assert merchant.price == 100
+    assert merchant.check.goal(graph).name == "talk to the bottle merchant in Kakariko Village"
+    work = Collecting(LOGIC, graph, [merchant], LOCATIONS, Progress("abc"))
+    kit = Kit(TileReader(), graph)
+
+    def holding(rupees: int) -> Look:
+        return Look(cast(Emulator, Blank()), state(progress=2, rupees=rupees), None, kit)
+
+    assert work.open_targets(holding(99))[0] == []
+    assert work.open_targets(holding(100))[0] == [merchant]
+    assert work.open_targets(holding(300))[0] == [merchant]
+
+
 def test_the_tree_is_seen_on_the_way_past_before_the_lost_woods() -> None:
     """Issue 49: the lumberjacks are on the way to the woods, so the look is
     taken first."""

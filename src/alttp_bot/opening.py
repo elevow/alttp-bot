@@ -401,6 +401,10 @@ class Check:
     see: bool = False
     """Only see what stands in the room, without having it: as the tree's item
     from the cave's foot, before Agahnim is beaten."""
+    person: int | None = None
+    """For a talk, the sprite kind of whom to talk to, where others are about."""
+    stands: tuple[int, int] | None = None
+    """Where that person stands: Link walks toward it until they are in sight."""
 
     def goal(self, graph: WorldGraph) -> Goal:
         if self.chest is not None:
@@ -420,7 +424,7 @@ class Check:
                 tries=2,
                 lasting=True,
             )
-        return talk_to(graph, self.region)
+        return talk_to(graph, self.region, self.person, self.stands)
 
 
 OPENING_CHECKS = (

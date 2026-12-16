@@ -28,13 +28,14 @@ from dataclasses import dataclass
 from functools import cached_property
 
 from alttp_bot import memory_map as mm
-from alttp_bot.catalogue import Category
+from alttp_bot.catalogue import Category, sprite_name
 from alttp_bot.combat import Fighter
 from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import GameState, Screen, Sprite
 from alttp_bot.interact import Action, Approach, Drops, Lift, OpenChest, Talk
 from alttp_bot.journey import Traveller
+from alttp_bot.pathfinding import Navigator, sprite_boxes
 from alttp_bot.recovery import Watchdog
 from alttp_bot.rooms import Chest, ObjectKind, RoomObject, RoomObjects, read_room
 from alttp_bot.runlog import Trace
@@ -553,9 +554,60 @@ def _people(look: Look) -> list[Sprite]:
     return [sprite for sprite in look.state.sprites if sprite.category is Category.NEUTRAL]
 
 
-def talk_to(graph: WorldGraph, region: str) -> Goal:
+class Meet(Task):
+    """Talks to someone of a sprite kind, walking toward where they stand first if
+    they are not in sight: out of doors, people are put in the game only once
+    the screen comes near them."""
+
+    def __init__(self, person: int, stands: Point | None = None) -> None:
+        super().__init__()
+        self.person = person
+        self.stands = stands
+        self.who = f"the {sprite_name(person)}"
+        self.talk: Act | None = None
+        self.navigator: Navigator | None = None
+
+    @property
+    def heading(self) -> Point | None:
+        return self.talk.heading if self.talk is not None else self.stands
+
+    def update(self, look: Look) -> Button:
+        if self.talk is None:
+            found = [each for each in _people(look) if each.kind == self.person]
+            if found:
+                self.talk = Act(Talk(found[0].slot))
+            elif self.stands is None:
+                return self._fail(f"{self.who} is not here")
+            elif look.grid is None or not look.state.can_act:
+                self.reason = f"waiting to look for {self.who}"
+                return Button.NONE
+            else:
+                if self.navigator is None:
+                    self.navigator = Navigator(self.stands)
+                buttons = self.navigator.update(look.state, look.grid, sprite_boxes(look.state))
+                if self.navigator.reread:
+                    look.kit.tiles.invalidate()
+                if self.navigator.done:
+                    x, y = self.stands
+                    return self._fail(f"{self.who} was not in sight on the way to ({x},{y})")
+                self.reason = f"looking for {self.who}: {self.navigator.reason}"
+                return buttons
+        buttons = self.talk.update(look)
+        self.reason = self.talk.reason
+        if self.talk.done:
+            self.done, self.problem = True, self.talk.problem
+        return buttons
+
+
+def talk_to(
+    graph: WorldGraph, region: str, person: int | None = None, stands: Point | None = None
+) -> Goal:
     """Talk to whoever is in the room a region is in, to the end of what they say.
 
+    With `person`, a sprite kind, talk to one of that kind, where others are
+    about: the bottle merchant among Kakariko's townsfolk. With `stands` too,
+    Link walks toward where they stand until they are in sight. A question is
+    answered with the choice the game puts first, which buys what is for sale.
     What they give, if anything, is read from the game.
     """
     place = graph.region(region).place
@@ -563,11 +615,17 @@ def talk_to(graph: WorldGraph, region: str) -> Goal:
     def needs(look: Look) -> str | None:
         if look.place != place:
             return f"Link is in {look.place}, not {place}"
-        return None if _people(look) else "there is nobody here to talk to"
+        return None if person is not None or _people(look) else "there is nobody here to talk to"
 
+    def task(look: Look) -> Task:
+        if person is None:
+            return Act(Talk(_people(look)[0].slot))
+        return Meet(person, stands)
+
+    who = "whoever is" if person is None else f"the {sprite_name(person)}"
     return Goal(
-        f"talk to whoever is in {graph.region(region).name}",
-        task=lambda look: Act(Talk(_people(look)[0].slot)),
+        f"talk to {who} in {graph.region(region).name}",
+        task=task,
         needs=needs,
         budget=2400,
         tries=3,
