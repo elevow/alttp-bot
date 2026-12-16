@@ -94,6 +94,8 @@ The names are not known to the code. `sword`, `lamp` and the rest are the [inven
 
 An edge that unlocks a door needs its key only until the door is open. The traveller notes the event `opened: <edge>` when it opens the door, or finds it open, and with that the edge's `small_key` or `big_key` need is met. The key was spent on the door, so the bot could not get through again without it otherwise.
 
+The game keeps the door open too, in the room's word of the save data (doors 0 to 3 in the top four bits), and a file played again after a death or a reset brings it back with its key spent (issue 55). So what a route counts on (`Look.held` in the [goals](goals.md)) has `opened: <edge>` for every edge whose doors the game says are open: `doors_opened(emulator, state, rooms)` reads the rooms' words, and the flags of the room Link is in, whose word is saved only as he leaves it; `graph.opened(doors)` names the edges. Only a door of a room counts this way: the game keeps no flag for a gate that is not a door, so a gate's edge is noted open only by the traveller.
+
 Two things add to it along a route.
 
 - A region's **`sets`** always count once Link has been there. They are events, and they happen in any game.

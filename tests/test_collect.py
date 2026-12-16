@@ -131,6 +131,9 @@ class Blank:
     def read(self, address: int, size: int) -> bytes:
         return bytes(size)
 
+    def read_many(self, ranges: list[tuple[int, int]]) -> list[bytes]:
+        return [bytes(size) for _, size in ranges]
+
 
 class Ram:
     """Work RAM with some entries set."""

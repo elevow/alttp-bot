@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from alttp_bot import memory_map as mm
-from alttp_bot.emulator import Button
+from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import GameState
 from alttp_bot.movement import Point
 from alttp_bot.pathfinding import NavGrid
@@ -380,6 +380,31 @@ class WorldGraph:
         closed = tuple((edge, lack) for edge, lack in wanted.items() if edge.target not in reached)
         return Blocked(start, goal, reached, closed)
 
+    def door_rooms(self) -> dict[Edge, int]:
+        """The edges that unlock doors of a room, each with the room's number. A
+        gate that is not a door is left out: the game keeps no flag for it."""
+        found = {}
+        for edge in self.edges:
+            steps = [step for step in edge.first if isinstance(step, Unlocking)]
+            place = self.regions[edge.source].place
+            if steps and all(step.slot is not None for step in steps) and place.startswith("room "):
+                found[edge] = int(place.removeprefix("room "), 16)
+        return found
+
+    def opened(self, doors: Mapping[int, int]) -> frozenset[str]:
+        """The events of edges whose doors were all opened for good, on this run
+        or one before it. `doors` gives a room's doors opened, by its number, as
+        the game keeps them: door 0 in bit 0x8000, door 3 in bit 0x1000."""
+        return frozenset(
+            edge.unlocked
+            for edge, room in self.door_rooms().items()
+            if all(
+                doors.get(room, 0) & (0x8000 >> step.slot)
+                for step in edge.first
+                if isinstance(step, Unlocking) and step.slot is not None
+            )
+        )
+
     def in_place(self, place: str) -> tuple[Region, ...]:
         return tuple(region for region in self.regions.values() if region.place == place)
 
@@ -447,6 +472,23 @@ def having(state: GameState) -> frozenset[str]:
     if state.progress >= mm.PROGRESS_AGAHNIM_DEFEATED:
         names.add("agahnim_defeated")
     return frozenset(names)
+
+
+def doors_opened(emulator: Emulator, state: GameState, rooms: Iterable[int]) -> dict[int, int]:
+    """The doors opened for good in each of these rooms, as `WorldGraph.opened`
+    takes them. They are read from the game's save data, which a file loaded
+    after a death or a reset brings back. The room Link is in keeps its own until
+    he leaves it, so those are read from the game's flags for the room."""
+    rooms = sorted(set(rooms))
+    words = emulator.read_many([mm.ROOM_FLAGS.at(room).range for room in rooms])
+    found = {
+        room: mm.ROOM_FLAGS.at(room).decode(word) & mm.ROOM_FLAG_DOORS
+        for room, word in zip(rooms, words, strict=True)
+    }
+    if state.is_indoors:
+        room = state.location.room
+        found[room] = found.get(room, 0) | state.room.doors_opened << 8
+    return found
 
 
 def _point(value: object, where: str) -> Point:

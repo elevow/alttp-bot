@@ -558,7 +558,7 @@ def find(
     def coming(look: Look) -> Goal | None:
         if look.region is None:
             return None
-        have = having(look.state) | look.have
+        have = look.held
         open_ = [
             check
             for check in checks
@@ -609,7 +609,7 @@ def sweep(
     def left(look: Look) -> list[Check]:
         if look.region is None:
             return []
-        have = having(look.state) | look.have
+        have = look.held
         return [
             check
             for check in checks

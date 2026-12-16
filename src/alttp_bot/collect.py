@@ -30,7 +30,7 @@ from alttp_bot.itemlogic import Inventory, Logic
 from alttp_bot.locations import Location
 from alttp_bot.opening import Boot, Check, Finds, noted
 from alttp_bot.runlog import Trace
-from alttp_bot.world import Blocked, Plan, WorldGraph, having
+from alttp_bot.world import Blocked, Plan, WorldGraph
 
 START = ("UncleSword", "BossHeartContainer", "BossHeartContainer", "BossHeartContainer")
 """What Link has before any check, on the seeds the logic is for: a sword (the
@@ -491,7 +491,7 @@ class Collecting:
         have = inventory(had, known, self.start)
         reach = self.logic.reachable(have, known)
         keep = finish_regions(self.logic, have) if go_mode(self.logic, have, known) else None
-        holding = having(look.state) | look.have
+        holding = look.held
         found = [
             target
             for target in self.targets
@@ -508,7 +508,7 @@ class Collecting:
             return None
         self.note_finds()
         open_, _ = self.open_targets(look)
-        holding = having(look.state) | look.have
+        holding = look.held
         return choose(options(self.graph, look.region, open_, holding))
 
 

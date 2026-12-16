@@ -7,7 +7,7 @@ import pytest
 
 from alttp_bot import memory_map as mm
 from alttp_bot.cli import main
-from alttp_bot.emulator import Button
+from alttp_bot.emulator import Button, Emulator
 from alttp_bot.fixtures import ROUTES, load_route
 from alttp_bot.gamestate import GameState, Plane, Position
 from alttp_bot.journey import Clearing, Traveller, first_bush, shut_shutter
@@ -27,6 +27,7 @@ from alttp_bot.world import (
     Plan,
     Shifting,
     Unlocking,
+    doors_opened,
     having,
     load_graph,
     parse_graph,
@@ -474,6 +475,54 @@ def test_a_door_once_opened_needs_no_key() -> None:
     assert locked.missing([locked.unlocked]) == ()
     assert isinstance(graph.route("cave", "vault", []), Blocked)
     plan(graph.route("cave", "vault", [locked.unlocked]))
+
+
+def test_a_door_the_game_says_is_open_needs_no_key() -> None:
+    """Issue 55: a file played again after a death has the doors it opened before,
+    with their keys spent. The game's flags for the room say so."""
+    graph = parse_graph(LOCKED)
+    locked = graph.edges[2]
+    assert graph.door_rooms() == {locked: 0xE0}  # the door is in the cave, room 00E0
+    assert graph.opened({}) == frozenset()
+    assert graph.opened({0xE0: 0x8000 >> 1}) == frozenset()  # another door of the room
+    assert graph.opened({0xE1: 0x8000 >> 2}) == frozenset()  # the same door of another room
+    opened = graph.opened({0xE0: 0x8000 >> 2})
+    assert opened == {locked.unlocked}
+    plan(graph.route("cave", "vault", opened))
+    gated = parse_graph(LOCKED.replace("{ unlock = 2 }", "{ gate = [352, 4208] }"))
+    assert gated.door_rooms() == {}  # the game keeps no flag for a gate
+    # The castle dungeon's first locked door, as the file saved mid-escape had it.
+    castle = load_graph()
+    assert isinstance(castle.route("castle_cells_1", "castle_cells_1_lower", []), Blocked)
+    plan(castle.route("castle_cells_1", "castle_cells_1_lower", castle.opened({0x72: 0x8000})))
+
+
+class SavedRooms:
+    """Work RAM with some rooms' saved words set."""
+
+    def __init__(self, words: dict[int, int]) -> None:
+        self.words = words
+
+    def read_many(self, ranges: list[tuple[int, int]]) -> list[bytes]:
+        found = []
+        for address, size in ranges:
+            room = (address - mm.ROOM_FLAGS.address) // 2
+            found.append(self.words.get(room, 0).to_bytes(size, "little"))
+        return found
+
+
+def test_the_doors_opened_are_read_from_the_save_and_the_room_link_is_in() -> None:
+    """A room's word is saved as Link leaves it: for the room he is in, its doors
+    are read from the game's flags for the room."""
+    saved = cast(Emulator, SavedRooms({0x72: 0x8000 | 0x0400 | 0x000F, 0x71: 0x4000}))
+    outside = state(OUTSIDE_VALUES)
+    assert doors_opened(saved, outside, [0x72, 0x71, 0x80]) == {
+        0x72: 0x8000,  # only the doors' bits
+        0x71: 0x4000,
+        0x80: 0,
+    }
+    inside = state(OUTSIDE_VALUES, indoors=1, room=0x80, room_doors_opened=0x20)
+    assert doors_opened(saved, inside, [0x72, 0x80])[0x80] == 0x2000
 
 
 # --- telling regions apart ---

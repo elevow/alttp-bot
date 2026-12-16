@@ -12,17 +12,21 @@ from pathlib import Path
 
 import pytest
 
+from alttp_bot import memory_map as mm
 from alttp_bot.bridge import Bridge
 from alttp_bot.collect import Progress
 from alttp_bot.config import load_config
+from alttp_bot.control import step
 from alttp_bot.emulator import BizHawkEmulator
-from alttp_bot.fullrun import RUNS, collecting, play
+from alttp_bot.fullrun import LIVES, REPLANS, RUNS, collecting, play
 from alttp_bot.gamestate import GameState
-from alttp_bot.goals import Kit
+from alttp_bot.goals import Executor, Kit
 from alttp_bot.itemids import ITEM_IDS, ids_of
 from alttp_bot.itemlogic import load_logic, read_seed
 from alttp_bot.locations import against_spoiler, load_locations, read_spoiler, spoiler_for
+from alttp_bot.opening import Boot, Finds
 from alttp_bot.romrules import MANTLE_WITHOUT_LAMP, read_rules
+from alttp_bot.runlog import Trace
 from alttp_bot.tiles import OverworldTables, TileReader
 from alttp_bot.transitions import Entrances
 from alttp_bot.world import load_graph
@@ -147,3 +151,56 @@ def test_a_collect_run_goes_on_in_its_file_after_the_power_goes(
     after = Progress.load(store, "seed")
     assert after.slot == kept.slot
     assert set(kept.seen) <= set(after.seen)
+
+
+_CELLS = 0x72  # the castle dungeon's first floor down, with its locked door 0
+
+
+def _past_the_first_door(state: GameState, emulator: BizHawkEmulator) -> bool:
+    """The first locked door is open for good and Link has left its room."""
+    word = mm.ROOM_FLAGS.at(_CELLS)
+    opened = word.decode(emulator.read(*word.range)) & 0x8000
+    return bool(opened) and state.can_act and state.location.name != f"room {_CELLS:04X}"
+
+
+@pytest.mark.skipif(not SEEDS, reason="no randomizer seeds in the seeds folder")
+def test_a_collect_run_goes_on_after_dying_past_a_door_it_unlocked(
+    on_seed: Callable[[Path], BizHawkEmulator],
+    tmp_path: Path,
+) -> None:
+    """Issue 55: Link dies in the castle after the key of its first locked door
+    was spent, and the file is saved with the door open. Played again, the run
+    goes through the door with no key, and Zelda is taken to the sanctuary."""
+    seed = SEEDS[0]
+    emulator = on_seed(seed)
+    kit = _kit(seed)
+    assert kit.graph is not None
+    store = tmp_path / "progress.json"
+    run = collecting(store, "seed")
+    emulator.reset()
+    executor = Executor(
+        run.goal(kit.graph, Boot(), Finds(), Trace()), kit, lives=LIVES, replans=REPLANS
+    )
+    dying = False
+    for frame in range(60_000):
+        state = GameState.read(emulator)
+        dying = dying or _past_the_first_door(state, emulator)
+        if dying and not executor.deaths and state.link.health and frame % 60 == 0:
+            # Test only: the game takes all his health, as a guard's hits might.
+            emulator.poke(mm.DAMAGE_QUEUED.address, bytes([state.link.health]))
+        if dying and executor.deaths and state.can_act:
+            break
+        buttons = executor.update(emulator)
+        assert not executor.done, executor.problem
+        step(emulator, buttons)
+    else:
+        pytest.fail("Link did not die past the first locked door in time")
+    assert GameState.read(emulator).progress == 1
+    kept = Progress.load(store, "seed")
+    assert kept.slot is not None
+
+    again = play(emulator, kit, collecting(store, "seed"))
+    assert again.success, f"{again.problem} while: {' > '.join(again.failing)}"
+    names = [goal for entry in again.log for goal in entry.get("goals", [])]
+    assert f"go on collecting in file {kept.slot + 1}" in names
+    assert GameState.read(emulator).progress == 2

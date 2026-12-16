@@ -34,7 +34,7 @@ from alttp_bot.opening import (
     unshown,
 )
 from alttp_bot.tiles import TileReader
-from alttp_bot.world import Blocked, load_graph
+from alttp_bot.world import Blocked, having, load_graph
 from bootgame import BootGame
 from goalgame import GoalGame
 from test_combat import ARENA
@@ -271,7 +271,10 @@ def looking(region: str | None, *owned: str, health: int = 24) -> Look:
         progress=1,
         link=SimpleNamespace(health=health),
     )
-    return cast(Look, SimpleNamespace(region=region, state=state, have=frozenset(), place="x"))
+    held = having(cast(GameState, state))
+    return cast(
+        Look, SimpleNamespace(region=region, state=state, have=frozenset(), held=held, place="x")
+    )
 
 
 def names(goal: Goal, look: Look) -> list[str]:

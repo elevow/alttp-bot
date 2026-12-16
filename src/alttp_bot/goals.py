@@ -44,7 +44,7 @@ from alttp_bot.tactics import Battle, Weapon, swordsman, weapon
 from alttp_bot.threat import Wary, body, gap
 from alttp_bot.tiles import TileGrid, TileReader
 from alttp_bot.transitions import Entrances, Exit
-from alttp_bot.world import Blocked, WorldGraph, having
+from alttp_bot.world import Blocked, WorldGraph, doors_opened, having
 
 type Point = tuple[int, int]
 
@@ -94,6 +94,28 @@ class Look:
         if self.grid is None or not self.state.is_indoors:
             return None
         return read_room(self.emulator, self.state, self.grid)
+
+    @cached_property
+    def opened(self) -> frozenset[str]:
+        """The events of the graph's locked doors that the game says are open for
+        good. A file played again after a death or a reset has doors opened
+        before, with their keys spent: the way through needs no key now."""
+        graph = self.kit.graph
+        if graph is None or not self.state.can_act:
+            return frozenset()
+        doors = doors_opened(self.emulator, self.state, graph.door_rooms().values())
+        return graph.opened(doors)
+
+    @property
+    def events(self) -> frozenset[str]:
+        """The events of the graph that have happened: on this run, and doors
+        opened on any."""
+        return self.have | self.opened
+
+    @property
+    def held(self) -> frozenset[str]:
+        """What a route can count on: what Link has, and the events."""
+        return having(self.state) | self.events
 
     @cached_property
     def region(self) -> str | None:
@@ -201,8 +223,7 @@ class Go(Task):
                 return Button.NONE
             if look.region is None:
                 return self._fail(f"{look.place} is in no region of the graph")
-            have = having(look.state) | look.have
-            plan = graph.route(look.region, self.region, have, vanilla=look.kit.vanilla)
+            plan = graph.route(look.region, self.region, look.held, vanilla=look.kit.vanilla)
             if isinstance(plan, Blocked):
                 return self._fail(str(plan))
             self.traveller = Traveller(
@@ -210,7 +231,7 @@ class Go(Task):
                 plan,
                 look.kit.tiles,
                 look.kit.entrances,
-                look.have,
+                look.events,
                 self.trace,
                 self._cross,
             )
