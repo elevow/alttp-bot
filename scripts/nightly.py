@@ -16,7 +16,7 @@ scheduled task, "alttp-bot nightly tests", registered in PowerShell with:
         -Argument "`"$repo\\scripts\\nightly.py`"" -WorkingDirectory $repo
     $trigger = New-ScheduledTaskTrigger -Daily -At 2:00AM
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable `
-        -ExecutionTimeLimit (New-TimeSpan -Hours 5) -MultipleInstances IgnoreNew
+        -ExecutionTimeLimit (New-TimeSpan -Hours 11) -MultipleInstances IgnoreNew
     Register-ScheduledTask -TaskName "alttp-bot nightly tests" -Action $action `
         -Trigger $trigger -Settings $settings
 
@@ -28,14 +28,18 @@ import os
 import re
 import subprocess
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from alttp_bot.config import load_config
 from alttp_bot.emulator import BizHawkEmulator
 
 ROOT = Path(__file__).resolve().parent.parent
-TESTS = ["--emulator", "--journeys", "--reference", "--durations=40", "-q", "-rfE"]
+# Each test on a line of its own, so a run cut short shows how far it got.
+TESTS = ["--emulator", "--journeys", "--reference", "--durations=40", "-v", "-rfE"]
+# The tests are stopped after this, so the saves are still put back and the
+# report written: the scheduled task's own limit is an hour longer.
+LIMIT = timedelta(hours=10)
 
 
 def read_saves(seeds: list[Path]) -> dict[Path, bytes]:
@@ -73,12 +77,20 @@ def main(args: list[str]) -> int:
     started = datetime.now()
     output = folder / "pytest.txt"
     with output.open("w", encoding="utf-8") as out:
-        tests = subprocess.run(
+        tests = subprocess.Popen(
             [sys.executable, "-m", "pytest", *(args or TESTS)],
             cwd=ROOT,
             stdout=out,
             stderr=subprocess.STDOUT,
         )
+        try:
+            returncode = tests.wait(timeout=LIMIT.total_seconds())
+            cut_short = False
+        except subprocess.TimeoutExpired:
+            # Stop pytest and the BizHawk it started, then go on to put the saves back.
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(tests.pid)], capture_output=True)
+            returncode = tests.wait()
+            cut_short = True
     took = datetime.now() - started
 
     restored = []
@@ -95,9 +107,16 @@ def main(args: list[str]) -> int:
     counted = [line for line in lines if re.search(r"\d+ (passed|failed)", line)]
     summary = counted[-1] if counted else "no tests counted"
     failures = [line for line in lines if line.startswith(("FAILED", "ERROR"))]
-    slowest = [line for line in lines if line.split(" ", 1)[0].endswith("s") and "::" in line]
+    slowest = [line for line in lines if re.match(r"\d+\.\d+s ", line) and "::" in line]
+    if cut_short:
+        ran = [line for line in lines if re.search(r" (PASSED|FAILED|SKIPPED|ERROR)\b", line)]
+        verdict = f"CUT SHORT after {LIMIT}, {len(ran)} tests run"
+        failures = [line for line in ran if re.search(r" (FAILED|ERROR)\b", line)]
+        summary = f"last: {ran[-1]}" if ran else "no test finished"
+    else:
+        verdict = "PASSED" if returncode == 0 else "FAILED"
     report = [
-        f"{'PASSED' if tests.returncode == 0 else 'FAILED'}  {summary.strip('= ')}",
+        f"{verdict}  {summary.strip('= ')}",
         f"commit   {git('log', '-1', '--format=%h %s')}",
         f"changes  {git('status', '--short') or 'none'}",
         f"took     {str(took).split('.')[0]}",
@@ -110,7 +129,7 @@ def main(args: list[str]) -> int:
     ]
     (folder / "report.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
     (ROOT / "runs" / "nightly" / "latest.txt").write_text(folder.name + "\n", encoding="utf-8")
-    return tests.returncode
+    return returncode
 
 
 if __name__ == "__main__":

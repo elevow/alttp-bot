@@ -264,6 +264,7 @@ def verify_memory(
     check.equal(mm.SPRITE_KIND.at(0), 0x41)
     check.equal(mm.SPRITE_PROBE.at(0), 0)  # the guard itself
     check.equal(mm.SPRITE_FACING.at(0), 2)  # it walks down
+    check.test(mm.SPRITE_POSE.at(0), "0 to 3: drawn facing down", lambda v: v <= 3)
     check.equal(mm.SPRITE_KIND.at(10), 0x41)
     check.test(mm.SPRITE_PROBE.at(10), "not 0: a probe", lambda v: v != 0)
 
