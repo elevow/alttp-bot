@@ -8,6 +8,10 @@ The graph is data, read from a TOML file. What an edge needs is data too: a
 list of names such as "sword" or "zelda_rescued". Nothing here knows what the
 names mean, so item logic can later evaluate the same file.
 
+A restart is a way from anywhere: save and quit, and load the file again to
+start at Link's house or the sanctuary. The graph lists them apart from the
+edges, and `route` can take one from any region.
+
 `route` finds the cheapest list of edges from one region to another that what
 Link has allows. `locate` says which region he is in.
 """
@@ -31,6 +35,8 @@ from alttp_bot.transitions import Exit, ExitKind
 FORMAT = "alttp-bot graph 1"
 DEFAULT_FRAMES = 300  # what an edge is taken to cost when the file does not say
 WALK = "walk"
+QUIT = "quit"
+"""How a restart goes: save and quit from the save menu, and load the file again."""
 _SIDES = {"up": Button.UP, "down": Button.DOWN, "left": Button.LEFT, "right": Button.RIGHT}
 _SIDE_NAMES = {button: name for name, button in _SIDES.items()}
 _KINDS = {kind.value: kind for kind in ExitKind}
@@ -158,9 +164,11 @@ class Edge:
     source: str
     target: str
     by: str
-    """A kind of exit ("door", "stairs", "hole", "edge", "entrance") or "walk"."""
+    """A kind of exit ("door", "stairs", "hole", "edge", "entrance"), "walk", or
+    for a restart "quit"."""
     slot: int | None = None
-    """For a door, its number in the room."""
+    """For a door, its number in the room. For a restart, where to start: the line
+    of the game's question, 0 for Link's house and 1 for the sanctuary."""
     side: Button | None = None
     """The direction Link walks to go through, when that picks the exit out."""
     at: Point | None = None
@@ -172,6 +180,10 @@ class Edge:
     checked: bool = False
     """Whether the validator has walked it in the game."""
     note: str = ""
+
+    @property
+    def restarts(self) -> bool:
+        return self.by == QUIT
 
     @property
     def kind(self) -> ExitKind | None:
@@ -256,7 +268,12 @@ class Plan:
         for number, edge in enumerate(self.edges, 1):
             for each in edge.first:
                 lines.append(f"      {step_text(each)}")
-            how = "walk" if edge.kind is None else f"take the {str(edge).split(' by ')[1]}"
+            if edge.restarts:
+                how = "save and quit, and start"
+            elif edge.kind is None:
+                how = "walk"
+            else:
+                how = f"take the {str(edge).split(' by ')[1]}"
             mark = "" if edge.checked else "  (not checked)"
             lines.append(f"  {number:>2}. {how} to {graph.region(edge.target).name}{mark}")
         lines.append(f"About {self.frames} frames, {len(self.edges)} edges.")
@@ -285,7 +302,11 @@ class Blocked:
 class WorldGraph:
     regions: Mapping[str, Region]
     edges: tuple[Edge, ...]
+    restarts: tuple[Edge, ...] = ()
+    """Ways from anywhere, by `QUIT`. Each is kept with no source; `route` takes
+    one from whichever region it is in."""
     _out: Mapping[str, tuple[Edge, ...]] = field(default_factory=dict, repr=False, compare=False)
+    _back: Mapping[str, tuple[Edge, ...]] = field(default_factory=dict, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         out: dict[str, list[Edge]] = {key: [] for key in self.regions}
@@ -301,6 +322,16 @@ class WorldGraph:
                     raise GraphError(f"edge {edge} is a walk, so both ends must be in one place")
             out[edge.source].append(edge)
         object.__setattr__(self, "_out", {key: tuple(edges) for key, edges in out.items()})
+        for restart in self.restarts:
+            if restart.target not in self.regions or not restart.restarts:
+                raise GraphError(f"restart to {restart.target} is not a restart to a region")
+        back = {
+            key: tuple(
+                replace(restart, source=key) for restart in self.restarts if restart.target != key
+            )
+            for key in self.regions
+        }
+        object.__setattr__(self, "_back", back)
 
     def under(self, rules: frozenset[str]) -> "WorldGraph":
         """This graph on a ROM with these rule changes: needs they meet are dropped."""
@@ -310,11 +341,13 @@ class WorldGraph:
         def met(need: Need) -> bool:
             return need in rules if isinstance(need, str) else bool(rules.intersection(need))
 
-        edges = tuple(
-            replace(edge, needs=tuple(need for need in edge.needs if not met(need)))
-            for edge in self.edges
-        )
-        return WorldGraph(self.regions, edges)
+        def eased(edges: tuple[Edge, ...]) -> tuple[Edge, ...]:
+            return tuple(
+                replace(edge, needs=tuple(need for need in edge.needs if not met(need)))
+                for edge in edges
+            )
+
+        return WorldGraph(self.regions, eased(self.edges), eased(self.restarts))
 
     def region(self, key: str) -> Region:
         try:
@@ -367,6 +400,8 @@ class WorldGraph:
         unrandomized game gives in a region adds one, once. Without it, a
         small key is had or not, and one opens every door.
 
+        A restart can be taken from any region, if what Link has allows it.
+
         When there is no way, the answer is a `Blocked` that says what is missing.
         """
         self.region(goal)
@@ -389,12 +424,13 @@ class WorldGraph:
                     edges.append(edge)
                 counted = left if keys is not None else None
                 return Plan(start, goal, tuple(reversed(edges)), cost, held, vanilla, counted)
-            for edge in self._out[here]:
+            for edge in (*self._out[here], *self._back[here]):
                 if edge in avoid:
                     continue
                 lacking = edge.missing(held)
                 if lacking:
-                    wanted[edge] = lacking
+                    if not edge.restarts:  # the way is not shut for want of one
+                        wanted[edge] = lacking
                     continue
                 wanted.pop(edge, None)
                 through, keeps = held, left
@@ -489,9 +525,9 @@ def having(state: GameState) -> frozenset[str]:
     """The names of what Link has, read from the game: his items, and the keys he holds.
 
     `small_key` is any small key of the dungeon he is in, `big_key` its big key.
-    `zelda_following` is read too, from who follows him, and `zelda_rescued`
-    and `agahnim_defeated` from how far the story has gone. Other events are
-    not read: pass those to `route` yourself.
+    `zelda_following` is read too, from who follows him, and `no_follower` when
+    nobody does; and `zelda_rescued` and `agahnim_defeated` from how far the
+    story has gone. Other events are not read: pass those to `route` yourself.
     """
     names = set(state.inventory.owned)
     if state.inventory.keys:
@@ -500,6 +536,8 @@ def having(state: GameState) -> frozenset[str]:
         names.add("big_key")
     if state.follower == mm.FOLLOWER_ZELDA:
         names.add("zelda_following")
+    if not state.follower:
+        names.add("no_follower")
     if state.progress >= mm.PROGRESS_ZELDA_RESCUED:
         names.add("zelda_rescued")
     if state.progress >= mm.PROGRESS_AGAHNIM_DEFEATED:
@@ -645,6 +683,25 @@ def _edge(raw: Mapping[str, Any]) -> Edge:
     )
 
 
+def _restart(raw: Mapping[str, Any]) -> Edge:
+    where = f"restart to {raw.get('to')}"
+    unknown = set(raw) - {"to", "start", "needs", "frames", "checked", "note"}
+    if unknown:
+        raise GraphError(f"{where} has fields that are not known: {', '.join(sorted(unknown))}")
+    if not isinstance(raw.get("to"), str) or not isinstance(raw.get("start"), int):
+        raise GraphError(f"{where} needs to = a region and start = the line to choose")
+    return Edge(
+        source="",
+        target=raw["to"],
+        by=QUIT,
+        slot=raw["start"],
+        needs=_needs(raw.get("needs", []), f"{where}'s needs"),
+        frames=int(raw.get("frames", DEFAULT_FRAMES)),
+        checked=bool(raw.get("checked", False)),
+        note=str(raw.get("note", "")),
+    )
+
+
 def _bonking(raw: dict[str, Any], where: str) -> Bonking:
     if set(raw) != {"bonk", "to"} or raw["to"] not in _SIDES:
         raise GraphError(
@@ -685,7 +742,9 @@ def parse_graph(text: str) -> WorldGraph:
     if raw.get("format") != FORMAT:
         raise GraphError(f'the graph must say format = "{FORMAT}"')
     regions = {key: _region(key, value) for key, value in raw.get("regions", {}).items()}
-    return WorldGraph(regions, tuple(_edge(edge) for edge in raw.get("edges", [])))
+    edges = tuple(_edge(edge) for edge in raw.get("edges", []))
+    restarts = tuple(_restart(each) for each in raw.get("restarts", []))
+    return WorldGraph(regions, edges, restarts)
 
 
 def load_graph(path: Path | None = None, rules: frozenset[str] = frozenset()) -> WorldGraph:

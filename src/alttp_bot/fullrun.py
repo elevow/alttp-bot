@@ -22,10 +22,11 @@ from alttp_bot.gamestate import HEART, GameState
 from alttp_bot.goals import Executor, Goal, Kit
 from alttp_bot.itemlogic import load_logic
 from alttp_bot.locations import load_locations
-from alttp_bot.opening import Boot, Find, Finds, first_sword, in_game, resume_goals
+from alttp_bot.opening import Find, Finds, first_sword, resume_goals
 from alttp_bot.overlay import Overlay
 from alttp_bot.replay import POWER_ON, InputRecorder, Replay, rom_text
 from alttp_bot.runlog import Entry, RunLog, Trace, describe_error
+from alttp_bot.screens import Boot, in_game
 from alttp_bot.world import WorldGraph
 
 FRAME_RATE = 60.0988

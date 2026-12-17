@@ -13,25 +13,28 @@ from alttp_bot.interact import OpenChest
 from alttp_bot.itemids import ITEM_IDS
 from alttp_bot.newgame import start_new_game
 from alttp_bot.opening import (
-    HOUSE,
     OPENING_CHECKS,
-    SANCTUARY,
-    Boot,
     Check,
-    CreateFile,
     Find,
     Finds,
-    GetUp,
-    LeaveTitle,
-    StartFile,
-    Step,
     boot_goals,
     find,
     first_sword,
-    in_game,
     noted,
-    run_step,
     unshown,
+)
+from alttp_bot.screens import (
+    HOUSE,
+    SANCTUARY,
+    Boot,
+    CreateFile,
+    GetUp,
+    LeaveTitle,
+    SaveAndQuit,
+    StartFile,
+    Step,
+    in_game,
+    run_step,
 )
 from alttp_bot.tiles import TileReader
 from alttp_bot.world import Blocked, having, load_graph
@@ -187,6 +190,44 @@ def test_with_no_file_in_use_after_quitting_it_stops_and_says_so() -> None:
     revive(game, task)
     assert task.done and task.problem == "no file holds a game to go on with"
     assert game.pressed == [("quit",)]
+
+
+def test_save_and_quit_goes_back_to_the_house_or_the_sanctuary() -> None:
+    """Issue 44: from the game, the save menu saves and quits, and the same file
+    is loaded again to start where it is told."""
+    for start, where in ((HOUSE, 0), (SANCTUARY, 1)):
+        game = BootGame(used=[2], spawn=True, playing=True)
+        doing = SaveAndQuit(start)
+        run_step(game, doing, limit=3000)
+        assert doing.problem is None
+        assert game.pressed == [("save",), ("start", 2), ("from", where)]
+        assert in_game(GameState.read(game))
+
+
+def test_save_and_quit_waits_for_the_menu_to_listen_before_choosing() -> None:
+    game = BootGame(used=[0], spawn=True, playing=True)
+    doing = SaveAndQuit(HOUSE)
+    reasons: list[str] = []
+    for _ in range(3000):
+        buttons = doing.update(cast(Emulator, game), GameState.read(game))
+        if not reasons or reasons[-1] != doing.reason:
+            reasons.append(doing.reason)
+        if doing.done:
+            break
+        game.step(buttons)
+    assert reasons[:3] == [
+        "opening the save menu",
+        "moving to save and quit",
+        "choosing to save and quit",
+    ]
+    assert ("go on",) not in game.pressed
+
+
+def test_save_and_quit_where_the_menu_does_not_open_stops_and_says_so() -> None:
+    game = BootGame(used=[0], playing=True, menu=False)
+    with pytest.raises(EmulatorError, match="did not save and quit within 600 frames"):
+        run_step(game, SaveAndQuit(HOUSE), limit=3000)
+    assert game.pressed == []
 
 
 def test_a_step_that_never_ends_is_given_up() -> None:

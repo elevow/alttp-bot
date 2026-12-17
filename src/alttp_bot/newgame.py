@@ -2,7 +2,7 @@
 
 from alttp_bot.emulator import Button, Emulator, EmulatorError
 from alttp_bot.memory_map import LINK_X, LINK_Y, MODE, SUBMODE, read_values
-from alttp_bot.opening import Boot, CreateFile, GetUp, LeaveTitle, StartFile, run_step
+from alttp_bot.screens import Boot, CreateFile, GetUp, LeaveTitle, StartFile, run_step
 
 LINKS_HOUSE = "links_house"
 LINKS_HOUSE_DESCRIPTION = "New game: Link in his house at the start, free to move"

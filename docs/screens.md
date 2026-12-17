@@ -16,7 +16,7 @@ Three things sit on top of the [game state](gamestate.md): knowing what kind of 
 | `DIALOG` | A text box is up | yes |
 | `ITEM_MENU` | The item menu | yes |
 | `MAP` | The dungeon map, the overworld map, or the flute's map | no |
-| `SAVE_MENU` | The save-and-quit menu, or the game saving and quitting | no |
+| `SAVE_MENU` | The save-and-quit menu, or the game saving and quitting | yes |
 | `TRANSITION` | The game is busy changing the room or the screen | through an outside door only |
 | `FALLING` | Link is falling into a pit, or landing from one | into a hole outside only |
 | `DYING` | Health ran out and the death animation is playing | yes |
@@ -24,7 +24,7 @@ Three things sit on top of the [game state](gamestate.md): knowing what kind of 
 | `CUTSCENE` | The game is moving Link or showing something, such as an item held up | yes |
 | `UNKNOWN` | A mode the game does not use, or memory not set up yet just after power-on | after power-on |
 
-The rows marked "no" follow the game's own mode tables in the [disassembly](memory-map.md) and have not been seen on the real game yet, because no savestate so far reaches them. Pressing Select in the house does not open the save menu.
+The rows marked "no" follow the game's own mode tables in the [disassembly](memory-map.md) and have not been seen on the real game yet, because no savestate so far reaches them. Pressing Select in the house at the start of the game does not open the save menu; later, wherever Link can act, it does (issue 44).
 
 `game.can_act` is the question most code wants answered: would the game act on a button press this frame, as Link? It is true only on the `PLAY` screen, and false there too while Link is out of the player's hands: thrown back, reeling from a hit, in the air hopping off a ledge, or at a pit's edge. The game can leave Link in its pit handler with no pit near, after a doorway in Hyrule Castle; with its pit counter at 0 he walks as ever, and that counts as acting. In one run from power-on the bot waited there, with Zelda behind him, for the rest of the run: some 18 minutes of game time. Blinking after a hit does not stop him acting.
 

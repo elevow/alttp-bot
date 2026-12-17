@@ -8,6 +8,25 @@
 
 format = "alttp-bot graph 1"
 
+# Restarts: from any region, save and quit from the save menu and load the file
+# again. Once Zelda is in the sanctuary the game asks where to start, and `start`
+# is the line chosen. Before that it does not ask: in the escape it starts Link
+# in his uncle's secret passage, or with Zelda where he was. Someone following
+# him would be lost or moved, so he is to be alone. On the real game it took
+# about 500 frames from opening the menu to Link being back in control.
+
+[[restarts]]
+to = "links_house"
+start = 0
+needs = ["zelda_rescued", "no_follower"]
+frames = 500
+
+[[restarts]]
+to = "sanctuary"
+start = 1
+needs = ["zelda_rescued", "no_follower"]
+frames = 500
+
 # =====================================================================================
 # Part 1. Walked by the validator.
 # =====================================================================================

@@ -19,7 +19,7 @@ It is one [goal](goals.md) with five parts:
 
 ## The screens before the game
 
-The first four are `Step`s: things done on screens where there is no Link to move. A step is given the emulator and the [state](gamestate.md) once a frame and gives back the buttons to hold. It decides from the [screen](screens.md) the game says is up, and never from a count of frames, so it does not matter how long the game takes over anything.
+The first four are `Step`s, in [`screens.py`](../src/alttp_bot/screens.py): things done on screens where there is no Link to move. A step is given the emulator and the [state](gamestate.md) once a frame and gives back the buttons to hold. It decides from the [screen](screens.md) the game says is up, and never from a count of frames, so it does not matter how long the game takes over anything.
 
 - `LeaveTitle` presses Start until the file select screen is up.
 - `CreateFile` reads which of the three files hold a game, moves the cursor to the first that is empty, and presses A. On the name entry screen it enters one letter and presses Start. It is done when the game is back on the file select screen and shows that file as in use.
@@ -33,6 +33,15 @@ Two things the game was seen to do shaped them. The game marks a file just named
 A reset keeps the cartridge's save data, so a file made on an earlier run is still there. The bot makes its file in the first empty one and leaves the others alone. With all three in use `CreateFile` fails, saying so, and no button has been pressed on any of them. Erase one on the file select screen to make room.
 
 `newgame.start_new_game`, which makes the `links_house` savestate, is these four steps one after another.
+
+### Saving and quitting
+
+Two more steps go back the other way, out of the game and into it again.
+
+- `Reload` starts on the title screen: it leaves it, chooses the file the cursor is on (the game leaves it on the file just saved), or else the first in use, and answers where to start if the game asks. It is done once Link has been in control for three frames. The executor's `Revive` uses it after saving and quitting from the game over menu.
+- `SaveAndQuit(start)` presses Select, which puts the save menu up wherever Link can act, moves the cursor down to save and quit, presses A, waits out the saving, and then is a `Reload`. It is how a [restart](world.md#restarts) is taken (issue 44).
+
+What the real game was seen to do (from the castle and the sewers before the rescue, and on a seed after it): the save menu takes no notice of Down for nearly a second after Select, so Down and A are tapped every quarter second until they take. Saving takes about 140 frames before the title screen, and the whole of it about 500 to Link back in control. The game makes his health up to three hearts. Before Zelda is in the sanctuary the game does not ask where to start: from the castle it starts Link in his uncle's passage, and with Zelda following, where he was. At the very start of the game, in the house, Select does nothing; `SaveAndQuit` gives up after ten seconds without the game quitting.
 
 ### `anywhere`
 
@@ -67,7 +76,7 @@ Once the sword is had, `sweep` makes the checks left that can be reached, in ord
 
 ## How it was checked
 
-Offline, [`tests/test_opening.py`](../tests/test_opening.py) runs the steps on a made-up console ([`tests/bootgame.py`](../tests/bootgame.py)) that has the title screen, the file select screen with its late marking of files, name entry and the bed: a file is made, named and started; the first empty one is chosen; a file in use is never started; with all three in use nothing is pressed. It also tests what `find` chooses to do next, and that a check's finding is read from the game.
+Offline, [`tests/test_opening.py`](../tests/test_opening.py) runs the steps on a made-up console ([`tests/bootgame.py`](../tests/bootgame.py)) that has the title screen, the file select screen with its late marking of files, name entry, the bed and the save menu, deaf for its first frames: a file is made, named and started; the first empty one is chosen; a file in use is never started; with all three in use nothing is pressed. It also tests what `find` chooses to do next, and that a check's finding is read from the game.
 
 Against the real game, [`tests/test_opening_live.py`](../tests/test_opening_live.py) empties the cartridge's save data, resets the console and plays, 20 times. Each run waits a different number of frames on the file select screen, which changes the game's random numbers from then on. Every run has to end in the passage with a sword, with file 1 made, and with the bot's own record saying the chest gave a lamp and the uncle a sword and a shield. The save data is put back afterwards. Emptying it is the test's doing: the bot itself only reads.
 

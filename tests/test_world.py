@@ -255,6 +255,72 @@ def test_the_big_key_of_the_dungeon_link_is_in_and_zelda_following_are_read_too(
     assert having(state(follower=mm.FOLLOWER_ZELDA)) == {"zelda_following"}
 
 
+def test_no_follower_is_read_when_nobody_follows_link() -> None:
+    assert "no_follower" in having(state(follower=0))
+    assert "no_follower" not in having(state(follower=mm.FOLLOWER_ZELDA))
+    assert "no_follower" not in having(state())  # the unseen one of the opening
+
+
+RESTARTS = (
+    SMALL
+    + """
+[[restarts]]
+to = "home"
+start = 0
+needs = ["zelda_rescued", "no_follower"]
+frames = 30
+"""
+)
+
+
+def test_a_restart_is_a_way_home_from_any_region_once_allowed() -> None:
+    """Issue 44: save and quit, and start the file again at home."""
+    graph = parse_graph(RESTARTS)
+    assert graph.edges == parse_graph(SMALL).edges and graph.problems() == []
+    (restart,) = graph.restarts
+    assert (restart.target, restart.slot, restart.restarts, restart.kind) == ("home", 0, True, None)
+    alone = ["zelda_rescued", "no_follower"]
+    home = plan(graph.route("far", "home", alone))
+    assert [str(edge) for edge in home.edges] == ["far -> home by quit 0"]
+    assert home.frames == 30 and "save and quit, and start" in home.describe(graph)
+    # From home itself there is none, and a way that walks is taken where cheaper.
+    assert plan(graph.route("home", "home", alone)).edges == ()
+    assert plan(graph.route("home", "far", [*alone, "sword"])).frames == 120
+    # Not before Zelda is rescued, nor with someone following; and the want of
+    # one is not given as what shuts the way.
+    assert str(blocked(graph.route("far", "home", ["zelda_rescued"]))) == (
+        "no edges lead from far to home"
+    )
+    assert isinstance(graph.route("far", "home", ["no_follower"]), Blocked)
+    eased = graph.under(frozenset({"no_follower"}))
+    assert plan(eased.route("far", "home", ["zelda_rescued"])).edges[0].restarts
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (("start = 0", "start = 0\ncolour = 3"), "fields that are not known: colour"),
+        (("start = 0", 'start = "house"'), "needs to = a region and start"),
+        (('to = "home"\nstart', 'to = "moon"\nstart'), "not a restart to a region"),
+    ],
+)
+def test_a_restart_that_is_wrong_says_how(change: tuple[str, str], message: str) -> None:
+    text = RESTARTS[: len(SMALL)] + RESTARTS[len(SMALL) :].replace(*change, 1)
+    with pytest.raises(GraphError, match=message):
+        parse_graph(text)
+
+
+def test_the_graph_restarts_at_the_house_or_the_sanctuary_once_zelda_is_rescued() -> None:
+    graph = load_graph()
+    assert {(each.target, each.slot) for each in graph.restarts} == {
+        ("links_house", 0),
+        ("sanctuary", 1),
+    }
+    alone = {"zelda_rescued", "no_follower"}
+    for restart in graph.restarts:
+        assert restart.allowed(alone) and not restart.allowed({"zelda_rescued"})
+
+
 def test_zelda_rescued_is_read_from_how_far_the_story_has_gone() -> None:
     assert "zelda_rescued" not in having(state(progress=1))
     assert "zelda_rescued" in having(state(progress=mm.PROGRESS_ZELDA_RESCUED))

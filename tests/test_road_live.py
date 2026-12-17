@@ -6,7 +6,8 @@ round the south to the yard of Link's house and back: down the strip at the
 foot of the field west of the house, west below the haunted grove, up through
 the gap at its corner, and west and up into the village.
 
-Nothing is written into memory.
+Nothing is written into memory. The graph has no restarts, so the way home is
+walked, not saved and quit.
 """
 
 from collections.abc import Callable
@@ -20,11 +21,13 @@ from alttp_bot.gamestate import GameState
 from alttp_bot.goals import Executor, Kit, go_to, pursue
 from alttp_bot.tiles import OverworldTables, TileReader
 from alttp_bot.transitions import Entrances
-from alttp_bot.world import load_graph
+from alttp_bot.world import WorldGraph, load_graph
 
 pytestmark = pytest.mark.needs_emulator
 
-GRAPH = load_graph()
+WHOLE = load_graph()
+GRAPH = WorldGraph(WHOLE.regions, WHOLE.edges)
+"""The graph without its restarts (issue 44): these journeys are there to walk."""
 ROAD = ["overworld 2C", "overworld 2B", "overworld 33", "overworld 32", "overworld 2A"]
 ROAD += ["overworld 29", "overworld 18"]
 """The areas from Link's yard to Kakariko, in order."""

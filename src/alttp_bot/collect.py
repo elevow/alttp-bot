@@ -28,8 +28,9 @@ from alttp_bot.goals import Goal, Handling, Look, go_to
 from alttp_bot.itemids import item_name
 from alttp_bot.itemlogic import Inventory, Logic
 from alttp_bot.locations import Location
-from alttp_bot.opening import Boot, Check, Finds, noted
+from alttp_bot.opening import Check, Finds, noted
 from alttp_bot.runlog import Trace
+from alttp_bot.screens import Boot
 from alttp_bot.world import Blocked, Plan, WorldGraph
 
 START = ("UncleSword", "BossHeartContainer", "BossHeartContainer", "BossHeartContainer")

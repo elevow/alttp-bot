@@ -76,6 +76,26 @@ An edge has:
 
 With none of `slot`, `side` and `at`, an edge means the nearest exit of its kind.
 
+### Restarts
+
+A restart is a way from anywhere (issue 44): save and quit from the save menu, load the same file again, and start at Link's house or the sanctuary. The file lists them apart from the edges:
+
+```toml
+[[restarts]]
+to = "links_house"
+start = 0
+needs = ["zelda_rescued", "no_follower"]
+frames = 500
+```
+
+| Field | Meaning |
+|---|---|
+| `to` | The region Link starts in |
+| `start` | The line to choose when the game asks where to start: 0 is Link's house, 1 the sanctuary |
+| `needs`, `frames`, `checked`, `note` | As for an edge |
+
+`route` can take one from any region but the one it goes to, as an edge `by = "quit"` with its `start` as the slot. The game asks where to start only once Zelda is in the sanctuary. Before that it starts Link in his uncle's passage, or with Zelda following, where he was, so both restarts need `zelda_rescued`. Someone following Link would be lost or moved, so they need `no_follower` too. On the real game it took about 500 frames from Select to Link back in control, with his health made up to three hearts: less than the walk home from anywhere but the yard. A restart Link cannot take is never given as what shuts a way in a `Blocked`.
+
 ## What an edge needs
 
 `needs` is a list of names. Every one must be had. A list inside the list means any one of those will do.
@@ -90,7 +110,7 @@ The names are not known to the code. `sword`, `lamp` and the rest are the [inven
 
 ## What Link has
 
-`route(start, goal, have)` uses only edges whose needs `have` meets. `having(state)` reads `have` from the game: every item held, `small_key` if Link holds a key of the dungeon he is in, `big_key` if he holds its big key, `zelda_following` if Zelda follows him, `zelda_rescued` once the game's story has passed her rescue, and `agahnim_defeated` once it has passed Agahnim's defeat (story value 3).
+`route(start, goal, have)` uses only edges whose needs `have` meets. `having(state)` reads `have` from the game: every item held, `small_key` if Link holds a key of the dungeon he is in, `big_key` if he holds its big key, `zelda_following` if Zelda follows him, `no_follower` if nobody does (early in the game an unseen follower carries Zelda's messages), `zelda_rescued` once the game's story has passed her rescue, and `agahnim_defeated` once it has passed Agahnim's defeat (story value 3).
 
 An edge that unlocks a door needs its key only until the door is open. The traveller notes the event `opened: <edge>` when it opens the door, or finds it open, and with that the edge's `small_key` or `big_key` need is met. The key was spent on the door, so the bot could not get through again without it otherwise.
 
@@ -139,7 +159,7 @@ For each edge it:
 
 1. checks the edge's needs against what the game says Link has, and stops if they are not met;
 2. does each thing in `first`: clears a bush from its nearest side, leaning into it for a moment first since a walk can end a pixel short, unlocks a door, or pushes or pulls from where it says. A walk whose way is already open skips this. A push or pull that moves nothing is not a failure if the exit can be reached afterwards: a lever stays pulled, so a second try at the edge finds it down;
-3. takes the exit with a [crossing](transitions.md#going-through), or for a `walk` goes to the next region's anchor. If the exit is a shutter that is shut, it walks up to it and waits a second for it to open, twice, before it gives the edge up: some shutters open only once Link is in their part of the room;
+3. takes the exit with a [crossing](transitions.md#going-through), or for a `walk` goes to the next region's anchor, or for a restart saves and quits and loads the file again with `SaveAndQuit` (see [the opening](opening.md#the-screens-before-the-game)). If the exit is a shutter that is shut, it walks up to it and waits a second for it to open, twice, before it gives the edge up: some shutters open only once Link is in their part of the room;
 4. finds the region Link is now in, and stops if it is not the one the edge named.
 
 Text boxes on the way are pressed past.

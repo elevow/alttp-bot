@@ -16,6 +16,12 @@ It goes as the real game was seen to:
   goes to the title screen. ("continue",) or ("quit",) is put in `pressed`.
 - With `spawn`, a file in use is a game past Zelda's rescue: started, it asks
   where to start, Link's house or the sanctuary, and Link is up at once.
+- `BootGame(playing=True)` starts with Link up in the game. Select there puts
+  up the save menu, which takes no notice for its first frames, as the real
+  one does for nearly a second. Its cursor goes between going on and save and
+  quit; save and quit puts ("save",) in `pressed`, saves for a while, and goes
+  to the title screen. With `menu=False`, Select does nothing, as at the very
+  start of the game.
 
 `pressed` lists what was chosen: ("name", file), ("start", file), ("copy",),
 ("erase",) or ("from", place), place 0 for the house and 1 for the sanctuary.
@@ -34,6 +40,8 @@ _LATE = 4  # frames more before the files in use are shown
 _LOAD = 12
 _BOXES = 3
 _DYING = 30
+_MENU_DEAF = 40  # frames the save menu takes no notice
+_SAVING = 60
 
 
 class BootGame:
@@ -43,10 +51,14 @@ class BootGame:
         lines: Sequence[int] = (0, 1, 2, 3, 4),
         spawn: bool = False,
         dead: bool = False,
+        playing: bool = False,
+        menu: bool = True,
     ) -> None:
         self._start = set(used)
         self.spawn = spawn
         self.dead = dead
+        self.playing = playing
+        self.has_menu = menu
         self.lines = list(lines)
         self.pressed: list[tuple[object, ...]] = []
         self.reset()
@@ -54,7 +66,7 @@ class BootGame:
     def reset(self) -> None:
         self._frame = 0
         self.used = set(self._start)
-        self.screen = "dying" if self.dead else "title"
+        self.screen = "dying" if self.dead else "up" if self.playing else "title"
         self.age = 0
         self.menu = 0
         self.cursor = 0
@@ -62,7 +74,7 @@ class BootGame:
         self.letters = 0
         self.started: int | None = None
         self.boxes = 0
-        self.asleep = True
+        self.asleep = not self.playing
         self.choice = 0
         self._held = Button.NONE
 
@@ -144,6 +156,27 @@ class BootGame:
                     self._go("bed")
         elif self.screen == "bed" and Button.A in down and self.age > _UP:
             self.asleep = False
+        elif self.screen == "up" and not self.asleep:
+            if Button.SELECT in down and self.has_menu:
+                self.choice = 0
+                self._go("save menu")
+        elif self.screen == "save menu":
+            if self.age <= _MENU_DEAF:
+                return
+            if Button.DOWN in down:
+                self.choice = 1
+            if Button.UP in down:
+                self.choice = 0
+            if Button.A in down:
+                if self.choice:
+                    self.pressed.append(("save",))
+                    self.asleep = True
+                    self._go("saving")
+                else:
+                    self.pressed.append(("go on",))
+                    self._go("up")
+        elif self.screen == "saving" and self.age > _SAVING:
+            self._go("title")
 
     def step(self, buttons: Button = Button.NONE, frames: int = 1) -> None:
         for _ in range(frames):
@@ -182,6 +215,12 @@ class BootGame:
             put(mm.MODE, mm.MODE_TEXT)
             put(mm.SUBMODE, mm.TEXT_DIALOG)
             put(mm.LINK_STATE, mm.LINK_ASLEEP)
+        elif self.screen == "save menu":
+            put(mm.MODE, mm.MODE_TEXT)
+            put(mm.SUBMODE, mm.TEXT_SAVE_MENU)
+            put(mm.MESSAGE_CHOICE, self.choice)
+        elif self.screen == "saving":
+            put(mm.MODE, mm.MODE_SAVE_AND_QUIT)
         else:
             put(mm.MODE, mm.MODE_DUNGEON)
             put(mm.LINK_STATE, mm.LINK_ASLEEP if self.asleep else mm.LINK_GROUND)

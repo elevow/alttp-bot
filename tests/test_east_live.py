@@ -6,6 +6,7 @@ river's east bank east of the castle, and west into Link's yard. Then it goes
 on to the Eastern Palace and back to the yard.
 
 Nothing is written into memory, and Link has no flippers: the river is not swum.
+The graph has no restarts, so the way home is walked.
 """
 
 from collections.abc import Callable

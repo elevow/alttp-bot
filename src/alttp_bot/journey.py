@@ -23,6 +23,7 @@ from alttp_bot.pathfinding import Costs, NavGrid, Navigator, Reach, sprite_boxes
 from alttp_bot.recovery import Recovery, Watchdog
 from alttp_bot.rooms import Door, DoorKind, RoomObjects, Side, read_room
 from alttp_bot.runlog import Trace
+from alttp_bot.screens import SaveAndQuit
 from alttp_bot.states import StateLibrary
 from alttp_bot.tiles import BUSHES, TILE, TileGrid, TileReader
 from alttp_bot.transitions import Crosser, Crossing, Entrances, Exit, beside, find_exits
@@ -370,6 +371,7 @@ class Traveller:
         self._heading: Point | None = None
         """Where the edge in hand was last walked to: its exit, or its region."""
         self._cuts = 0
+        self._quitting: SaveAndQuit | None = None
 
     @property
     def edge(self) -> Edge | None:
@@ -398,6 +400,7 @@ class Traveller:
     def _drop(self) -> None:
         """Forget everything about the try at the edge in hand."""
         self._clears = self._clearing = self._crossing = self._navigator = self._approach = None
+        self._quitting = None
         self._talked = self._told = self._approached = self._standing = 0
         self.watchdog = None
 
@@ -534,6 +537,40 @@ class Traveller:
         self._note("cut", f"{self.edge}: cutting the bush at {bush} to make a way", at=list(bush))
         return True
 
+    def _restart(self, emulator: Emulator, state: GameState, grid: TileGrid | None) -> Button:
+        """Save and quit, and load the file again to start where the restart goes.
+
+        Nothing is read of the place until Link is back in control. If he
+        starts somewhere else, as when the game does not ask where to start,
+        another way is looked for from there."""
+        edge = self.edge
+        assert edge is not None
+        if self._quitting is None:
+            if grid is None or not state.can_act:
+                self.reason = "waiting to be able to open the save menu"
+                return Button.NONE
+            if self._stuck is not None:
+                return self._recover(state, grid)
+            self.lacking = edge.missing(having(state) | self.have)
+            if self.lacking:
+                needs = ", ".join(need_text(need) for need in self.lacking)
+                return self._fail(f"needs {needs}, which Link does not have")
+            self.watchdog = Watchdog(str(edge), _BUDGET[0] * edge.frames + _BUDGET[1])
+            self._quitting = SaveAndQuit(edge.slot or 0)
+            self.target = None
+        if not self._quitting.done:
+            buttons = self._quitting.update(emulator, state)
+            self.reason = self._quitting.reason
+            return buttons
+        if self._quitting.problem:
+            return self._fail(self._quitting.problem)
+        self.tiles.invalidate()
+        grid = self.tiles.update(emulator, state)
+        if grid is None or not state.can_act:
+            self.reason = "waiting to look round"
+            return Button.NONE
+        return self._arrived(state, grid)
+
     def update(self, emulator: Emulator) -> Button:
         if self.done:
             return Button.NONE
@@ -548,6 +585,8 @@ class Traveller:
             late = str(self.watchdog)
             self._note("watchdog", late, goal=self.watchdog.goal, budget=self.watchdog.budget)
             return self._give_up(f"not done within {self.watchdog.budget} frames", retry=False)
+        if edge.restarts:
+            return self._restart(emulator, state, grid)
 
         if self._crossing is not None:
             buttons = self._crossing.update(state, grid, sprite_boxes(state) if grid else ())

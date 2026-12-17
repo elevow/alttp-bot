@@ -75,7 +75,7 @@ A `Task` is given a frame at a time and gives buttons back. These wrap what the 
 | `Act(action)` | A [single action](interact.md), an [item](items.md), a fight or a [battle](tactics.md) |
 | `Go(region)` | Plans a route across the world graph from where Link is, and follows it with a `Traveller` |
 | `Forage` | Gets health back from the room's hearts and pots |
-| `Revive` | Answers the game over menu and waits to be back in the game. Outdoors after Zelda's rescue it saves, quits and starts the file again at the sanctuary |
+| `Revive` | Answers the game over menu and waits to be back in the game. Outdoors after Zelda's rescue it saves, quits and starts the file again at the sanctuary, with the [screens'](opening.md#saving-and-quitting) `Reload` |
 | `Fault(task, after)` | Another task, made to fail after so many frames. It is there to test recovery |
 | `Chain(*tasks)` | Several tasks, one after another. It fails with the first that fails |
 

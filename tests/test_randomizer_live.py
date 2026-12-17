@@ -20,7 +20,7 @@ from alttp_bot.control import step
 from alttp_bot.emulator import BizHawkEmulator
 from alttp_bot.fullrun import LIVES, REPLANS, RUNS, collecting, play
 from alttp_bot.gamestate import GameState
-from alttp_bot.goals import Executor, Kit, pursue
+from alttp_bot.goals import Executor, Kit, Look, go_to, pursue
 from alttp_bot.itemids import ITEM_IDS, ids_of
 from alttp_bot.itemlogic import load_logic, read_seed
 from alttp_bot.locations import (
@@ -30,12 +30,13 @@ from alttp_bot.locations import (
     read_spoiler,
     spoiler_for,
 )
-from alttp_bot.opening import Boot, Finds
+from alttp_bot.opening import Finds
 from alttp_bot.romrules import MANTLE_WITHOUT_LAMP, read_rules
 from alttp_bot.runlog import Trace
+from alttp_bot.screens import Boot
 from alttp_bot.tiles import OverworldTables, TileReader
 from alttp_bot.transitions import Entrances
-from alttp_bot.world import load_graph
+from alttp_bot.world import Plan, having, load_graph
 
 pytestmark = [pytest.mark.needs_emulator, pytest.mark.journey]
 
@@ -272,7 +273,11 @@ def test_a_collect_run_goes_on_after_dying_past_a_door_it_unlocked(
 ) -> None:
     """Issue 55: Link dies in the castle after the key of its first locked door
     was spent, and the file is saved with the door open. Played again, the run
-    goes through the door with no key, and Zelda is taken to the sanctuary."""
+    goes through the door with no key, and Zelda is taken to the sanctuary.
+
+    It is issue 44's file saved partway through the escape, too: the console is
+    reset before the run is played again, as if the power went, and the file
+    starts Link in his uncle's passage with Zelda still in her cell."""
     seed = GATE_SEED
     assert seed is not None
     emulator = on_seed(seed)
@@ -307,3 +312,33 @@ def test_a_collect_run_goes_on_after_dying_past_a_door_it_unlocked(
     names = [goal for entry in again.log for goal in entry.get("goals", [])]
     assert f"go on collecting in file {kept.slot + 1}" in names
     assert GameState.read(emulator).progress == 2
+
+
+@pytest.mark.skipif(not SEEDS, reason="no randomizer seeds in the seeds folder")
+def test_once_zelda_is_rescued_link_restarts_at_his_house_or_the_sanctuary(
+    on_seed: Callable[[Path], BizHawkEmulator],
+) -> None:
+    """Issue 44: once Zelda is in the sanctuary and nobody follows Link, the
+    quick way back to his house or to the sanctuary is to save and quit and
+    load the file again. The route takes it, and Link starts where it chose."""
+    seed = GATE_SEED
+    assert seed is not None
+    emulator = on_seed(seed)
+    kit = _kit(seed)
+    graph = kit.graph
+    assert graph is not None
+    outcome = play(emulator, kit, RUNS["escape"])
+    assert outcome.success, f"{outcome.problem} while: {' > '.join(outcome.failing)}"
+    assert {"zelda_rescued", "no_follower"} <= having(GameState.read(emulator))
+    for region, place in (("links_house", "room 0104"), ("sanctuary", "room 0012")):
+        state = GameState.read(emulator)
+        look = Look(emulator, state, kit.tiles.update(emulator, state), kit)
+        assert look.region is not None and look.region != region
+        route = graph.route(look.region, region, look.held, keys=look.keys)
+        assert isinstance(route, Plan) and [edge.restarts for edge in route.edges] == [True]
+        executor = pursue(emulator, Executor(go_to(graph, region), kit))
+        assert executor.problem is None, executor.log
+        assert executor.frames < 1500, executor.frames  # the walk is thousands
+        after = GameState.read(emulator)
+        assert after.location.name == place and after.can_act
+        assert after.progress == mm.PROGRESS_ZELDA_RESCUED

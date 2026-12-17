@@ -8,9 +8,10 @@ from alttp_bot.castle import escape, free_zelda
 from alttp_bot.cli import main
 from alttp_bot.emulator import Button
 from alttp_bot.fullrun import RUNS, Outcome, Report, clock
-from alttp_bot.opening import Boot, Finds, first_sword
+from alttp_bot.opening import Finds, first_sword
 from alttp_bot.replay import POWER_ON, Replay
 from alttp_bot.runlog import Trace
+from alttp_bot.screens import Boot
 from alttp_bot.world import load_graph
 
 

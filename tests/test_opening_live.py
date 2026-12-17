@@ -15,14 +15,14 @@ from alttp_bot.emulator import BizHawkEmulator, Button
 from alttp_bot.gamestate import GameState, Screen
 from alttp_bot.goals import Executor, Kit
 from alttp_bot.newgame import start_new_game
-from alttp_bot.opening import (
+from alttp_bot.opening import play_opening
+from alttp_bot.screens import (
     Boot,
     CreateFile,
     GetUp,
     LeaveTitle,
     StartFile,
     files_in_use,
-    play_opening,
     run_step,
 )
 from alttp_bot.tiles import OverworldTables, TileReader
