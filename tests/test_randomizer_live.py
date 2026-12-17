@@ -90,6 +90,8 @@ def on_seed(bridge: Bridge) -> Iterator[Callable[[Path], BizHawkEmulator]]:
 def test_zelda_is_taken_to_the_sanctuary_on_a_seed(
     seed: Path,
     on_seed: Callable[[Path], BizHawkEmulator],
+    escapes: dict[Path, Path | str],
+    tmp_path_factory: pytest.TempPathFactory,
 ) -> None:
     emulator = on_seed(seed)
     rules = read_rules(seed)
@@ -99,6 +101,8 @@ def test_zelda_is_taken_to_the_sanctuary_on_a_seed(
     outcome = play(emulator, kit, RUNS["escape"])
     assert outcome.success, f"{outcome.problem} while: {' > '.join(outcome.failing)}"
     assert GameState.read(emulator).progress == 2
+    if seed not in escapes:  # the tests that start after the escape need not play it
+        escapes[seed] = _keep(emulator, seed, tmp_path_factory)
     # Issue 33: every place the bot checked gave what the seed's spoiler log says it holds.
     if spoiler_for(seed).is_file():
         spoiler = read_spoiler(spoiler_for(seed))
@@ -110,6 +114,49 @@ def test_zelda_is_taken_to_the_sanctuary_on_a_seed(
 def _kit(seed: Path) -> Kit:
     graph = load_graph(rules=read_rules(seed))
     return Kit(TileReader(OverworldTables.load(seed)), graph, Entrances.load(seed))
+
+
+def _keep(emulator: BizHawkEmulator, seed: Path, factory: pytest.TempPathFactory) -> Path:
+    """A savestate of where the escape on a seed ended (test only)."""
+    keep = factory.mktemp("escaped") / f"{_code(seed)}.State"
+    emulator.save_state(keep)
+    return keep
+
+
+@pytest.fixture(scope="session")
+def escapes() -> dict[Path, Path | str]:
+    """For each seed whose escape has been played in this session, a savestate of
+    where it ended, or the problem it ended with."""
+    return {}
+
+
+@pytest.fixture
+def escaped(
+    on_seed: Callable[[Path], BizHawkEmulator],
+    escapes: dict[Path, Path | str],
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Callable[[Path], BizHawkEmulator]:
+    """Load a seed with the escape played on it, Zelda in the sanctuary. The escape
+    is played once a session for each seed, and the tests after the first start
+    from a savestate of where it ended (test only), which saves minutes each."""
+
+    def load(seed: Path) -> BizHawkEmulator:
+        emulator = on_seed(seed)
+        known = escapes.get(seed)
+        if isinstance(known, str):
+            pytest.fail(f"the escape on this seed failed earlier: {known}")
+        if known is not None:
+            emulator.load_state(known)
+            return emulator
+        outcome = play(emulator, _kit(seed), RUNS["escape"])
+        if not outcome.success:
+            problem = f"{outcome.problem} while: {' > '.join(outcome.failing)}"
+            escapes[seed] = problem
+            pytest.fail(problem)
+        escapes[seed] = _keep(emulator, seed, tmp_path_factory)
+        return emulator
+
+    return load
 
 
 @pytest.mark.skipif(not SEEDS, reason="no randomizer seeds in the seeds folder")
@@ -179,18 +226,16 @@ def test_a_collect_run_goes_on_in_its_file_after_the_power_goes(
 
 @pytest.mark.skipif(not SEEDS, reason="no randomizer seeds in the seeds folder")
 def test_the_bottle_merchant_sells_his_item_once_link_has_100_rupees(
-    on_seed: Callable[[Path], BizHawkEmulator],
+    escaped: Callable[[Path], BizHawkEmulator],
 ) -> None:
     """Issue 58: in Kakariko, among the townsfolk, Link walks to the merchant,
     buys what he sells, and what it was is read from the game."""
     seed = GATE_SEED
     assert seed is not None
-    emulator = on_seed(seed)
+    emulator = escaped(seed)
     kit = _kit(seed)
     graph = kit.graph
     assert graph is not None
-    outcome = play(emulator, kit, RUNS["escape"])
-    assert outcome.success, f"{outcome.problem} while: {' > '.join(outcome.failing)}"
     merchant = by_name(load_locations())["Bottle Merchant"]
     logic = load_logic()
 
@@ -221,7 +266,7 @@ def test_the_bottle_merchant_sells_his_item_once_link_has_100_rupees(
 
 @pytest.mark.skipif(not SEEDS, reason="no randomizer seeds in the seeds folder")
 def test_the_library_and_the_race_prize_are_seen_and_a_prize_worth_it_is_had(
-    on_seed: Callable[[Path], BizHawkEmulator],
+    escaped: Callable[[Path], BizHawkEmulator],
 ) -> None:
     """Issue 59: south of Kakariko the library's item is seen from its door and
     the race game's from the field below. On this seed the race holds the boots,
@@ -229,12 +274,10 @@ def test_the_library_and_the_race_prize_are_seen_and_a_prize_worth_it_is_had(
     takes them."""
     seed = GATE_SEED
     assert seed is not None
-    emulator = on_seed(seed)
+    emulator = escaped(seed)
     kit = _kit(seed)
     graph = kit.graph
     assert graph is not None
-    outcome = play(emulator, kit, RUNS["escape"])
-    assert outcome.success, f"{outcome.problem} while: {' > '.join(outcome.failing)}"
     locations = by_name(load_locations())
     race = locations["Maze Race"]
     sights = [target for target in SIGHTS if target.sees in ("Library", "Maze Race")]
@@ -270,7 +313,7 @@ SOUTH = (
 
 @pytest.mark.skipif(not SEEDS, reason="no randomizer seeds in the seeds folder")
 def test_the_south_is_collected_the_dam_the_moldorms_cave_and_the_ice_rods(
-    on_seed: Callable[[Path], BizHawkEmulator],
+    escaped: Callable[[Path], BizHawkEmulator],
 ) -> None:
     """Issue 45: south of Link's house, the dam's chest behind its blocks, the
     lever that drains the dam and what it uncovers; then the cave on the lake's
@@ -278,12 +321,10 @@ def test_the_south_is_collected_the_dam_the_moldorms_cave_and_the_ice_rods(
     four chests and the man in it; then the cave in the cliffs east of the lake."""
     seed = GATE_SEED
     assert seed is not None
-    emulator = on_seed(seed)
+    emulator = escaped(seed)
     kit = _kit(seed)
     graph = kit.graph
     assert graph is not None
-    outcome = play(emulator, kit, RUNS["escape"])
-    assert outcome.success, f"{outcome.problem} while: {' > '.join(outcome.failing)}"
     locations = by_name(load_locations())
     south = {name: locations[name] for name in SOUTH}
     work = Collecting(
@@ -369,19 +410,17 @@ def test_a_collect_run_goes_on_after_dying_past_a_door_it_unlocked(
 
 @pytest.mark.skipif(not SEEDS, reason="no randomizer seeds in the seeds folder")
 def test_once_zelda_is_rescued_link_restarts_at_his_house_or_the_sanctuary(
-    on_seed: Callable[[Path], BizHawkEmulator],
+    escaped: Callable[[Path], BizHawkEmulator],
 ) -> None:
     """Issue 44: once Zelda is in the sanctuary and nobody follows Link, the
     quick way back to his house or to the sanctuary is to save and quit and
     load the file again. The route takes it, and Link starts where it chose."""
     seed = GATE_SEED
     assert seed is not None
-    emulator = on_seed(seed)
+    emulator = escaped(seed)
     kit = _kit(seed)
     graph = kit.graph
     assert graph is not None
-    outcome = play(emulator, kit, RUNS["escape"])
-    assert outcome.success, f"{outcome.problem} while: {' > '.join(outcome.failing)}"
     assert {"zelda_rescued", "no_follower"} <= having(GameState.read(emulator))
     for region, place in (("links_house", "room 0104"), ("sanctuary", "room 0012")):
         state = GameState.read(emulator)
