@@ -30,6 +30,7 @@ print(battle.report)  # {'swings': 3, 'arrows': 0, 'lost': 0, 'used': ['sword'],
 | red eyegore | bow | in line along a row or column, from a distance | no | Three arrows. Seventeen swings of the sword did nothing. |
 | rolling cannonball | none | keep away | yes | It cannot be hurt. Keep out of its lane. |
 | octorok | sword | any side | no | One hit. |
+| mini moldorm | sword | any side | no | One hit each, but a touch costs a heart. In the cave on the lake's south shore, fight from the middle strip, then the left, then the right. |
 | armos statue | sword | any side | no | Four hits with the first sword, each knocking it back. The statues on the path to the Eastern Palace stand where Link has to pass. |
 | buzzblob | bow | in line along a row or column, from a distance | no | One arrow. A sword hit shocks Link and does it no harm: never the sword. |
 
@@ -78,6 +79,12 @@ A first try fitted the point by its facing alone, from seven swings, and kept Li
 `problem` is `None` when nothing that could have been fought is still alive. Enemies in `left` are not a problem: a room with an anti-fairy in it is done when the rest are dead. Arrows and stones in the air are never targets.
 
 `Battle(wanted)` fights only the enemies `wanted` accepts.
+
+### Fighting from one place, then another
+
+`Battle(areas=[box, ...])` keeps Link's body inside the first box (the fighter's grid has the rest of the room as obstacles, `combat.outside`). When nothing left can be reached from there, he walks to the middle of the next box and fights from that, and the battle gives up only once the last box has failed too. `Battle(timeout=frames)` ends the battle with a problem after that long.
+
+This is how the cave on the lake's south shore is fought (issue 45). Its four mini moldorms are on three strips of floor between two pits, and a hit throws Link further than any strip is wide. A player hits the middle one from the middle strip, goes to the left strip for the two there, then to the right strip for the last, and the graph's edge gives the three boxes in that order. On the game, with the spin attack, the room was cleared in 1196 frames with no health lost; without it, in 1020 frames for half a heart.
 
 ## Walking past
 

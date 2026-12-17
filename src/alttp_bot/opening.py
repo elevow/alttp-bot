@@ -32,6 +32,7 @@ from alttp_bot.goals import (
     go_to,
     open_chest,
     pick_up,
+    pull_switch,
     pursue,
     see_item,
     talk_to,
@@ -158,6 +159,10 @@ class Check:
     """For a talk, the sprite kind of whom to talk to, where others are about."""
     stands: tuple[int, int] | None = None
     """Where that person stands: Link walks toward it until they are in sight."""
+    faces: str | None = None
+    """For a talk, the way Link faces to talk, for someone who speaks only from one side."""
+    pull: bool = False
+    """Pull the room's lever, as the dam's that opens the floodgate."""
 
     def goal(self, graph: WorldGraph) -> Goal:
         if self.chest is not None:
@@ -168,6 +173,8 @@ class Check:
             return clear_room(graph, self.region)
         if self.pick:
             return pick_up(graph, self.region)
+        if self.pull:
+            return pull_switch(graph, self.region)
         if self.go:
             region = self.region
             return Goal(
@@ -177,7 +184,7 @@ class Check:
                 tries=2,
                 lasting=True,
             )
-        return talk_to(graph, self.region, self.person, self.stands)
+        return talk_to(graph, self.region, self.person, self.stands, self.faces)
 
 
 OPENING_CHECKS = (

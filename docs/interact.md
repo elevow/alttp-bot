@@ -31,11 +31,11 @@ A randomizer puts any item in any chest, under any pot and in any guard's pocket
 | `Shift` | Where to stand, a direction, how far, and whether to pull | Stands there and walks that way, or holds A and pulls that way, until Link has moved that far; then waits a moment for what moved to come to rest. For the throne room's shelf, the sewer's block and the lever behind the sanctuary | |
 | `Unlock` | A small-key or big-key [door](rooms.md) | Walks into it and stops when it has opened. He does not go through | `opened` |
 | `Gate` | The top left of a big-key lock that is not a door, such as Zelda's cell's | Walks into it until its tiles, which are a chest's, are gone | `opened` |
-| `Pull` | A lever's sprite slot | Stands below it, takes hold with A and walks backwards | `pulled` |
+| `Pull` | A lever's sprite slot | Stands below it, holds up and A until Link has hold of it, and walks backwards. Holding up keeps him against it if he stopped a pixel short, as at the dam's floodgate lever | `pulled` |
 | `StepOn` | A floor switch, or a tile | Walks onto it and stands there | |
 | `Collect` | A pickup's sprite slot | Waits for it to land if it is falling, walks onto it, and presses past a text box that comes with it, as a heart piece's does. It stands where Link's feet are clear of anyone standing by, and its walk keeps off them: the race game's man stands beside its prize | `taken` |
 | `Drops` | Nothing | Picks up everything lying on Link's layer, nearest first, and presses past a text box whenever one shows: one that comes with a pickup, as the big key's does, or one someone says as Link goes by, as the race game's man does at the finish. With `strict` it fails if anything is left; kinds in `ignore` are let be | `taken`, `left` |
-| `Talk` | A person's sprite slot | Stands beside them, presses A, and presses past the text to the end. A scene with no words after A counts as an answer: on a randomizer seed the uncle hands his item over that way | `spoke`, `times` |
+| `Talk` | A person's sprite slot | Stands beside them, presses A, and presses past the text to the end. A scene with no words after A counts as an answer: on a randomizer seed the uncle hands his item over that way. With `facing`, stands only on the side that faces them that way, for someone who answers from one side only | `spoke`, `times` |
 
 `liftables(grid)` lists the bushes, rocks and signs in a grid; `signs=True` gives the signs only. Pots indoors come from the room's list. `pickups(state)` lists what is lying on Link's layer, nearest first. `Collect` stands where Link touches a pickup, his head included, as it is for the game: a key that fell against a wall is taken from below it.
 

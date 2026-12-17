@@ -19,9 +19,10 @@ import math
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 
+from alttp_bot import memory_map as mm
 from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
-from alttp_bot.gamestate import Facing, GameState, Link, Screen
+from alttp_bot.gamestate import Facing, GameState, Link, Plane, Screen
 from alttp_bot.movement import (
     OPPOSITE,
     PATIENCE,
@@ -52,9 +53,30 @@ _HOP = 60 * _UNIT  # about 20 frames of leaning on the ledge, then 40 in the air
 _HOP_REACH = 24  # tiles: how far below a ledge to look for the landing
 _AVOID = 240  # a node under a box to avoid
 _DOORWAY = 32  # doorways are walked through, inside a room too, but are no short cut
+_PIT_EDGES = frozenset(
+    {(True, False, False, False), (False, True, False, False), (True, True, False, False)}
+)
+"""Which of a body's four tiles (top left, top right, bottom left, bottom right)
+may be over a pit: those of its top row. With his feet over one the game draws
+him in: in the cave on the lake's south shore he walks below its pits, and falls
+into them walking above."""
+PIT_EDGE_ROOMS = frozenset({0x0123})
+"""The rooms whose only ways across run along a pit's edge, where `Costs.pit_edge`
+lets Link walk with the top of his body over it: the cave on the lake's south
+shore, whose strips of floor between its pits meet only in a row one tile high
+below them. Elsewhere a pit's edge is kept off: allowed everywhere, it changed
+Link's way through a room of the castle's dungeon into one where its guards
+killed him."""
 _CARDINALS = ((0, -1), (0, 1), (-1, 0), (1, 0))
 _STEPS = (*_CARDINALS, (-1, -1), (1, -1), (-1, 1), (1, 1))
 _BUTTONS = {(0, -1): Button.UP, (0, 1): Button.DOWN, (-1, 0): Button.LEFT, (1, 0): Button.RIGHT}
+
+
+def _room(grid: TileGrid) -> int | None:
+    """The room a grid is of, or None out of doors."""
+    if grid.plane is not Plane.UNDERWORLD:
+        return None
+    return (grid.y // mm.ROOM_SIZE) * mm.ROOMS_PER_ROW + grid.x // mm.ROOM_SIZE
 
 
 def _overlaps(x: int, y: int, boxes: Iterable[Box]) -> bool:
@@ -125,6 +147,11 @@ class Costs:
     across_conveyor: float = 1.5
     bushes: float | None = None
     """Bushes, to plan a way to cut through. Left out, they are walls like rocks."""
+    pit_edge: float | None = 4.0
+    """Standing with the top of Link's body over a pit, his feet clear of it, in
+    the rooms of `PIT_EDGE_ROOMS`. The game drops him only when all four corners
+    of his body are over a pit, and draws him toward it when some are; walked on
+    steadily, he gets by. None forbids it there too."""
 
     def table(self) -> bytes:
         """The cost of standing on each of the 256 tile types; 0 is not allowed."""
@@ -252,9 +279,16 @@ class NavGrid:
         self._size = self.width * self.height
         table = self.costs.table()
         self._tiles = [layer.translate(table) for layer in grid.layers]
+        pits = bytes(int(terrain(tile) is Terrain.PIT) for tile in range(256))
+        self._pits = [layer.translate(pits) for layer in grid.layers]
+        edge = self.costs.pit_edge
+        self._edge = 0.0 if edge is None or _room(grid) not in PIT_EDGE_ROOMS else edge
         for tiles, raw in zip(self._tiles, grid.layers, strict=True):
             assert len(tiles) == len(raw) == self._size
-        self._nodes = [self._node_costs(tiles) for tiles in self._tiles]
+        self._nodes = [
+            self._node_costs(tiles, pits)
+            for tiles, pits in zip(self._tiles, self._pits, strict=True)
+        ]
         for box, cost in self.danger:
             self._mark([box], min(max(cost, 1), 255), at_least=True)
         self._mark(self.avoid, _AVOID)
@@ -271,7 +305,7 @@ class NavGrid:
 
     # --- building ---
 
-    def _node_costs(self, tiles: bytes) -> bytearray:
+    def _node_costs(self, tiles: bytes, pits: bytes) -> bytearray:
         """For each tile, the cost of Link's body with its top left there; 0 if it does not fit."""
         width, size = self.width, self._size
         nodes = bytearray(size)
@@ -282,7 +316,27 @@ class NavGrid:
             c, d = tiles[index + width], tiles[index + width + 1]
             if a and b and c and d:
                 nodes[index] = max(a, b, c, d)
+            elif self._edge:
+                over = (
+                    pits[index],
+                    pits[index + 1],
+                    pits[index + width],
+                    pits[index + width + 1],
+                )
+                nodes[index] = self._over_edge((a, b, c, d), over)
         return nodes
+
+    def _over_edge(self, costs: Sequence[int], over: Sequence[int]) -> int:
+        """The cost of a body on two by two tiles (top left, top right, bottom left,
+        bottom right) with some over a pit: one row or one column may be; 0 if more is."""
+        if not any(over) or any(
+            not cost and not pit for cost, pit in zip(costs, over, strict=True)
+        ):
+            return 0
+        if tuple(map(bool, over)) not in _PIT_EDGES:
+            return 0
+        ground = max(cost for cost, pit in zip(costs, over, strict=True) if not pit)
+        return min(255, round(ground * self._edge))
 
     def _mark(self, boxes: Sequence[Box], cost: int, at_least: bool = False) -> None:
         """Give every node whose body overlaps one of the boxes a cost, if it had one at all.
@@ -454,6 +508,11 @@ class NavGrid:
             return 0
         return self._tiles[layer][row * self.width + column]
 
+    def _pit(self, layer: int, column: int, row: int) -> bool:
+        if not (0 <= column < self.width and 0 <= row < self.height):
+            return False
+        return bool(self._pits[layer][row * self.width + column])
+
     def _body_cost(self, layer: int, x: int, y: int, margin: int = 0) -> int:
         """The highest tile cost under Link's body at a position; 0 if he does not fit."""
         left = (x - margin - self.grid.x) // TILE
@@ -461,12 +520,21 @@ class NavGrid:
         top = (y + 8 - margin - self.grid.y) // TILE
         bottom = (y + 23 + margin - self.grid.y) // TILE
         worst = 0
+        over: list[tuple[int, int]] = []
         for row in range(top, bottom + 1):
             for column in range(left, right + 1):
                 cost = self._tile_cost(layer, column, row)
                 if not cost:
-                    return 0
+                    if not self._edge or not self._pit(layer, column, row):
+                        return 0
+                    over.append((column, row))
+                    continue
                 worst = max(worst, cost)
+        if over:
+            # Only the top of the body may be over a pit (see `_PIT_EDGES`).
+            if not worst or not all(row == top for _, row in over):
+                return 0
+            worst = min(255, round(worst * self._edge))
         if _overlaps(x, y, self.obstacles):
             return 0
         reach = TILE + margin
@@ -943,6 +1011,7 @@ class Navigator:
         self._lining_up: Leg | None = None  # the step to a hop's exact pixel, walked exactly
         self._mover: Mover | None = None
         self._riding = 0
+        self._walking = Button.NONE  # the way Link was last walked, kept at a pit's edge
         self._place: str | None = None
         self._solid: list[tuple[Box, int]] = []
         self._through = False
@@ -1065,6 +1134,17 @@ class Navigator:
         self.frames += 1
         if self.timeout is not None and self.frames > self.timeout:
             return self._end(Outcome.TIMED_OUT, f"not there after {self.frames} frames")
+        if (
+            grid is not None
+            and state.link.action == mm.LINK_PIT
+            and state.link.near_pit
+            and state.link.recoil == 0
+            and self._walking is not Button.NONE
+        ):
+            # A pit's edge draws Link in. Walked on steadily he gets by; let go, he falls.
+            self.reason = "walking on past the pit's edge"
+            return self._walking
+        self._walking = Button.NONE
         if grid is None or not state.can_act:
             # The game has taken Link: onto stairs, off a ledge, or back from a hit.
             # Wait for it to let go, then plan from wherever that leaves him.
@@ -1086,7 +1166,7 @@ class Navigator:
                 self._wall(boxes)
                 self._note("take it for a wall", state, "the tiles read the same as before")
         if self._riding >= 0 and not self._stale(grid, avoid, state):
-            return self._advance(state, grid, avoid)
+            return self._walk_on(self._advance(state, grid, avoid))
         # Plan: for the first time, because something changed, or because Link has
         # just come off stairs or a ledge and may not be quite where the plan put him.
         if self._at_goal(state, grid):
@@ -1095,7 +1175,12 @@ class Navigator:
             return self._end(Outcome.BLOCKED, f"gave up after {self.failures} tries")
         if not self._plan(state, grid, avoid):
             return self._no_way(state, grid, avoid)
-        return self._advance(state, grid, avoid)
+        return self._walk_on(self._advance(state, grid, avoid))
+
+    def _walk_on(self, buttons: Button) -> Button:
+        """Note the way Link is walked, to keep on it should a pit's edge take hold of him."""
+        self._walking = buttons & (Button.UP | Button.DOWN | Button.LEFT | Button.RIGHT)
+        return buttons
 
     def _no_way(self, state: GameState, grid: TileGrid, avoid: Sequence[Box]) -> Button:
         link = state.link

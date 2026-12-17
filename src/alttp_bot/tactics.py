@@ -5,7 +5,7 @@ walks through a room keeping clear of what it says to leave alone.
 """
 
 import enum
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 
 from alttp_bot import memory_map as mm
@@ -111,6 +111,14 @@ TACTICS: tuple[Tactic, ...] = (
     ),
     Tactic("rolling cannonball", (0x50,), (), None, "It cannot be hurt. Keep out of its lane."),
     Tactic("octorok", (0x08, 0x0A), _SWORD, Angle.ANY, "One hit."),
+    Tactic(
+        "mini moldorm",
+        (0x18,),
+        _SWORD,
+        Angle.ANY,
+        "One hit each, but a touch costs a heart. In the cave on the lake's south shore, "
+        "fight from the middle strip, then the left, then the right.",
+    ),
     Tactic(
         "armos statue",
         (0x51,),
@@ -291,6 +299,7 @@ def swordsman(
     spin: bool = True,
     timeout: int = 3600,
     one_hit: bool = False,
+    area: Box | None = None,
 ) -> Fighter:
     """A sword fighter that comes at each enemy from its side of the table and uses the shield."""
     return Fighter(
@@ -298,6 +307,7 @@ def swordsman(
         spin=spin,
         timeout=timeout,
         one_hit=one_hit,
+        area=area,
         angles=angles,
         sword_point=sword_point,
         shield=behind_shield,
@@ -319,16 +329,31 @@ class Battle(Action):
     shot one arrow at a time until they are dead. An enemy the table says to
     avoid, or one whose weapon Link has not got, is left alone and named in
     `left`. `problem` is None if nothing that could be fought is still alive.
+
+    With `areas`, Link's body stays in one of them while he fights, and he
+    waits there for enemies to come near. When none he can strike from there is
+    left in reach for a while, he walks to the next, and so round them in turn.
     """
 
     timeout = 3600
 
     def __init__(
-        self, wanted: Callable[[Sprite], bool] | None = None, *, spin: bool = True
+        self,
+        wanted: Callable[[Sprite], bool] | None = None,
+        *,
+        spin: bool = True,
+        areas: Sequence[Box] = (),
+        timeout: int | None = None,
     ) -> None:
         super().__init__()
         self.wanted = wanted
         self.spin = spin
+        self.areas = tuple(areas)
+        """Where Link's body may be while he fights, if not anywhere (see `Fighter`)."""
+        if timeout is not None:
+            self.timeout = timeout
+        self._area = 0
+        self._moving: Navigator | None = None
         self.swings = 0
         self.arrows = 0
         self.lost = 0
@@ -415,7 +440,13 @@ class Battle(Action):
             if self._fighter.done:
                 if self._fighter.problem == "Link died":
                     return self._fail("Link died", state)
-                if self._fighter.problem:
+                if self._fighter.problem and self.areas:
+                    # Nothing could be got at from this area: on to the next.
+                    self._area = (self._area + 1) % len(self.areas)
+                    x, y, width, height = self.areas[self._area]
+                    middle = (x + (width - 16) // 2 // 8 * 8, y - 8 + (height - 16) // 2 // 8 * 8)
+                    self._moving = Navigator(middle, link.layer, tolerance=4)
+                elif self._fighter.problem:
                     # What is left of the sword's enemies could not be got at.
                     self._given_up.update(
                         enemy.slot
@@ -423,6 +454,13 @@ class Battle(Action):
                         if self._arm(state, enemy) is Weapon.SWORD
                     )
                 self._fighter = None
+            return buttons
+        if self._moving is not None:
+            buttons = self._moving.update(state, grid, sprite_boxes(state))
+            self.reread = self._moving.reread
+            self.reason = f"going to fight from elsewhere: {self._moving.reason}"
+            if self._moving.done:
+                self._moving = None
             return buttons
 
         foes = self._foes(state)
@@ -450,6 +488,7 @@ class Battle(Action):
                 ),
                 spin=self.spin,
                 timeout=self.timeout,
+                area=self.areas[self._area] if self.areas else None,
             )
             self.reason = "drawing the sword"
             return Button.NONE

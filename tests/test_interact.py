@@ -617,3 +617,18 @@ def test_what_changed_counts_the_big_key() -> None:
     before = state(dungeon=castle)
     after = state(dungeon=castle, big_keys=mm.dungeon_bit(castle))
     assert changes(before, after) == {"big_key": (0, 1)}
+
+
+def test_someone_who_answers_from_one_side_is_talked_to_from_it() -> None:
+    """Issue 45: the man in the cave on the lake's south shore answers only from
+    below, Link facing up."""
+    game = ThingGame(ARENA, START)
+    person = game.person(19, 20, boxes=1)  # below him: without a side, he faces down
+    plain = ThingGame(ARENA, START)
+    play(plain, Talk(plain.person(19, 20, boxes=1).slot))
+    assert GameState.read(plain).link.facing is Facing.DOWN
+    action = Talk(person.slot, facing=Facing.UP)
+    play(game, action)
+    link = GameState.read(game).link
+    assert action.problem is None and person.spoken == 1
+    assert link.facing is Facing.UP and link.y > person.y

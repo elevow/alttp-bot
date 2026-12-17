@@ -112,6 +112,9 @@ class Location:
     stands: tuple[int, int] | None = None
     """Where that person stands, out of doors, where people are put in the game
     only once the screen comes near them."""
+    faces: str | None = None
+    """For someone who speaks only from one side, the way Link faces to talk to
+    them: up, down, left or right."""
     price: int = 0
     """The rupees it costs, for something bought."""
 
@@ -122,7 +125,7 @@ class Location:
         if self.kind in ("chest", "big_chest"):
             return Check(self.region, chest=self.chest)
         if self.kind == "npc":
-            return Check(self.region, person=self.person, stands=self.stands)
+            return Check(self.region, person=self.person, stands=self.stands, faces=self.faces)
         if self.kind == "standing":
             return Check(self.region, pick=True)
         return None
@@ -171,8 +174,11 @@ _FIELDS = {
     "address",
     "person",
     "stands",
+    "faces",
     "price",
 }
+
+_FACES = ("up", "down", "left", "right")
 
 
 def parse_locations(text: str) -> tuple[Location, ...]:
@@ -200,8 +206,13 @@ def parse_locations(text: str) -> tuple[Location, ...]:
             screen=entry.get("screen"),
             person=entry.get("person"),
             stands=tuple(entry["stands"]) if "stands" in entry else None,
+            faces=entry.get("faces"),
             price=entry.get("price", 0),
         )
+        if location.faces is not None and (location.kind != "npc" or location.faces not in _FACES):
+            raise LocationError(
+                f"{where}: faces is for someone to talk to, one of {', '.join(_FACES)}"
+            )
         if location.person is not None and location.kind != "npc":
             raise LocationError(f"{where}: only someone to talk to has a person")
         if location.stands is not None and (location.person is None or len(location.stands) != 2):

@@ -899,6 +899,10 @@ NPC_FLAGS = _add(
 )
 ROOM_TAKEN_SHIFT = 4  # ROOM_ITEMS_TAKEN, so shifted, is those bits of the room's word
 OVERWORLD_ITEM_TAKEN = 0x40  # the bit of a screen's OVERWORLD_FLAGS for its item
+OVERWORLD_OVERLAY = (
+    0x20  # the bit of a screen's OVERWORLD_FLAGS for its change: the dam's drained water
+)
+OVERWORLD_BOMB_WALL = 0x02  # the bit of a screen's OVERWORLD_FLAGS for its wall a bomb has opened
 
 ROOM_FLAG_QUADRANTS = 0x000F  # quadrants visited: north-west 8, north-east 4, south-west 2
 ROOM_FLAG_CHEST_0 = 0x0010  # chests 0 to 5 are bits 4 to 9

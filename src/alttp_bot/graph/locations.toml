@@ -1212,6 +1212,7 @@ address = 0x180013
 [[locations]]
 name = "Floodgate Chest"
 area = "Light World"
+region = "dam_chest"
 kind = "chest"
 room = 0x10B
 chest = 0
@@ -1240,6 +1241,7 @@ address = 0xE9F2
 [[locations]]
 name = "Mini Moldorm Cave - Far Left"
 area = "Light World"
+region = "moldorm_top"
 kind = "chest"
 room = 0x123
 chest = 0
@@ -1249,6 +1251,7 @@ address = 0xEB42
 [[locations]]
 name = "Mini Moldorm Cave - Left"
 area = "Light World"
+region = "moldorm_top"
 kind = "chest"
 room = 0x123
 chest = 1
@@ -1258,6 +1261,7 @@ address = 0xEB45
 [[locations]]
 name = "Mini Moldorm Cave - Right"
 area = "Light World"
+region = "moldorm_top"
 kind = "chest"
 room = 0x123
 chest = 2
@@ -1267,6 +1271,7 @@ address = 0xEB48
 [[locations]]
 name = "Mini Moldorm Cave - Far Right"
 area = "Light World"
+region = "moldorm_top"
 kind = "chest"
 room = 0x123
 chest = 3
@@ -1276,6 +1281,7 @@ address = 0xEB4B
 [[locations]]
 name = "Ice Rod Cave"
 area = "Light World"
+region = "ice_rod_cave"
 kind = "chest"
 room = 0x120
 chest = 0
@@ -1315,7 +1321,9 @@ address = 0x180005
 [[locations]]
 name = "Mini Moldorm Cave - NPC"
 area = "Light World"
+region = "moldorm_top"
 kind = "npc"
+faces = "up"
 room = 0x123
 flag = ["room", 0x123, 0x400]
 address = 0x180010
@@ -1356,6 +1364,7 @@ address = 0x180144
 [[locations]]
 name = "Sunken Treasure"
 area = "Light World"
+region = "dam_yard"
 kind = "standing"
 screen = 0x3B
 flag = ["overworld", 0x3B]

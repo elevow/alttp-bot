@@ -4,6 +4,7 @@ from collections.abc import Sequence
 
 import pytest
 
+from alttp_bot import pathfinding
 from alttp_bot.emulator import Button
 from alttp_bot.gamestate import Facing, GameState, Plane, Position
 from alttp_bot.movement import Outcome
@@ -899,3 +900,40 @@ def test_go_to_steps_the_game_until_link_is_there() -> None:
 def test_the_path_finding_scenarios_are_registered() -> None:
     assert {"find_house_chest", "cross_castle_west", "climb_to_hall_landing"} <= set(SCENARIOS)
     assert callable(finding(Trace(), lambda reach, things: None))
+
+
+PIT_BELOW_WALL = """
+##############
+#....####....#
+#....####....#
+#....OOOO....#
+#............#
+##############
+"""
+
+PIT_ABOVE_WALL = """
+##############
+#............#
+#....OOOO....#
+#....####....#
+#....####....#
+##############
+"""
+
+
+def test_the_top_of_the_body_may_pass_over_a_pits_edge_and_the_feet_may_not(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Issue 45: in the cave on the lake's south shore Link walks below its pits
+    with his head over them, and falls in walking above them. Only rooms like it
+    allow it: elsewhere a hit there throws him in."""
+    assert 0x0123 in pathfinding.PIT_EDGE_ROOMS and ROOM not in pathfinding.PIT_EDGE_ROOMS
+    below = room(PIT_BELOW_WALL)
+    assert NavGrid(below).plan(place(1, 3), at(11, 3)) is None
+    monkeypatch.setattr(pathfinding, "PIT_EDGE_ROOMS", frozenset({ROOM}))
+    route = NavGrid(below).plan(place(1, 3), at(11, 3))
+    assert route is not None and route.waypoints[-1] == at(11, 3)
+    assert NavGrid(below, Costs(pit_edge=None)).plan(place(1, 3), at(11, 3)) is None
+    straight = NavGrid(room(PIT_BELOW_WALL.replace("OOOO", "...."))).plan(place(1, 3), at(11, 3))
+    assert straight is not None and route.frames > straight.frames
+    assert NavGrid(room(PIT_ABOVE_WALL)).plan(place(1, 1), at(11, 1)) is None

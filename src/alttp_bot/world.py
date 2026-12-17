@@ -60,6 +60,10 @@ def step_text(step: "Step") -> str:
         return f"run {_SIDE_NAMES[step.way]} into the rocks from ({step.at[0]},{step.at[1]})"
     if isinstance(step, Hopping):
         return f"hop {_SIDE_NAMES[step.way]} off the ledge from ({step.at[0]},{step.at[1]})"
+    if isinstance(step, Bombing):
+        return f"bomb the cracked wall from ({step.at[0]},{step.at[1]})"
+    if isinstance(step, Fighting):
+        return "fight what is in the room"
     if isinstance(step, Shifting):
         verb = "pull" if step.pull else "push"
         x, y = step.at
@@ -134,7 +138,24 @@ class Hopping:
     way: Button
 
 
-type Step = Clear | Unlocking | Shifting | Breaking | Bonking | Hopping
+@dataclass(frozen=True)
+class Bombing:
+    """A cracked wall outdoors to bomb before an edge can be taken: Link puts a
+    bomb down at `at` and gets clear. The game keeps the wall open after."""
+
+    at: Point
+
+
+@dataclass(frozen=True)
+class Fighting:
+    """The enemies of the room to fight before an edge can be taken, as a shutter
+    that opens only once they are dead. With `areas`, Link stands only in those
+    boxes to fight, one after another (see `tactics.Battle`)."""
+
+    areas: tuple[tuple[int, int, int, int], ...] = ()
+
+
+type Step = Clear | Unlocking | Shifting | Breaking | Bonking | Hopping | Bombing | Fighting
 """One thing to do before an edge can be taken."""
 
 _KEYS = ("small_key", "big_key")
@@ -521,6 +542,12 @@ class WorldGraph:
         return found
 
 
+CHANGES = {"floodgate_open": (0x3B, mm.OVERWORLD_OVERLAY)}
+"""Events the game keeps in the save data as changes to the world, each with its
+overworld screen and the bit of that screen's flags. Pulling the switch in the
+dam opens the floodgate, drains the water outside, and shows what lay under it."""
+
+
 def having(state: GameState) -> frozenset[str]:
     """The names of what Link has, read from the game: his items, and the keys he holds.
 
@@ -644,6 +671,14 @@ def _edge(raw: Mapping[str, Any]) -> Edge:
         if isinstance(clear, dict) and "hop" in clear:
             first.append(_hopping(clear, where))
             continue
+        if isinstance(clear, dict) and "bomb" in clear:
+            if set(clear) != {"bomb"}:
+                raise GraphError(f"{where}: bomb takes only where Link puts the bomb down")
+            first.append(Bombing(_point(clear["bomb"], f"{where}'s bomb")))
+            continue
+        if isinstance(clear, dict) and "fight" in clear:
+            first.append(_fighting(clear, where))
+            continue
         if (
             not isinstance(clear, dict)
             or len(clear) != 1
@@ -653,7 +688,8 @@ def _edge(raw: Mapping[str, Any]) -> Edge:
                 f"{where}: each thing to do first is {{lift = [x, y]}}, {{cut = ...}}, "
                 "{unlock = door number}, {gate = [x, y]}, {blast = door number}, "
                 '{push = [x, y], to = "up"} or {pull = ...}, with far = pixels if need be, '
-                'or {bonk = [x, y], to = "up"} or {hop = [x, y], to = "up"}'
+                '{bonk = [x, y], to = "up"} or {hop = [x, y], to = "up"}, {bomb = [x, y]}, '
+                "or {fight = [[x, y, width, height], ...]}"
             )
         ((verb, block),) = clear.items()
         if verb == "unlock":
@@ -708,6 +744,23 @@ def _bonking(raw: dict[str, Any], where: str) -> Bonking:
             f"{where}: bonk takes where Link stands and to = one of {', '.join(_SIDES)}"
         )
     return Bonking(_point(raw["bonk"], f"{where}'s bonk"), _SIDES[raw["to"]])
+
+
+def _fighting(raw: dict[str, Any], where: str) -> Fighting:
+    areas = raw["fight"]
+    if (
+        set(raw) != {"fight"}
+        or not isinstance(areas, list)
+        or not all(
+            isinstance(box, list) and len(box) == 4 and all(isinstance(n, int) for n in box)
+            for box in areas
+        )
+    ):
+        raise GraphError(
+            f"{where}: fight takes a list of the boxes Link fights from, "
+            "each [x, y, width, height], or an empty list for anywhere"
+        )
+    return Fighting(tuple((box[0], box[1], box[2], box[3]) for box in areas))
 
 
 def _hopping(raw: dict[str, Any], where: str) -> Hopping:

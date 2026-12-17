@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from alttp_bot import memory_map as mm
-from alttp_bot.combat import Fighter
+from alttp_bot.combat import Fighter, outside
 from alttp_bot.emulator import Button
 from alttp_bot.gamestate import Facing, GameState, Sprite
 from alttp_bot.tactics import (
@@ -48,6 +48,7 @@ LISTED = {
     "red eyegore": (0x84,),
     "rolling cannonball": (0x50,),
     "octorok": (0x08, 0x0A),
+    "mini moldorm": (0x18,),
     "armos statue": (0x51,),
     "buzzblob": (0x0D,),
 }
@@ -396,3 +397,23 @@ def test_a_walk_to_where_there_is_no_way_is_a_problem() -> None:
 def test_the_documented_table_is_the_table() -> None:
     page = Path(__file__).parent.parent / "docs" / "tactics.md"
     assert markdown_table() in page.read_text(encoding="utf-8").replace("\r\n", "\n")
+
+
+def test_a_battle_with_areas_fights_from_each_in_turn() -> None:
+    """Issue 45: kept to a box, Link fights what he can reach from it, then goes
+    to fight from the next, as in the cave on the lake's south shore."""
+    game = TacticGame(ARENA, START, [Enemy(0, X - 120, Y + 4, speed=0, kind=SOLDIER)])
+    here = (X - 8, Y - 8, 40, 40)
+    there = (X - 160, Y - 24, 80, 64)
+    battle = Battle(spin=False, areas=(here, there))
+    reasons = play(game, battle, 3000)
+    assert battle.problem is None and game.enemies == []
+    assert any(reason.startswith("going to fight from elsewhere") for reason in reasons)
+    assert X - 160 <= GameState.read(game).link.x < X - 80
+
+
+def test_outside_an_area_is_four_boxes_round_it() -> None:
+    grid = TacticGame(ARENA, START, []).grid
+    boxes = outside((X, Y, 32, 16), grid)
+    assert len(boxes) == 4
+    assert sum(w * h for _, _, w, h in boxes) == grid.width * 8 * grid.height * 8 - 32 * 16

@@ -14,7 +14,7 @@ import pytest
 
 from alttp_bot import memory_map as mm
 from alttp_bot.bridge import Bridge
-from alttp_bot.collect import SIGHTS, Collecting, Progress, collect, place_targets
+from alttp_bot.collect import SIGHTS, SWITCHES, Collecting, Progress, collect, place_targets
 from alttp_bot.config import load_config
 from alttp_bot.control import step
 from alttp_bot.emulator import BizHawkEmulator
@@ -254,6 +254,59 @@ def test_the_library_and_the_race_prize_are_seen_and_a_prize_worth_it_is_had(
         for name in seen:
             assert seen[name] == placement[name], (name, seen[name], placement[name])
     assert race.collected(emulator) is work.worth_having("Maze Race")
+
+
+SOUTH = (
+    "Floodgate Chest",
+    "Sunken Treasure",
+    "Mini Moldorm Cave - Far Left",
+    "Mini Moldorm Cave - Left",
+    "Mini Moldorm Cave - Right",
+    "Mini Moldorm Cave - Far Right",
+    "Mini Moldorm Cave - NPC",
+    "Ice Rod Cave",
+)
+
+
+@pytest.mark.skipif(not SEEDS, reason="no randomizer seeds in the seeds folder")
+def test_the_south_is_collected_the_dam_the_moldorms_cave_and_the_ice_rods(
+    on_seed: Callable[[Path], BizHawkEmulator],
+) -> None:
+    """Issue 45: south of Link's house, the dam's chest behind its blocks, the
+    lever that drains the dam and what it uncovers; then the cave on the lake's
+    south shore, bombed open, its four mini moldorms fought strip by strip, its
+    four chests and the man in it; then the cave in the cliffs east of the lake."""
+    seed = GATE_SEED
+    assert seed is not None
+    emulator = on_seed(seed)
+    kit = _kit(seed)
+    graph = kit.graph
+    assert graph is not None
+    outcome = play(emulator, kit, RUNS["escape"])
+    assert outcome.success, f"{outcome.problem} while: {' > '.join(outcome.failing)}"
+    locations = by_name(load_locations())
+    south = {name: locations[name] for name in SOUTH}
+    work = Collecting(
+        load_logic(),
+        graph,
+        [*place_targets(south.values()), *SWITCHES],
+        south,
+        Progress("seed"),
+    )
+    executor = pursue(emulator, Executor(collect(work), kit))
+    assert executor.problem is None, executor.log
+    seen = work.progress.seen
+    assert set(seen) == set(SOUTH), seen
+    assert all(location.collected(emulator) for location in south.values())
+    if spoiler_for(seed).is_file():
+        placement = read_seed(spoiler_for(seed), load_logic()).placement
+        wrong = {
+            name: (seen[name], placement[name])
+            for name in seen
+            if seen[name] != placement[name]
+            and ITEM_IDS.get(seen[name]) not in ids_of(placement[name])
+        }
+        assert wrong == {}
 
 
 _CELLS = 0x72  # the castle dungeon's first floor down, with its locked door 0

@@ -11,6 +11,7 @@ from alttp_bot.collect import (
     ESCAPE_TARGETS,
     SIGHTS,
     START,
+    SWITCHES,
     Collecting,
     Option,
     Progress,
@@ -144,6 +145,9 @@ class Ram:
     def read(self, address: int, size: int) -> bytes:
         start = address - WRAM_START
         return self.ram[start : start + size] if 0 <= start < len(self.ram) else bytes(size)
+
+    def read_many(self, ranges: list[tuple[int, int]]) -> list[bytes]:
+        return [self.read(address, size) for address, size in ranges]
 
 
 TREE_SIGHT = SIGHTS[0]
@@ -529,3 +533,25 @@ def test_the_loop_wins_a_seed_when_every_place_can_be_walked_to(seed: Path) -> N
     # Every place the log's first two spheres list was had before go-mode.
     early = {place for place, sphere in logged.playthrough.items() if sphere <= 2}
     assert early <= set(played.order[: played.go_mode_at])
+
+
+def test_the_sunken_treasure_waits_for_the_floodgate_and_the_lever_is_pulled_once() -> None:
+    """Issue 45: the item by the dam is under water until the lever in the dam
+    opens its floodgate, which the game keeps."""
+    graph = load_graph()
+    named = {target.name: target for target in place_targets(LOCATIONS.values())}
+    sunken, (lever,) = named["Sunken Treasure"], SWITCHES
+    assert sunken.check == Check("dam_yard", pick=True) and sunken.needs == ("floodgate_open",)
+    assert lever.check == Check("dam_switches", pull=True)
+    assert lever.check.goal(graph).name == "pull the lever in the dam's room of levers"
+    assert named["Mini Moldorm Cave - NPC"].check.faces == "up"
+    assert lever in all_targets(LOCATIONS.values())
+    work = Collecting(LOGIC, graph, [sunken, lever], LOCATIONS, Progress("abc"))
+    kit = Kit(TileReader(), graph)
+
+    def looking(gate: int) -> Look:
+        values = {**HOUSE_VALUES, mm.OVERWORLD_FLAGS.at(0x3B): gate}
+        return Look(cast(Emulator, Ram(values)), state(progress=2), None, kit)
+
+    assert work.open_targets(looking(0))[0] == [lever]
+    assert work.open_targets(looking(mm.OVERWORLD_OVERLAY))[0] == [sunken]

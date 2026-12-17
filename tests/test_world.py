@@ -18,10 +18,12 @@ from alttp_bot.tiles import ROOM_TILES, TileGrid, TileReader, room_grid
 from alttp_bot.transitions import Exit, ExitKind
 from alttp_bot.world import (
     Blocked,
+    Bombing,
     Bonking,
     Breaking,
     Clear,
     Edge,
+    Fighting,
     GraphError,
     Hopping,
     Plan,
@@ -861,7 +863,7 @@ def test_the_command_line_lists_the_graph_and_plans_across_it(
     assert "links_house          room 0104     Link's house" in listing
     assert "    ok -> house_yard           by door 0" in listing
     assert "       -> house_east           by edge right  needs zelda_rescued" in listing
-    assert "85 regions, 159 edges, 55 of them checked" in listing and "problem" not in listing
+    assert "97 regions, 183 edges, 55 of them checked" in listing and "problem" not in listing
 
     assert main(["graph", "route", "links_house", "throne_room", "--have", "sword, lamp"]) == 0
     steps = capsys.readouterr().out
@@ -894,3 +896,43 @@ def test_a_shut_shutter_is_what_stands_in_the_way_of_a_door_edge() -> None:
     assert shut_shutter(room, Edge("a", "b", "door", side=Button.UP)) is None
     assert shut_shutter(room, Edge("a", "b", "stairs")) is None
     assert shut_shutter(None, Edge("a", "b", "door", slot=1)) is None
+
+
+def test_an_edge_can_bomb_a_cracked_wall_outdoors_or_fight_first() -> None:
+    """Issue 45: the caves by the lake are behind cracked walls, and the mini
+    moldorms keep a shutter shut."""
+    bombed = parse_graph(LOCKED.replace("{ unlock = 2 }", "{ bomb = [2664, 3848] }"))
+    assert bombed.edges[2].first == (Bombing((2664, 3848)),)
+    text = plan(bombed.route("cave", "vault", ["small_key"])).describe(bombed)
+    assert "      bomb the cracked wall from (2664,3848)" in text.splitlines()
+    fought = parse_graph(
+        LOCKED.replace("{ unlock = 2 }", "{ fight = [[1, 2, 3, 4], [5, 6, 7, 8]] }")
+    )
+    assert fought.edges[2].first == (Fighting(((1, 2, 3, 4), (5, 6, 7, 8))),)
+    assert parse_graph(LOCKED.replace("{ unlock = 2 }", "{ fight = [] }")).edges[2].first == (
+        Fighting(),
+    )
+    with pytest.raises(GraphError, match="bomb takes only"):
+        parse_graph(LOCKED.replace("{ unlock = 2 }", '{ bomb = [1, 2], to = "up" }'))
+    with pytest.raises(GraphError, match="fight takes a list"):
+        parse_graph(LOCKED.replace("{ unlock = 2 }", "{ fight = [[1, 2, 3]] }"))
+
+
+def test_the_south_is_walked_to_with_bombs_and_a_sword() -> None:
+    """Issue 45: the dam's two block puzzles shut each other, so the levers are
+    reached by going out and in again; the caves by the lake need bombs, and the
+    moldorms' room a sword."""
+    graph = load_graph()
+    assert plan(graph.route("house_yard", "dam_chest", [])).edges[-1].first == (
+        Shifting((5864, 8608), Button.UP, far=16),
+        Shifting((5896, 8608), Button.UP, far=16),
+        Shifting((5896, 8588), Button.LEFT, far=16),
+    )
+    there = plan(graph.route("dam_chest", "dam_switches", []))
+    assert [edge.target for edge in there.edges] == ["dam_yard", "dam_entry", "dam_switches"]
+    for target in ("moldorm_top", "ice_rod_cave"):
+        assert isinstance(graph.route("house_yard", target, ["sword"]), Blocked)
+    plan(graph.route("house_yard", "ice_rod_cave", ["bombs"]))
+    assert isinstance(graph.route("house_yard", "moldorm_top", ["bombs"]), Blocked)
+    fight = plan(graph.route("house_yard", "moldorm_top", ["bombs", "sword"])).edges[-1]
+    assert isinstance(fight.first[0], Fighting) and len(fight.first[0].areas) == 3

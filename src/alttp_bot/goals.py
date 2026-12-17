@@ -32,8 +32,8 @@ from alttp_bot.catalogue import Category, sprite_name
 from alttp_bot.combat import Fighter
 from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
-from alttp_bot.gamestate import GameState, Screen, Sprite
-from alttp_bot.interact import Action, Approach, Drops, Lift, OpenChest, Talk
+from alttp_bot.gamestate import Facing, GameState, Screen, Sprite
+from alttp_bot.interact import Action, Approach, Drops, Lift, OpenChest, Pull, Talk
 from alttp_bot.journey import Traveller
 from alttp_bot.pathfinding import Navigator, sprite_boxes
 from alttp_bot.recovery import Watchdog
@@ -46,7 +46,7 @@ from alttp_bot.tactics import Battle, Weapon, swordsman, weapon
 from alttp_bot.threat import Wary, body, gap
 from alttp_bot.tiles import TileGrid, TileReader
 from alttp_bot.transitions import Entrances, Exit
-from alttp_bot.world import Blocked, WorldGraph, doors_opened, having
+from alttp_bot.world import CHANGES, Blocked, WorldGraph, doors_opened, having
 
 type Point = tuple[int, int]
 
@@ -108,11 +108,20 @@ class Look:
         doors = doors_opened(self.emulator, self.state, graph.door_rooms().values())
         return graph.opened(doors)
 
+    @cached_property
+    def changed(self) -> frozenset[str]:
+        """The changes to the world the game keeps for good, as events (`CHANGES`):
+        the dam's floodgate opened."""
+        if not self.state.can_act:
+            return frozenset()
+        flags = self.emulator.read(mm.OVERWORLD_FLAGS.address, mm.OVERWORLD_FLAGS.count)
+        return frozenset(name for name, (screen, bit) in CHANGES.items() if flags[screen] & bit)
+
     @property
     def events(self) -> frozenset[str]:
-        """The events of the graph that have happened: on this run, and doors
-        opened on any."""
-        return self.have | self.opened
+        """The events of the graph that have happened: on this run, doors opened
+        on any, and changes to the world."""
+        return self.have | self.opened | self.changed
 
     @property
     def held(self) -> frozenset[str]:
@@ -510,10 +519,13 @@ class Meet(Task):
     they are not in sight: out of doors, people are put in the game only once
     the screen comes near them."""
 
-    def __init__(self, person: int, stands: Point | None = None) -> None:
+    def __init__(
+        self, person: int, stands: Point | None = None, faces: Facing | None = None
+    ) -> None:
         super().__init__()
         self.person = person
         self.stands = stands
+        self.faces = faces
         self.who = f"the {sprite_name(person)}"
         self.talk: Act | None = None
         self.navigator: Navigator | None = None
@@ -526,7 +538,7 @@ class Meet(Task):
         if self.talk is None:
             found = [each for each in _people(look) if each.kind == self.person]
             if found:
-                self.talk = Act(Talk(found[0].slot))
+                self.talk = Act(Talk(found[0].slot, facing=self.faces))
             elif self.stands is None:
                 return self._fail(f"{self.who} is not here")
             elif look.grid is None or not look.state.can_act:
@@ -551,17 +563,24 @@ class Meet(Task):
 
 
 def talk_to(
-    graph: WorldGraph, region: str, person: int | None = None, stands: Point | None = None
+    graph: WorldGraph,
+    region: str,
+    person: int | None = None,
+    stands: Point | None = None,
+    faces: str | None = None,
 ) -> Goal:
     """Talk to whoever is in the room a region is in, to the end of what they say.
 
     With `person`, a sprite kind, talk to one of that kind, where others are
     about: the bottle merchant among Kakariko's townsfolk. With `stands` too,
-    Link walks toward where they stand until they are in sight. A question is
+    Link walks toward where they stand until they are in sight. With `faces`,
+    up, down, left or right, Link talks to them facing that way only: the man in
+    the cave on the lake's south shore answers only from below. A question is
     answered with the choice the game puts first, which buys what is for sale.
     What they give, if anything, is read from the game.
     """
     place = graph.region(region).place
+    facing = Facing[faces.upper()] if faces is not None else None
 
     def needs(look: Look) -> str | None:
         if look.place != place:
@@ -570,8 +589,8 @@ def talk_to(
 
     def task(look: Look) -> Task:
         if person is None:
-            return Act(Talk(_people(look)[0].slot))
-        return Meet(person, stands)
+            return Act(Talk(_people(look)[0].slot, facing=facing))
+        return Meet(person, stands, facing)
 
     who = "whoever is" if person is None else f"the {sprite_name(person)}"
     return Goal(
@@ -628,6 +647,37 @@ def clear_room(graph: WorldGraph, region: str) -> Goal:
         needs=needs,
         budget=6000,
         tries=3,
+        lasting=True,
+    )
+
+
+_CORRECT_SWITCH = 0x04  # the sprite of the lever that does what a room's levers are for
+
+
+def pull_switch(graph: WorldGraph, region: str) -> Goal:
+    """Pull the lever in the room a region is in that the game calls the correct
+    pull switch, as the one in the dam that opens the floodgate."""
+    place = graph.region(region).place
+
+    def lever(look: Look) -> Sprite | None:
+        return next((s for s in look.state.sprites if s.kind == _CORRECT_SWITCH), None)
+
+    def needs(look: Look) -> str | None:
+        if look.place != place:
+            return f"Link is in {look.place}, not {place}"
+        return None if lever(look) is not None else "there is no lever here to pull"
+
+    def task(look: Look) -> Task:
+        found = lever(look)
+        assert found is not None
+        return Act(Pull(found.slot))
+
+    return Goal(
+        f"pull the lever in {graph.region(region).name}",
+        task=task,
+        needs=needs,
+        budget=1800,
+        tries=2,
         lasting=True,
     )
 

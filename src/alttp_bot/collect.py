@@ -397,6 +397,19 @@ below, and is had only if it is worth the way in (`ONLY_UNIQUE`). Each is worth
 more than a place, so that it is seen on the way past. The unrandomized game is
 passed over: there nothing beside the sprite says what it is."""
 
+SWITCHES = (
+    Target(
+        "the dam's floodgate",
+        Check("dam_switches", pull=True),
+        needs=_RESCUED,
+        unless=("floodgate_open",),
+        worth=0.5,
+    ),
+)
+"""Levers that change the world (issue 45). The one in the dam opens the
+floodgate: the water outside drains, and what lay sunk in it can be had. It is
+worth a fight's 0.5, since it gives nothing itself."""
+
 MINOR = frozenset(
     {
         "Nothing",
@@ -417,9 +430,10 @@ game's prize takes a bomb through the quarreling brothers' wall and a way cut
 through bushes, which a heart piece or rupees are not worth."""
 
 
-WAIT = {"Sanctuary": ("zelda_rescued",)}
+WAIT = {"Sanctuary": ("zelda_rescued",), "Sunken Treasure": ("floodgate_open",)}
 """Places held back until Link has these. The sanctuary's chest waits for Zelda's
-rescue: going there before it would leave the castle behind, as `last` says."""
+rescue: going there before it would leave the castle behind, as `last` says. The
+item sunk by the dam waits for the floodgate to be opened (`SWITCHES`)."""
 
 _SECRET = tuple(f"Sewers - Secret Room - {side}" for side in ("Left", "Middle", "Right"))
 UNTIL = dict.fromkeys(_SECRET, _RESCUED)
@@ -451,7 +465,7 @@ def place_targets(locations: Iterable[Location]) -> tuple[Target, ...]:
 def all_targets(locations: Iterable[Location]) -> tuple[Target, ...]:
     """Every target the loop has: the places, what the escape takes besides, and
     the items to be seen."""
-    return (*place_targets(locations), *ESCAPE_TARGETS, *SIGHTS)
+    return (*place_targets(locations), *ESCAPE_TARGETS, *SIGHTS, *SWITCHES)
 
 
 @dataclass

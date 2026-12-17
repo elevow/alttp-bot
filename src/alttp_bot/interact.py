@@ -718,8 +718,8 @@ class Pull(Action):
     """Pulls a lever on a wall: stands below it, takes hold with A, and walks backwards.
 
     `slot` is the lever's sprite slot. It is done when the game takes Link
-    for the pull and gives him back. Not tried in the real game: no savestate
-    reaches a lever yet.
+    for the pull and gives him back. Tried in the real game on the dam's
+    floodgate switch (issue 45).
     """
 
     def __init__(self, slot: int) -> None:
@@ -756,7 +756,9 @@ class Pull(Action):
         if self._held > _GRAB + _PULL:
             return self._fail("the lever did not move")
         self.reason = "taking hold of the lever" if self._held <= _GRAB else "pulling the lever"
-        return Button.A if self._held <= _GRAB else Button.A | Button.DOWN
+        # The game lets Link take hold only while his body overlaps the lever's,
+        # and the walk can end a pixel short: he walks into it as he grabs.
+        return Button.A | Button.UP if self._held <= _GRAB else Button.A | Button.DOWN
 
 
 class StepOn(Action):
@@ -1031,9 +1033,11 @@ class Talk(Action):
     only when touched.
     """
 
-    def __init__(self, slot: int, tries: int = 3) -> None:
+    def __init__(self, slot: int, tries: int = 3, facing: Facing | None = None) -> None:
         super().__init__()
         self.slot = slot
+        self.facing = facing
+        """The only way to face them from, for someone who speaks only from one side."""
         self.what = "them"
         self.spoke = False
         self.times = 0
@@ -1051,6 +1055,8 @@ class Talk(Action):
         # A sprite's hitbox is not on the 8-pixel grid, so look a little round each side.
         found = []
         for facing in Facing:
+            if self.facing is not None and facing is not self.facing:
+                continue
             for gap in (0, 2, 4):
                 for px, py in beside((x, y, max(width, 16), max(height, 16)), BUTTON[facing], gap):
                     frames = reach.frames_to(px, py, min(person.layer, 1))

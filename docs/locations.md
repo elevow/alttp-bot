@@ -18,6 +18,7 @@ Each place has:
 | `chest` | for a chest, its slot in the room |
 | `screen` | the overworld screen it is on |
 | `person` | for someone to talk to where others are about, their sprite's kind: the bottle merchant (`0x75`) among Kakariko's townsfolk |
+| `faces` | for someone who answers from one side only, the way Link faces to talk to them: `up`, `down`, `left` or `right`. The man in the cave on the lake's south shore answers only from below |
 | `stands` | where that person stands, as the ROM's list of the area's people has it. Out of doors, people are put in the game only once the screen comes near them, so Link walks toward it until they are in sight (`goals.Meet`) |
 | `price` | the rupees it costs: the collect loop opens it only when Link holds that many |
 | `flag` | what in the save data marks it as had |

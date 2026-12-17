@@ -61,6 +61,20 @@ def gap(a: Box, b: Box) -> int:
     return max(dx, dy)
 
 
+def outside(area: Box, grid: TileGrid) -> tuple[Box, ...]:
+    """Four boxes that cover all of a grid but an area: Link's body, kept off
+    them, stays in the area."""
+    x, y, width, height = area
+    left, top = grid.x, grid.y
+    right, bottom = left + grid.width * 8, top + grid.height * 8
+    return (
+        (left, top, right - left, y - top),
+        (left, y + height, right - left, bottom - y - height),
+        (left, y, x - left, height),
+        (x + width, y, right - x - width, height),
+    )
+
+
 def _at(box: Box, x: int, y: int) -> Box:
     return box[0] + x, box[1] + y, box[2], box[3]
 
@@ -225,9 +239,14 @@ class Fighter:
         shield: Callable[[GameState, Sprite], Facing | None] | None = None,
         stand_off: Callable[[Sprite], int] | None = None,
         one_hit: bool = False,
+        area: Box | None = None,
     ) -> None:
         self.wanted = wanted
         self.one_hit = one_hit
+        self.area = area
+        """Where Link may stand to fight, if not anywhere: he waits there for enemies
+        to come near. In the cave on the lake's south shore every strip of floor
+        between the pits is narrower than a hit throws him."""
         self._flinched: dict[int, int] = {}  # each enemy's damage timer, as last seen
         self.angles = angles
         self.sword_point = sword_point
@@ -549,7 +568,10 @@ class Fighter:
             or gap((*last[1], 1, 1), (*here, 1, 1)) > 8
             or self.frames - last[3] > _REFRESH
         ):
-            nav = last[2].nav if last is not None and last[0] is grid else NavGrid(grid)
+            if last is not None and last[0] is grid:
+                nav = last[2].nav
+            else:
+                nav = NavGrid(grid, obstacles=outside(self.area, grid) if self.area else ())
             last = (grid, here, nav.reach((link.x, link.y, link.layer)), self.frames)
             self._reached = last
         return last[2]

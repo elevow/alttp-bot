@@ -13,11 +13,12 @@ import enum
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 
+from alttp_bot import memory_map as mm
 from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import GameState, Screen
 from alttp_bot.interact import Action, Gate, Shift, Unlock
-from alttp_bot.items import Bonk, BreakWall, Hop
+from alttp_bot.items import Bomb, Bonk, BreakWall, Hop
 from alttp_bot.movement import BUTTON, Outcome, Point, Turner
 from alttp_bot.pathfinding import Costs, NavGrid, Navigator, Reach, sprite_boxes
 from alttp_bot.recovery import Recovery, Watchdog
@@ -25,14 +26,17 @@ from alttp_bot.rooms import Door, DoorKind, RoomObjects, Side, read_room
 from alttp_bot.runlog import Trace
 from alttp_bot.screens import SaveAndQuit
 from alttp_bot.states import StateLibrary
+from alttp_bot.tactics import Battle
 from alttp_bot.tiles import BUSHES, TILE, TileGrid, TileReader
 from alttp_bot.transitions import Crosser, Crossing, Entrances, Exit, beside, find_exits
 from alttp_bot.world import (
     Blocked,
+    Bombing,
     Bonking,
     Breaking,
     Clear,
     Edge,
+    Fighting,
     Hopping,
     Need,
     Plan,
@@ -55,6 +59,7 @@ _TAP = (2, 6)  # a text box wants A pressed for 2 frames, then let go for 6
 _BUDGET = (3, 1200)  # an edge gets this many times its estimate, and this many frames more
 _APPROACHES = 2  # times a shut shutter is walked up to before the edge is given up
 _SHUTTER_WAIT = 60  # frames given a shutter to open once Link is in front of it
+_FIGHT = 7200  # frames a fight before an edge may take
 _CUTS = 8  # bushes cut on one edge to make a way where there was none
 _CUTTING = Costs(bushes=4.0)  # a bush is worth cutting through rather than going far round
 _PUSH = {
@@ -284,6 +289,53 @@ class Hopper:
         return buttons
 
 
+class Bomber:
+    """Bombs the cracked wall outdoors an edge names, as `Breaker` opens one in a
+    room. It is done at once if the game says the screen's wall is open already."""
+
+    def __init__(self, bombing: Bombing, open_already: bool) -> None:
+        self.action = None if open_already else Bomb(at=bombing.at)
+        self.problem: str | None = None
+        self.reason = step_text(bombing)
+        self.reread = False
+
+    @property
+    def done(self) -> bool:
+        return self.action is None or self.action.done
+
+    def update(self, state: GameState, grid: TileGrid | None) -> Button:
+        if self.action is None:
+            return Button.NONE
+        buttons = self.action.update(state, grid)
+        self.reread, self.reason = self.action.reread, self.action.reason
+        if self.action.done:
+            self.problem = self.action.problem
+            self.reread = True
+        return buttons
+
+
+class Brawler:
+    """Fights what is in the room before an edge, as a shutter asks. What is
+    dead already needs nothing more: the fight is over at once."""
+
+    def __init__(self, fighting: Fighting) -> None:
+        self.action = Battle(areas=fighting.areas, timeout=_FIGHT)
+        self.problem: str | None = None
+        self.reason = step_text(fighting)
+        self.reread = False
+
+    @property
+    def done(self) -> bool:
+        return self.action.done
+
+    def update(self, state: GameState, grid: TileGrid | None) -> Button:
+        buttons = self.action.update(state, grid)
+        self.reread, self.reason = self.action.reread, self.action.reason
+        if self.action.done:
+            self.problem = self.action.problem
+        return buttons
+
+
 class Shifter:
     """Pushes or pulls what an edge names, as `Clearing` clears a bush."""
 
@@ -356,7 +408,9 @@ class Traveller:
         self.watchdog: Watchdog | None = None
         """The budget of the edge being taken."""
         self._clears: list[Step] | None = None
-        self._clearing: Clearing | Opening | Shifter | Breaker | Basher | Hopper | None = None
+        self._clearing: (
+            Clearing | Opening | Shifter | Breaker | Basher | Hopper | Bomber | Brawler | None
+        ) = None
         self._crossing: Crosser | None = None
         self._navigator: Navigator | None = None
         self._waited = 0
@@ -603,7 +657,10 @@ class Traveller:
             assert grid is not None
             return self._arrived(state, grid)
 
-        if isinstance(self._clearing, Breaker | Basher | Hopper) and not self._clearing.done:
+        if (
+            isinstance(self._clearing, Breaker | Basher | Hopper | Bomber | Brawler)
+            and not self._clearing.done
+        ):
             # A bomb is equipped through the item menu, and a run with the boots or a hop
             # is not walking: the action waits for the game itself, so it is not held up here.
             buttons = self._clearing.update(state, grid)
@@ -692,6 +749,17 @@ class Traveller:
             if isinstance(first, Hopping):
                 self._clearing = Hopper(first)
                 self.target = first.at
+                return Button.NONE
+            if isinstance(first, Bombing):
+                flags = mm.OVERWORLD_FLAGS.address + state.location.screen
+                opened = not state.is_indoors and bool(
+                    emulator.read(flags, 1)[0] & mm.OVERWORLD_BOMB_WALL
+                )
+                self._clearing = Bomber(first, opened)
+                self.target = first.at
+                return Button.NONE
+            if isinstance(first, Fighting):
+                self._clearing = Brawler(first)
                 return Button.NONE
             reach = NavGrid(grid).reach((link.x, link.y, link.layer))
             self._clearing = Clearing(first, reach)

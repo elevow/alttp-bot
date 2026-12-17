@@ -747,6 +747,66 @@ place = "room 00D9"
 name = "the room before the Eastern Palace's boss"
 place = "room 00D8"
 
+[regions.house_south]
+name = "the field south of Link's house"
+place = "overworld 34"
+anchor = [2256, 3096]
+
+[regions.south_field]
+name = "the field between the dam and the lake"
+place = "overworld 3C"
+anchor = [2224, 3600]
+
+[regions.dam_yard]
+name = "the ground round the dam"
+place = "overworld 3B"
+anchor = [2000, 3624]
+
+[regions.dam_entry]
+name = "the dam's way in, below its blocks"
+place = "room 010B"
+anchor = [5880, 8640]
+
+[regions.dam_chest]
+name = "the dam's chest, above its blocks"
+place = "room 010B"
+anchor = [5880, 8568]
+
+[regions.dam_switches]
+name = "the dam's room of levers"
+place = "room 010B"
+anchor = [5880, 8368]
+
+[regions.lake_shore]
+name = "the lake's south shore"
+place = "overworld 35"
+anchor = [2600, 3960]
+
+[regions.moldorm_pit]
+name = "the pits of the cave on the lake's south shore"
+place = "room 0123"
+anchor = [1656, 9672]
+
+[regions.moldorm_top]
+name = "the room of chests in the cave on the lake's south shore"
+place = "room 0123"
+anchor = [1656, 9400]
+
+[regions.lake_east]
+name = "the beach south-east of the lake"
+place = "overworld 3F"
+anchor = [3600, 3968]
+
+[regions.ice_rod_yard]
+name = "the cliffs east of the lake"
+place = "overworld 37"
+anchor = [3912, 3544]
+
+[regions.ice_rod_cave]
+name = "the cave in the cliffs east of the lake"
+place = "room 0120"
+anchor = [120, 9672]
+
 # --- Down to Zelda ---
 
 [[edges]]
@@ -1714,6 +1774,233 @@ from = "palace_lobby"
 to = "palace_grounds"
 by = "door"
 side = "down"
+
+# --- South of Link's house: the dam, and the caves by the lake (issue 45) ---
+# The dam's room has three blocks in a row below its chest, each pushed only once.
+# For the chest, the left and right go up and the middle one left; for the levers,
+# the middle goes up and the left one left. The two ways shut each other, so each
+# is a way in from outside, where going out and in again puts the blocks back.
+# The cave on the lake's south shore and the one in the cliffs east of it are
+# behind cracked walls, which a bomb opens for good.
+
+[[edges]]
+from = "house_yard"
+to = "house_south"
+by = "edge"
+side = "down"
+at = [2272, 3048]
+frames = 400
+checked = false
+
+[[edges]]
+from = "house_south"
+to = "house_yard"
+by = "edge"
+side = "up"
+at = [2272, 3064]
+frames = 400
+checked = false
+
+[[edges]]
+from = "house_south"
+to = "south_field"
+by = "edge"
+side = "down"
+at = [2288, 3560]
+frames = 600
+checked = false
+
+[[edges]]
+from = "south_field"
+to = "house_south"
+by = "edge"
+side = "up"
+at = [2288, 3576]
+frames = 600
+checked = false
+
+[[edges]]
+from = "south_field"
+to = "dam_yard"
+by = "edge"
+side = "left"
+at = [2048, 3824]
+frames = 400
+checked = false
+
+[[edges]]
+from = "dam_yard"
+to = "south_field"
+by = "edge"
+side = "right"
+at = [2032, 3824]
+frames = 400
+checked = false
+
+[[edges]]
+from = "dam_yard"
+to = "dam_entry"
+by = "entrance"
+at = [1904, 3808]
+frames = 500
+checked = false
+
+[[edges]]
+from = "dam_entry"
+to = "dam_yard"
+by = "door"
+slot = 0
+frames = 300
+checked = false
+
+[[edges]]
+from = "dam_entry"
+to = "dam_chest"
+by = "walk"
+first = [
+    { push = [5864, 8608], to = "up", far = 16 },
+    { push = [5896, 8608], to = "up", far = 16 },
+    { push = [5896, 8588], to = "left", far = 16 },
+]
+frames = 500
+checked = false
+note = "Pushed level with the block, at 8592, the middle one does not move; from 4 pixels higher it does."
+
+[[edges]]
+from = "dam_chest"
+to = "dam_yard"
+by = "door"
+slot = 0
+frames = 400
+checked = false
+
+[[edges]]
+from = "dam_entry"
+to = "dam_switches"
+by = "walk"
+first = [
+    { push = [5880, 8608], to = "up", far = 16 },
+    { push = [5880, 8586], to = "left", far = 16 },
+]
+frames = 600
+checked = false
+
+[[edges]]
+from = "dam_switches"
+to = "dam_yard"
+by = "door"
+slot = 0
+frames = 600
+checked = false
+
+[[edges]]
+from = "south_field"
+to = "lake_shore"
+by = "edge"
+side = "right"
+at = [2544, 3992]
+frames = 600
+checked = false
+
+[[edges]]
+from = "lake_shore"
+to = "south_field"
+by = "edge"
+side = "left"
+at = [2560, 3992]
+frames = 600
+checked = false
+
+[[edges]]
+from = "lake_shore"
+to = "moldorm_pit"
+by = "entrance"
+at = [2656, 3824]
+first = [{ bomb = [2664, 3848] }]
+needs = [["bombs"]]
+frames = 700
+checked = false
+
+[[edges]]
+from = "moldorm_pit"
+to = "lake_shore"
+by = "door"
+slot = 1
+frames = 300
+checked = false
+
+# The four mini moldorms keep the shutter shut. Every strip between the pits is
+# narrower than a hit throws Link, so he fights from the middle strip, then the
+# left, then the right, as a player does.
+[[edges]]
+from = "moldorm_pit"
+to = "moldorm_top"
+by = "walk"
+first = [{ fight = [[1648, 9528, 32, 160], [1576, 9528, 40, 160], [1712, 9528, 40, 160]] }]
+needs = ["sword"]
+frames = 1800
+checked = false
+
+[[edges]]
+from = "moldorm_top"
+to = "moldorm_pit"
+by = "walk"
+frames = 300
+checked = false
+
+[[edges]]
+from = "lake_shore"
+to = "lake_east"
+by = "edge"
+side = "right"
+at = [3568, 3992]
+frames = 1100
+checked = false
+
+[[edges]]
+from = "lake_east"
+to = "lake_shore"
+by = "edge"
+side = "left"
+at = [3584, 3992]
+frames = 1100
+checked = false
+
+[[edges]]
+from = "lake_east"
+to = "ice_rod_yard"
+by = "edge"
+side = "up"
+at = [3920, 3576]
+frames = 800
+checked = false
+
+[[edges]]
+from = "ice_rod_yard"
+to = "lake_east"
+by = "edge"
+side = "down"
+at = [3920, 3560]
+frames = 800
+checked = false
+
+[[edges]]
+from = "ice_rod_yard"
+to = "ice_rod_cave"
+by = "entrance"
+at = [3648, 3136]
+first = [{ bomb = [3656, 3160] }]
+needs = [["bombs"]]
+frames = 1200
+checked = false
+
+[[edges]]
+from = "ice_rod_cave"
+to = "ice_rod_yard"
+by = "door"
+slot = 1
+frames = 300
+checked = false
 
 # --- Inside the Eastern Palace ---
 
