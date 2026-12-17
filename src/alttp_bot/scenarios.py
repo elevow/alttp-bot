@@ -29,7 +29,7 @@ from alttp_bot.journey import Clearing, Traveller
 from alttp_bot.memory_map import MODE_OVERWORLD, ROOM_ITEMS_TAKEN
 from alttp_bot.movement import Mover, Outcome, Point, Turner
 from alttp_bot.newgame import LINKS_HOUSE, game_mode
-from alttp_bot.pathfinding import NavGrid, Navigator, Reach, Spot, sprite_boxes
+from alttp_bot.pathfinding import Navigator, Reach, Spot, plain_grid, sprite_boxes
 from alttp_bot.rooms import DoorKind, RoomObjects, read_room
 from alttp_bot.runlog import Trace
 from alttp_bot.survival import HEART, Careful, Persistent
@@ -147,7 +147,7 @@ def finding(
                 trace.decide("waiting for the room")
                 return Button.NONE
             link = state.link
-            reach = NavGrid(grid).reach((link.x, link.y, link.layer))
+            reach = plain_grid(grid).reach((link.x, link.y, link.layer))
             spot = choose(reach, read_room(emulator, state, grid))
             if spot is None:
                 raise RuntimeError("nothing to go to can be reached from here")
@@ -223,7 +223,7 @@ def touring(trace: Trace, legs: Sequence[Through | Clear]) -> Controller:
                 trace.decide("waiting to look for the way out")
                 return Button.NONE
             link = state.link
-            reach = NavGrid(grid).reach((link.x, link.y, link.layer))
+            reach = plain_grid(grid).reach((link.x, link.y, link.layer))
             if isinstance(leg, Clear):
                 clearing = Clearing(leg, reach)
                 trace.set_goals(f"leg {index + 1} of {len(legs)}", f"clear the bush at {leg.block}")
@@ -367,7 +367,7 @@ def carefully(trace: Trace, legs: Sequence[tuple[Point, str]], *, fight: bool = 
                 trace.decide("waiting to look for the way out")
                 return Button.NONE
             link = state.link
-            reach = NavGrid(grid).reach((link.x, link.y, link.layer))
+            reach = plain_grid(grid).reach((link.x, link.y, link.layer))
             room = read_room(emulator, state, grid) if state.is_indoors else None
             exits = [each for each in find_exits(reach, state, room, entrances) if each.at == at]
             if not exits:
@@ -843,7 +843,7 @@ def _pot(state: GameState, grid: TileGrid, room: RoomObjects | None) -> Doing | 
     """The quickest standing pot to get to. Pots in a row come free one at a time."""
     assert room is not None
     link = state.link
-    reach = NavGrid(grid).reach((link.x, link.y, link.layer))
+    reach = plain_grid(grid).reach((link.x, link.y, link.layer))
     spots = [(reach.object_spot(pot), pot) for pot in room.pots]
     found = [(spot.frames, pot.slot, pot) for spot, pot in spots if spot is not None]
     if not found:

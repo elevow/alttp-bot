@@ -68,6 +68,9 @@ below them. Elsewhere a pit's edge is kept off: allowed everywhere, it changed
 Link's way through a room of the castle's dungeon into one where its guards
 killed him."""
 _CARDINALS = ((0, -1), (0, 1), (-1, 0), (1, 0))
+_PIT_TILES = bytes(int(terrain(tile) is Terrain.PIT) for tile in range(256))
+_LEDGE_TILES = bytes(int(terrain(tile) is Terrain.LEDGE) for tile in range(256))
+_CONVEYOR_TILES = bytes(int(terrain(tile) is Terrain.CONVEYOR) for tile in range(256))
 _STEPS = (*_CARDINALS, (-1, -1), (1, -1), (-1, 1), (1, 1))
 _BUTTONS = {(0, -1): Button.UP, (0, 1): Button.DOWN, (-1, 0): Button.LEFT, (1, 0): Button.RIGHT}
 
@@ -279,8 +282,7 @@ class NavGrid:
         self._size = self.width * self.height
         table = self.costs.table()
         self._tiles = [layer.translate(table) for layer in grid.layers]
-        pits = bytes(int(terrain(tile) is Terrain.PIT) for tile in range(256))
-        self._pits = [layer.translate(pits) for layer in grid.layers]
+        self._pits = [layer.translate(_PIT_TILES) for layer in grid.layers]
         edge = self.costs.pit_edge
         self._edge = 0.0 if edge is None or _room(grid) not in PIT_EDGE_ROOMS else edge
         for tiles, raw in zip(self._tiles, grid.layers, strict=True):
@@ -358,9 +360,10 @@ class NavGrid:
     def _conveyor_nodes(self) -> dict[int, tuple[int, int]]:
         found: dict[int, tuple[int, int]] = {}
         for layer, raw in enumerate(self.grid.layers):
-            for index, tile in enumerate(raw):
-                if terrain(tile) is not Terrain.CONVEYOR:
-                    continue
+            conveyors = raw.translate(_CONVEYOR_TILES)
+            index = conveyors.find(1)
+            while index != -1:
+                tile = raw[index]
                 way = direction(tile)
                 assert way is not None
                 column, row = index % self.width, index // self.width
@@ -368,6 +371,7 @@ class NavGrid:
                     for dc in (0, -1):
                         if column + dc >= 0 and row + dr >= 0:
                             found[layer * self._size + (row + dr) * self.width + column + dc] = way
+                index = conveyors.find(1, index + 1)
         return found
 
     def _add_jump(self, start: int, jump: _Jump) -> None:
@@ -456,39 +460,48 @@ class NavGrid:
             self.height,
         )
         offset = layer * self._size
-        for index in range(self._size):
-            if not nodes[index]:
-                continue
-            column, row = index % width, index // width
-            for dc, dr in _CARDINALS:
-                # The two tiles just past the body's leading edge.
+        ledges = raw.translate(_LEDGE_TILES)
+        # Each node and step whose body leads onto two ledge tiles, found from the
+        # first of the two and taken in the order of the nodes, then of the steps.
+        leading: list[tuple[int, int, int, int]] = []
+        first = ledges.find(1)
+        while first != -1:
+            c, r = first % width, first // width
+            for order, (dc, dr) in enumerate(_CARDINALS):
                 if dc:
-                    c = column + (BODY if dc > 0 else -1)
-                    edge = [(c, row), (c, row + 1)]
+                    column, row = c - BODY if dc > 0 else c + 1, r
+                    second = first + width if r + 1 < height else -1
                 else:
-                    r = row + (BODY if dr > 0 else -1)
-                    edge = [(column, r), (column + 1, r)]
-                if not all(
-                    0 <= c < width
-                    and 0 <= r < height
-                    and terrain(raw[r * width + c]) is Terrain.LEDGE
-                    and _drops(direction(raw[r * width + c]), (dc, dr), indoors)
-                    for c, r in edge
-                ):
+                    column, row = c, r - BODY if dr > 0 else r + 1
+                    second = first + 1 if c + 1 < width else -1
+                if second < 0 or not (0 <= column < width and 0 <= row < height):
                     continue
-                land = layer
-                if indoors:
-                    past = _past(raw, width, height, edge, (dc, dr))
-                    if past is Terrain.OVERLAY and dr > 0 and len(self.grid.layers) > 1:
-                        # The floor beyond is the other layer's, and lower: going
-                        # any other way, it is a raised floor seen from below.
-                        land = 1 - layer
-                    elif past is not Terrain.WALL:
-                        continue
-                landing = self._landing(land, index, (dc, dr))
-                if landing is not None:
-                    jump = _Jump(landing, _HOP, LegKind.HOP, _BUTTONS[dc, dr])
-                    self._add_jump(offset + index, jump)
+                index = row * width + column
+                if nodes[index] and ledges[second]:
+                    leading.append((index, order, first, second))
+            first = ledges.find(1, first + 1)
+        for index, order, one, other in sorted(leading):
+            dc, dr = _CARDINALS[order]
+            if not (
+                _drops(direction(raw[one]), (dc, dr), indoors)
+                and _drops(direction(raw[other]), (dc, dr), indoors)
+            ):
+                continue
+            # The two tiles just past the body's leading edge.
+            edge = [(one % width, one // width), (other % width, other // width)]
+            land = layer
+            if indoors:
+                past = _past(raw, width, height, edge, (dc, dr))
+                if past is Terrain.OVERLAY and dr > 0 and len(self.grid.layers) > 1:
+                    # The floor beyond is the other layer's, and lower: going
+                    # any other way, it is a raised floor seen from below.
+                    land = 1 - layer
+                elif past is not Terrain.WALL:
+                    continue
+            landing = self._landing(land, index, (dc, dr))
+            if landing is not None:
+                jump = _Jump(landing, _HOP, LegKind.HOP, _BUTTONS[dc, dr])
+                self._add_jump(offset + index, jump)
 
     # --- nodes and points ---
 
@@ -829,6 +842,13 @@ class Reach:
     def can_reach(self, x: int, y: int, layer: int = 0) -> bool:
         return self.frames_to(x, y, layer) is not None
 
+    def comes_near(self, x: int, y: int, layer: int = 0) -> bool:
+        """Whether a node Link could step straight to from a position is reached.
+        Unlike `can_reach`, it holds for where he stands that the search does not
+        walk on, such as with his feet just over a pit's edge after a hit."""
+        layer = self.nav._layer(layer)
+        return any(node in self._best for node, _ in self.nav._near(x, y, layer))
+
     def __len__(self) -> int:
         """How many places to stand can be reached."""
         return len(self._best)
@@ -953,6 +973,25 @@ def _ahead(grid: TileGrid, x: int, y: int, target: Point) -> tuple[Point, ...]:
     if sy:
         places.append((snap(x, grid.x, 0), snap(y, grid.y, sy)))
     return tuple(places)
+
+
+_PLAIN: dict[int, tuple[TileGrid, NavGrid]] = {}
+_PLAIN_KEPT = 8
+
+
+def plain_grid(grid: TileGrid) -> NavGrid:
+    """The `NavGrid` of a grid with the usual costs and nothing added, built once
+    for each grid. A `NavGrid` is never changed once built, and the tile reader
+    gives the same grid while the tiles stay the same, so the many questions
+    asked of the plain grid each frame need not build it again."""
+    kept = _PLAIN.get(id(grid))
+    if kept is not None and kept[0] is grid:
+        return kept[1]
+    nav = NavGrid(grid)
+    if len(_PLAIN) >= _PLAIN_KEPT:
+        del _PLAIN[next(iter(_PLAIN))]
+    _PLAIN[id(grid)] = (grid, nav)
+    return nav
 
 
 class Navigator:

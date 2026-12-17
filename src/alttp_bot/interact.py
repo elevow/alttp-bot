@@ -21,7 +21,7 @@ from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import Facing, GameState, Screen, Sprite
 from alttp_bot.movement import BUTTON, OPPOSITE, VECTOR, Outcome, Point, Turner
-from alttp_bot.pathfinding import NavGrid, Navigator, Reach, Spot, sprite_boxes
+from alttp_bot.pathfinding import Navigator, Reach, Spot, plain_grid, sprite_boxes
 from alttp_bot.rooms import Chest, Door, DoorKind, Side, Switch
 from alttp_bot.tiles import TILE, Terrain, TileGrid, TileReader, terrain
 from alttp_bot.transitions import beside
@@ -113,7 +113,7 @@ class Action:
                 self.reason = "waiting to look round"
                 return Button.NONE
             link = state.link
-            reach = NavGrid(grid).reach((link.x, link.y, link.layer))
+            reach = plain_grid(grid).reach((link.x, link.y, link.layer))
             self._spot = self._choose(reach, state)
             if self._spot is None:
                 return self._fail(f"no way to {self.what}")
@@ -867,7 +867,7 @@ class Collect(Action):
         link = state.link
         goal = self._goal
         if self._navigator is None or goal is None or _far(goal, sprite, 6):
-            reach = NavGrid(grid).reach((link.x, link.y, link.layer))
+            reach = plain_grid(grid).reach((link.x, link.y, link.layer))
             spot = over(reach, sprite.box, min(link.layer, 1), sprite_boxes(state))
             if spot is None:
                 return self._fail(f"no way to {self.what}")

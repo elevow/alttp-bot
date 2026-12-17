@@ -196,7 +196,7 @@ def play(
     damage, problem = 0, None
     try:
         while True:
-            buttons = executor.update(recorder)
+            buttons = executor.update(recorder, state)
             if executor.done:
                 problem = executor.problem
                 break

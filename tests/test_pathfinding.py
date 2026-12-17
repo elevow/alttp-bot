@@ -937,3 +937,22 @@ def test_the_top_of_the_body_may_pass_over_a_pits_edge_and_the_feet_may_not(
     straight = NavGrid(room(PIT_BELOW_WALL.replace("OOOO", "...."))).plan(place(1, 3), at(11, 3))
     assert straight is not None and route.frames > straight.frames
     assert NavGrid(room(PIT_ABOVE_WALL)).plan(place(1, 1), at(11, 1)) is None
+
+
+def test_the_plain_grid_is_built_once_for_each_grid() -> None:
+    grid = room(HAZARDS)
+    nav = pathfinding.plain_grid(grid)
+    assert pathfinding.plain_grid(grid) is nav
+    other = room(HAZARDS.replace("OO", ".."))
+    assert pathfinding.plain_grid(other) is not nav
+    assert nav.plan(place(1, 7), at(11, 7)) == NavGrid(grid).plan(place(1, 7), at(11, 7))
+
+
+def test_where_a_hit_left_link_over_a_pits_edge_is_near_what_he_can_reach() -> None:
+    """Issue 45: thrown against a pit, Link stands with part of his body over it,
+    where the search never walks; the ways from there are still his."""
+    nav = NavGrid(room(HAZARDS))
+    x, y = at(3, 1)[0] + 4, at(3, 1)[1]  # his right edge over the pit's left column
+    assert not nav.standable(x, y)
+    reach = nav.reach(place(1, 7))
+    assert not reach.can_reach(x, y) and reach.comes_near(x, y)

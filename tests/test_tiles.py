@@ -292,8 +292,10 @@ def test_the_reader_reads_again_only_when_it_should() -> None:
     for _ in range(29):
         assert reader.update(house, HOUSE) is first  # type: ignore[arg-type]
     assert reader.reads == 1
-    assert reader.update(house, HOUSE) is not first  # type: ignore[arg-type]
-    assert reader.reads == 2  # things in a room change, so it looks again now and then
+    # Things in a room change, so it looks again now and then; tiles that are the
+    # same keep the same grid, so what was worked out from it can be kept too.
+    assert reader.update(house, HOUSE) is first  # type: ignore[arg-type]
+    assert reader.reads == 2
 
     reader.invalidate()
     reader.update(house, HOUSE)  # type: ignore[arg-type]

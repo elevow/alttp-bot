@@ -474,7 +474,9 @@ class TileReader:
         place = (location.indoors, location.room if location.indoors else location.screen)
         self._age += 1
         if self.grid is None or place != self._place or self._age >= self.refresh:
-            self.grid = read_grid(emulator, state, self.tables)
+            grid = read_grid(emulator, state, self.tables)
+            if grid != self.grid:  # the same tiles keep the same grid (`plain_grid`)
+                self.grid = grid
             self._place, self._age = place, 0
             self.reads += 1
         return self.grid

@@ -22,7 +22,7 @@ from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import GameState, Link, Screen, Sprite
 from alttp_bot.journey import Clearing, Traveller
 from alttp_bot.movement import Outcome, Point
-from alttp_bot.pathfinding import NavGrid, Navigator, Reach, sprite_boxes
+from alttp_bot.pathfinding import NavGrid, Navigator, Reach, plain_grid, sprite_boxes
 from alttp_bot.recovery import Recovery
 from alttp_bot.rooms import RoomObject, RoomObjects, read_room
 from alttp_bot.runlog import Trace
@@ -99,7 +99,7 @@ def blocker(
     if not walkers:
         return None
     start = (link.x, link.y, link.layer)
-    free = NavGrid(grid).plan(start, goal, goal_layer)
+    free = plain_grid(grid).plan(start, goal, goal_layer)
     if free is None:
         return None  # there is no way at all, and that is not an enemy's doing
     solid = [_grown(threat.box, _BLOCK_MARGIN) for threat in walkers]

@@ -254,7 +254,7 @@ class Go(Task):
                 self.trace,
                 self._cross,
             )
-        buttons = self.traveller.update(look.emulator)
+        buttons = self.traveller.update(look.emulator, look.state)
         self.reason = self.traveller.reason
         self.have = self.traveller.have
         if self.traveller.done:
@@ -1130,11 +1130,14 @@ class Executor:
 
     # --- a frame ---
 
-    def update(self, emulator: Emulator) -> Button:
+    def update(self, emulator: Emulator, state: GameState | None = None) -> Button:
+        """The buttons for this frame. `state` is the game as the last step left
+        it, if the caller has it; otherwise it is read."""
         if self.done:
             return Button.NONE
         self.frames += 1
-        state = GameState.read(emulator)
+        if state is None:
+            state = GameState.read(emulator)
         look = Look(emulator, state, self.kit.tiles.update(emulator, state), self.kit, self.have)
         buttons = self._update(look)
         self._show()
@@ -1274,10 +1277,11 @@ def pursue(
     on_frame: Callable[[Button, Executor], None] | None = None,
 ) -> Executor:
     """Carry a goal out, stepping the game until it is reached or given up."""
+    state: GameState | None = None
     while True:
-        buttons = executor.update(emulator)
+        buttons = executor.update(emulator, state)
         if executor.done:
             return executor
         if on_frame:
             on_frame(buttons, executor)
-        step(emulator, buttons)
+        state = step(emulator, buttons)

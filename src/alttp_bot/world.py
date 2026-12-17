@@ -28,7 +28,7 @@ from alttp_bot import memory_map as mm
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import GameState
 from alttp_bot.movement import Point
-from alttp_bot.pathfinding import NavGrid
+from alttp_bot.pathfinding import plain_grid
 from alttp_bot.tiles import TileGrid
 from alttp_bot.transitions import Exit, ExitKind
 
@@ -510,7 +510,7 @@ class WorldGraph:
             return found[0] if len(found) == 1 else None
         link = state.link
         here = (link.x, link.y, link.layer)
-        nav = NavGrid(grid)
+        nav = plain_grid(grid)
         reach = nav.reach(here)
         near: list[tuple[float, Region]] = []
         for region in found:
@@ -520,7 +520,7 @@ class WorldGraph:
             if frames is None:
                 continue
             back = nav.reach((*region.anchor, region.layer))
-            if back.can_reach(link.x, link.y, link.layer):
+            if back.comes_near(link.x, link.y, link.layer):
                 near.append((frames, region))
         return min(near, key=lambda pair: pair[0])[1] if near else None
 

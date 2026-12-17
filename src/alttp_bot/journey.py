@@ -20,7 +20,7 @@ from alttp_bot.gamestate import GameState, Screen
 from alttp_bot.interact import Action, Gate, Shift, Unlock
 from alttp_bot.items import Bomb, Bonk, BreakWall, Hop
 from alttp_bot.movement import BUTTON, Outcome, Point, Turner
-from alttp_bot.pathfinding import Costs, NavGrid, Navigator, Reach, sprite_boxes
+from alttp_bot.pathfinding import Costs, NavGrid, Navigator, Reach, plain_grid, sprite_boxes
 from alttp_bot.recovery import Recovery, Watchdog
 from alttp_bot.rooms import Door, DoorKind, RoomObjects, Side, read_room
 from alttp_bot.runlog import Trace
@@ -545,7 +545,7 @@ class Traveller:
         self.tiles.invalidate()
         grid = self.tiles.update(emulator, state) or grid
         link = state.link
-        reach = NavGrid(grid).reach((link.x, link.y, link.layer))
+        reach = plain_grid(grid).reach((link.x, link.y, link.layer))
         room = read_room(emulator, state, grid) if state.is_indoors else None
         return edge.choose(find_exits(reach, state, room, self.entrances)) is not None
 
@@ -582,7 +582,7 @@ class Traveller:
         bush = first_bush(grid, (link.x, link.y), route.waypoints)
         if bush is None:
             return False
-        clearing = Clearing(Clear(bush, cut=True), NavGrid(grid).reach(start))
+        clearing = Clearing(Clear(bush, cut=True), plain_grid(grid).reach(start))
         if clearing.problem:
             return False
         self._cuts += 1
@@ -625,13 +625,16 @@ class Traveller:
             return Button.NONE
         return self._arrived(state, grid)
 
-    def update(self, emulator: Emulator) -> Button:
+    def update(self, emulator: Emulator, state: GameState | None = None) -> Button:
+        """The buttons for this frame. `state` is the game as the last step left
+        it, if the caller has it; otherwise it is read."""
         if self.done:
             return Button.NONE
         self.frames += 1
         edge = self.edge
         assert edge is not None
-        state = GameState.read(emulator)
+        if state is None:
+            state = GameState.read(emulator)
         grid = self.tiles.update(emulator, state)
         if state.screen in (Screen.DYING, Screen.GAME_OVER):
             return self._fail("Link died")
@@ -704,7 +707,7 @@ class Traveller:
             self._clears = list(edge.first)
             if edge.kind is None and target.anchor is not None:
                 # A walk whose way is already open needs nothing cleared.
-                reach = NavGrid(grid).reach((link.x, link.y, link.layer))
+                reach = plain_grid(grid).reach((link.x, link.y, link.layer))
                 if reach.can_reach(*target.anchor, target.layer):
                     self._clears = []
         if self._clearing is not None:
@@ -761,7 +764,7 @@ class Traveller:
             if isinstance(first, Fighting):
                 self._clearing = Brawler(first)
                 return Button.NONE
-            reach = NavGrid(grid).reach((link.x, link.y, link.layer))
+            reach = plain_grid(grid).reach((link.x, link.y, link.layer))
             self._clearing = Clearing(first, reach)
             self.target = self._clearing.clear.block
             return Button.NONE
@@ -786,7 +789,7 @@ class Traveller:
 
         if self._approach is not None:
             return self._approaching(state, grid)
-        reach = NavGrid(grid).reach((link.x, link.y, link.layer))
+        reach = plain_grid(grid).reach((link.x, link.y, link.layer))
         room = read_room(emulator, state, grid) if state.is_indoors else None
         exit_ = edge.choose(find_exits(reach, state, room, self.entrances))
         if exit_ is None:
@@ -852,8 +855,9 @@ def travel(
 ) -> Travelled:
     """Follow a plan, stepping the game until Link is at its end or it has failed."""
     traveller = Traveller(graph, plan, tiles, entrances, have, trace)
+    state: GameState | None = None
     while True:
-        buttons = traveller.update(emulator)
+        buttons = traveller.update(emulator, state)
         if traveller.done:
             state = GameState.read(emulator)
             return Travelled(
@@ -866,7 +870,7 @@ def travel(
             )
         if on_frame:
             on_frame(buttons, traveller)
-        step(emulator, buttons)
+        state = step(emulator, buttons)
 
 
 class Verdict(enum.Enum):

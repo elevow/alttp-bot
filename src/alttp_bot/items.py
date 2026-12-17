@@ -22,7 +22,7 @@ from alttp_bot.emulator import Button
 from alttp_bot.gamestate import Ancilla, Facing, GameState, Screen, Sprite
 from alttp_bot.interact import Action, Box, _sides
 from alttp_bot.movement import BUTTON, VECTOR, Outcome, Point, Turner
-from alttp_bot.pathfinding import NavGrid, Navigator, Reach, Spot
+from alttp_bot.pathfinding import Navigator, Reach, Spot, plain_grid
 from alttp_bot.rooms import Door, DoorKind, Side, Torch
 from alttp_bot.tiles import TILE, Terrain, TileGrid, terrain
 
@@ -442,7 +442,7 @@ class _Aimed(Use):
         link = state.link
         self._held = Button.NONE
         if self._navigator is None or self._aimed is None or _off(self._aimed, middle) > _DRIFT:
-            reach = NavGrid(grid).reach((link.x, link.y, link.layer))
+            reach = plain_grid(grid).reach((link.x, link.y, link.layer))
             spot = aim(reach, target.box, min(link.layer, 1), self.near, self.far)
             if spot is None:
                 # A target that walks about may come into line; give it a few seconds.
@@ -672,7 +672,7 @@ class Bomb(Use):
 def _clear_of(grid: TileGrid, state: GameState, bomb: Point) -> Point | None:
     """The quickest place to walk to that is out of a bomb's blast."""
     link = state.link
-    reach = NavGrid(grid).reach((link.x, link.y, link.layer))
+    reach = plain_grid(grid).reach((link.x, link.y, link.layer))
     layer = min(link.layer, 1)
     best: tuple[float, Point] | None = None
     for dx in range(-112, 113, 16):
@@ -773,7 +773,7 @@ class BreakWall(Action):
         if grid is None:
             return False
         link = state.link
-        reach = NavGrid(grid).reach((link.x, link.y, link.layer))
+        reach = plain_grid(grid).reach((link.x, link.y, link.layer))
         return self._choose(reach, state) is None
 
     def _bomb_spot(self, state: GameState, grid: TileGrid) -> Point:
@@ -783,7 +783,7 @@ class BreakWall(Action):
         In the chicken house the wall is bombed from the far side of the door,
         from the room Link comes in by."""
         link = state.link
-        reach = NavGrid(grid).reach((link.x, link.y, link.layer))
+        reach = plain_grid(grid).reach((link.x, link.y, link.layer))
         across = self.door.side in (Side.NORTH, Side.SOUTH)
         # The room's side of the wall first, then the far side: a door between two
         # rooms is the second room's, and its wall is thick.
