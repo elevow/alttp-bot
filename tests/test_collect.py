@@ -421,6 +421,15 @@ def test_with_everything_but_the_finishing_dungeons_the_game_can_be_won() -> Non
     assert finishing(LOGIC, EVERYTHING, {}) == ("Zelda", "Agahnim", "Agahnim 2", "Ganon")
 
 
+def test_without_what_a_finishing_dungeons_place_needs_it_is_not_go_mode() -> None:
+    """Issue 60: a key of Ganon's tower can be at Bob's Torch, which takes the
+    boots, so the tower is not gone to without them."""
+    less = EVERYTHING.copy()
+    less.counts["PegasusBoots"] = 0
+    assert "Ganon" in finishing(LOGIC, less, {})
+    assert not go_mode(LOGIC, less, {})
+
+
 def test_without_a_crystal_the_game_cannot_be_won() -> None:
     less = EVERYTHING.copy()
     less.counts["Crystal3"] = 0

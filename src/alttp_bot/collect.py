@@ -196,19 +196,41 @@ def fights_first(open_: Sequence[Target]) -> list[Target]:
 def go_mode(logic: Logic, have: Inventory, known: Mapping[str, str]) -> bool:
     """Whether Link has everything needed to win, but what is in the dungeons on
     the way there (`FINISH`): their keys are counted as had, since they are in
-    those dungeons on these settings, and the events are played out in turn."""
-    return "Ganon" in finishing(logic, have, known)
+    those dungeons on these settings, and the events are played out in turn.
+
+    Their keys can be anywhere in them, so every place in them must be one Link
+    could have with the keys: otherwise a key may lie where only an item he has
+    not found yet reaches. On one seed made by `seeds` a key of Ganon's tower
+    was at Bob's Torch, which takes the boots, and a go-mode that did not ask
+    went to the tower without them and was stuck there."""
+    events = finishing(logic, have, known)
+    if "Ganon" not in events:
+        return False
+    keyed = _with_finish_keys(have)
+    for event in events:
+        keyed.add(logic.events[event])
+    return all(
+        logic.can_have(place, keyed, known)
+        for region in FINISH
+        for place in logic.regions[region].places
+        if place not in logic.events
+    )
 
 
-def finishing(logic: Logic, have: Inventory, known: Mapping[str, str]) -> tuple[str, ...]:
-    """The events that can be had from here, in order, with the finishing dungeons'
-    keys counted as had: Zelda, Agahnim, Agahnim 2, Ganon, as far as they go."""
+def _with_finish_keys(have: Inventory) -> Inventory:
     have = have.copy()
     for code, keys, big in FINISH.values():
         for _ in range(keys - have.counts[f"Key{code}"]):
             have.add(f"Key{code}")
         if big and not have.has(f"BigKey{code}"):
             have.add(f"BigKey{code}")
+    return have
+
+
+def finishing(logic: Logic, have: Inventory, known: Mapping[str, str]) -> tuple[str, ...]:
+    """The events that can be had from here, in order, with the finishing dungeons'
+    keys counted as had: Zelda, Agahnim, Agahnim 2, Ganon, as far as they go."""
+    have = _with_finish_keys(have)
     done: list[str] = [event for event, item in logic.events.items() if have.has(item)]
     while True:
         new = [
