@@ -27,8 +27,10 @@ from alttp_bot.world import (
     GraphError,
     Hopping,
     Plan,
+    Sheltering,
     Shifting,
     Unlocking,
+    Waiting,
     doors_opened,
     having,
     load_graph,
@@ -774,7 +776,11 @@ def test_there_is_a_route_from_links_bed_to_the_eastern_palace_boss_door() -> No
     for wanted in ("room 0055", "room 0080", "room 0012", "overworld 1E", "room 00C9"):
         assert wanted in places  # the passage, Zelda's cell, the sanctuary, the palace
     assert places.index("room 0080") < places.index("room 0012") < places.index("room 00C9")
-    assert {"zelda_rescued", "big_key", "lamp", "sword"} <= route.have
+    assert {"zelda_rescued", "big_key", "lamp", "sword", "bow"} <= route.have
+    # Only an arrow kills the red eyegore before the boss's door.
+    have = ["lamp", "sword", "big_key", "small_key"]
+    assert "bow" in str(blocked(graph.route("palace_lobby", "palace_boss_door", have)))
+    assert plan(graph.route("palace_lobby", "palace_boss_door", [*have, "bow"]))
     # Every edge on it could be taken with what Link had by then.
     held = graph.arrive("links_house", (), vanilla=True)
     for edge in route.edges:
@@ -863,7 +869,7 @@ def test_the_command_line_lists_the_graph_and_plans_across_it(
     assert "links_house          room 0104     Link's house" in listing
     assert "    ok -> house_yard           by door 0" in listing
     assert "       -> house_east           by edge right  needs zelda_rescued" in listing
-    assert "97 regions, 183 edges, 55 of them checked" in listing and "problem" not in listing
+    assert "110 regions, 206 edges, 80 of them checked" in listing and "problem" not in listing
 
     assert main(["graph", "route", "links_house", "throne_room", "--have", "sword, lamp"]) == 0
     steps = capsys.readouterr().out
@@ -916,6 +922,42 @@ def test_an_edge_can_bomb_a_cracked_wall_outdoors_or_fight_first() -> None:
         parse_graph(LOCKED.replace("{ unlock = 2 }", '{ bomb = [1, 2], to = "up" }'))
     with pytest.raises(GraphError, match="fight takes a list"):
         parse_graph(LOCKED.replace("{ unlock = 2 }", "{ fight = [[1, 2, 3]] }"))
+
+
+def test_an_edge_can_fight_one_part_of_a_room_or_cross_from_refuge_to_refuge() -> None:
+    """Issue 29: in the Eastern Palace's room of bones only its own stalfos keep
+    the shutters shut, and the balls of its hall are crossed from nook to nook."""
+    fought = parse_graph(LOCKED.replace("{ unlock = 2 }", "{ fight = [], within = [1, 2, 3, 4] }"))
+    assert fought.edges[2].first == (Fighting((), (1, 2, 3, 4)),)
+    sheltered = parse_graph(
+        LOCKED.replace("{ unlock = 2 }", "{ shelter = [[1, 2], [3, 4]], lanes = [5, 6] }")
+    )
+    assert sheltered.edges[2].first == (Sheltering(((1, 2), (3, 4)), (5, 6)),)
+    text = plan(sheltered.route("cave", "vault", ["small_key"])).describe(sheltered)
+    assert "      cross from refuge to refuge, 2 of them" in text.splitlines()
+    with pytest.raises(GraphError, match="fight takes a list"):
+        parse_graph(LOCKED.replace("{ unlock = 2 }", "{ fight = [], within = [1, 2] }"))
+    with pytest.raises(GraphError, match="shelter takes a list"):
+        parse_graph(LOCKED.replace("{ unlock = 2 }", "{ shelter = [] }"))
+    waited = parse_graph(LOCKED.replace("{ unlock = 2 }", "{ wait = 150 }"))
+    assert waited.edges[2].first == (Waiting(150),)
+    assert (
+        "      wait 150 frames"
+        in plan(waited.route("cave", "vault", ["small_key"])).describe(waited).splitlines()
+    )
+    with pytest.raises(GraphError, match="wait takes only a number"):
+        parse_graph(LOCKED.replace("{ unlock = 2 }", "{ wait = 0 }"))
+
+
+def test_the_eastern_palace_is_walked_without_the_lamp_but_for_its_dark_room() -> None:
+    """Issue 29: the compass, map and cannonball chests can be had without the
+    lamp; the dark room, and so its key, cannot."""
+    graph = load_graph()
+    for region in ("palace_compass", "palace_east_chest", "palace_hall", "palace_below"):
+        plan(graph.route("palace_lobby", region, []))
+    assert isinstance(graph.route("palace_lobby", "palace_dark_east", []), Blocked)
+    dark = plan(graph.route("palace_lobby", "palace_dark_pots", ["lamp"]))
+    assert [edge.target for edge in dark.edges][-2:] == ["palace_dark_east", "palace_dark_pots"]
 
 
 def test_the_south_is_walked_to_with_bombs_and_a_sword() -> None:

@@ -534,6 +534,14 @@ SPRITE_RECOIL = _sprite(
 SPRITE_DAMAGE_TIMER = _sprite(
     "sprite_damage_timer", 0x7E0EF0, "SPR0DMGTM", "Counts down after each sprite is hit"
 )
+SPRITE_GUARD = _sprite(
+    "sprite_guard",
+    0x7E0E60,
+    "SPR0PROPA",
+    "Properties of each sprite; while the 0x40 bit is set nothing hurts it, as a shut-eyed eyegore",
+)
+SPRITE_GUARDED = 0x40
+"""The bit of `SPRITE_GUARD` set while a sprite cannot be hurt."""
 SPRITE_LAYER = _sprite("sprite_layer", 0x7E0F20, "SPR0LAYER", "The layer each sprite is on")
 SPRITE_COLLISION = _sprite(
     "sprite_collision",
@@ -691,6 +699,8 @@ KEYS = _add(
     "Small keys for the dungeon Link is in; FF when not in one",
     verified=True,
 )
+BOMB_UPGRADES = _add("bomb_upgrades", 0x7EF370, 1, "BOMBUP", "Bombs Link can carry beyond 10")
+ARROW_UPGRADES = _add("arrow_upgrades", 0x7EF371, 1, "ARROWUP", "Arrows Link can carry beyond 30")
 HEALTH_REFILL = _add("health_refill", 0x7EF372, 1, "HEALME", "Health still being added")
 MAGIC_REFILL = _add("magic_refill", 0x7EF373, 1, "ZAPME", "Magic still being added")
 ARROWS = _add("arrows", 0x7EF377, 1, "ARROWS", "Number of arrows")

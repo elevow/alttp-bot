@@ -320,6 +320,7 @@ address = 0x180151
 name = "Eastern Palace - Compass Chest"
 area = "Eastern Palace"
 kind = "chest"
+region = "palace_compass"
 room = 0xA8
 chest = 0
 flag = ["room", 0xA8, 0x10]
@@ -329,6 +330,7 @@ address = 0xE977
 name = "Eastern Palace - Big Chest"
 area = "Eastern Palace"
 kind = "big_chest"
+region = "palace_below"
 room = 0xA9
 chest = 0
 flag = ["room", 0xA9, 0x10]
@@ -338,6 +340,7 @@ address = 0xE97D
 name = "Eastern Palace - Cannonball Chest"
 area = "Eastern Palace"
 kind = "chest"
+region = "palace_hall"
 room = 0xB9
 chest = 0
 flag = ["room", 0xB9, 0x10]
@@ -347,8 +350,16 @@ address = 0xE9B3
 name = "Eastern Palace - Big Key Chest"
 area = "Eastern Palace"
 kind = "chest"
+region = "palace_big_key"
 room = 0xB8
 chest = 0
+# The chest shows once the room's enemies are dead and Link stands on the
+# switch under its middle pot.
+first = [
+    {fight = []},
+    {lift = [4480, 5840]},
+    {push = [4480, 5880], to = "up", far = 48},
+]
 flag = ["room", 0xB8, 0x10]
 address = 0xE9B9
 
@@ -356,6 +367,7 @@ address = 0xE9B9
 name = "Eastern Palace - Map Chest"
 area = "Eastern Palace"
 kind = "chest"
+region = "palace_east_chest"
 room = 0xAA
 chest = 0
 flag = ["room", 0xAA, 0x10]

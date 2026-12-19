@@ -64,6 +64,16 @@ def step_text(step: "Step") -> str:
         return f"bomb the cracked wall from ({step.at[0]},{step.at[1]})"
     if isinstance(step, Fighting):
         return "fight what is in the room"
+    if isinstance(step, Sheltering):
+        return f"cross from refuge to refuge, {len(step.refuges)} of them"
+    if isinstance(step, Waiting):
+        return f"wait {step.frames} frames"
+    if isinstance(step, Passing):
+        return "go on past the enemies, not stopping to fight"
+    if isinstance(step, Charging):
+        return "hold B to charge the sword, and go on with it held"
+    if isinstance(step, Spinning):
+        return f"spin attack at ({step.at[0]},{step.at[1]})"
     if isinstance(step, Shifting):
         verb = "pull" if step.pull else "push"
         x, y = step.at
@@ -102,12 +112,15 @@ class Unlocking:
 class Shifting:
     """Something to push or pull before an edge can be taken. Link stands at `at`
     and walks `way`, or holds A and pulls `way`, until he has moved `far` pixels
-    that way: a block or shelf has moved, or a lever has been pulled."""
+    that way: a block or shelf has moved, or a lever has been pulled. Without
+    `rest` he goes on at once, not waiting for what moved to come to rest: as
+    when nothing moved but him, onto a switch with an eyegore waking beside it."""
 
     at: Point
     way: Button
     pull: bool = False
     far: int = 8
+    rest: bool = True
 
 
 @dataclass(frozen=True)
@@ -150,12 +163,73 @@ class Bombing:
 class Fighting:
     """The enemies of the room to fight before an edge can be taken, as a shutter
     that opens only once they are dead. With `areas`, Link stands only in those
-    boxes to fight, one after another (see `tactics.Battle`)."""
+    boxes to fight, one after another (see `tactics.Battle`). With `within`,
+    only the enemies in that box are fought: in a room in parts, those of
+    another part cannot be got at and do not keep its shutters shut."""
 
     areas: tuple[tuple[int, int, int, int], ...] = ()
+    within: tuple[int, int, int, int] | None = None
 
 
-type Step = Clear | Unlocking | Shifting | Breaking | Bonking | Hopping | Bombing | Fighting
+@dataclass(frozen=True)
+class Sheltering:
+    """A hall that thrown things fly along, crossed from one refuge to the next:
+    nooks out of their lines, in turn, the last where the hall is left. Link sets
+    off for the next only when nothing he can see will cross his way there in
+    time, as the balls rolling down the Eastern Palace's hall (see
+    `threat.Shelter`)."""
+
+    refuges: tuple[Point, ...]
+    lanes: tuple[int, ...] = ()
+    """Columns of the hall to walk along between refuges, each out of one of the
+    lines things fly along."""
+
+
+@dataclass(frozen=True)
+class Waiting:
+    """Standing still for a while, as for enemies Link has woken to come after
+    him and stop, out of the way of where he is going next."""
+
+    frames: int
+
+
+@dataclass(frozen=True)
+class Passing:
+    """Going on through the room without stopping to fight or to lift pots for
+    health, for the rest of the edge: as past the Eastern Palace's eyegores,
+    which are slow to wake, to the switch that lets Link out."""
+
+
+@dataclass(frozen=True)
+class Charging:
+    """Holding B from here on, to charge the sword, through the door and into the
+    next room, not stopping to fight: until a `Spinning` lets it go."""
+
+
+@dataclass(frozen=True)
+class Spinning:
+    """Walking to `at` with the sword charged, and letting go of B there: a spin
+    attack, as just inside the room before the Eastern Palace boss's door,
+    which kills the stalfos there."""
+
+    at: Point
+
+
+type Step = (
+    Clear
+    | Unlocking
+    | Shifting
+    | Breaking
+    | Bonking
+    | Hopping
+    | Bombing
+    | Fighting
+    | Sheltering
+    | Waiting
+    | Passing
+    | Charging
+    | Spinning
+)
 """One thing to do before an edge can be taken."""
 
 _KEYS = ("small_key", "big_key")
@@ -636,6 +710,96 @@ def _region(key: str, raw: Mapping[str, Any]) -> Region:
     )
 
 
+def parse_steps(raw: object, where: str) -> tuple[Step, ...]:
+    """Things to do first, as an edge's `first` or a place's lists them."""
+    if not isinstance(raw, list):
+        raise GraphError(f"{where}: the things to do first are a list")
+    first: list[Step] = []
+    for clear in raw:
+        if isinstance(clear, dict) and ("push" in clear or "pull" in clear):
+            first.append(_shifting(clear, where))
+            continue
+        if isinstance(clear, dict) and "bonk" in clear:
+            first.append(_bonking(clear, where))
+            continue
+        if isinstance(clear, dict) and "hop" in clear:
+            first.append(_hopping(clear, where))
+            continue
+        if isinstance(clear, dict) and "bomb" in clear:
+            if set(clear) != {"bomb"}:
+                raise GraphError(f"{where}: bomb takes only where Link puts the bomb down")
+            first.append(Bombing(_point(clear["bomb"], f"{where}'s bomb")))
+            continue
+        if isinstance(clear, dict) and "fight" in clear:
+            first.append(_fighting(clear, where))
+            continue
+        if isinstance(clear, dict) and "wait" in clear:
+            frames = clear["wait"]
+            if set(clear) != {"wait"} or not isinstance(frames, int) or frames <= 0:
+                raise GraphError(f"{where}: wait takes only a number of frames")
+            first.append(Waiting(frames))
+            continue
+        if isinstance(clear, dict) and "charge" in clear:
+            if clear != {"charge": []}:
+                raise GraphError(f"{where}: charge takes an empty list")
+            first.append(Charging())
+            continue
+        if isinstance(clear, dict) and "spin" in clear:
+            if set(clear) != {"spin"}:
+                raise GraphError(f"{where}: spin takes only where Link spins")
+            first.append(Spinning(_point(clear["spin"], f"{where}'s spin")))
+            continue
+        if isinstance(clear, dict) and "pass" in clear:
+            if clear != {"pass": []}:
+                raise GraphError(f"{where}: pass takes an empty list")
+            first.append(Passing())
+            continue
+        if isinstance(clear, dict) and "shelter" in clear:
+            spots, lanes = clear["shelter"], clear.get("lanes", [])
+            if (
+                not set(clear) <= {"shelter", "lanes"}
+                or not isinstance(spots, list)
+                or not spots
+                or not isinstance(lanes, list)
+                or not all(isinstance(lane, int) for lane in lanes)
+            ):
+                raise GraphError(
+                    f"{where}: shelter takes a list of the refuges, each [x, y], "
+                    "and lanes = the columns to walk along between them"
+                )
+            first.append(
+                Sheltering(tuple(_point(spot, f"{where}'s refuge") for spot in spots), tuple(lanes))
+            )
+            continue
+        if (
+            not isinstance(clear, dict)
+            or len(clear) != 1
+            or next(iter(clear)) not in ("lift", "cut", "unlock", "gate", "blast")
+        ):
+            raise GraphError(
+                f"{where}: each thing to do first is {{lift = [x, y]}}, {{cut = ...}}, "
+                "{unlock = door number}, {gate = [x, y]}, {blast = door number}, "
+                '{push = [x, y], to = "up"} or {pull = ...}, with far = pixels if need be, '
+                '{bonk = [x, y], to = "up"} or {hop = [x, y], to = "up"}, {bomb = [x, y]}, '
+                "{fight = [[x, y, width, height], ...]}, {shelter = [[x, y], ...]} "
+                "or {wait = frames}"
+            )
+        ((verb, block),) = clear.items()
+        if verb == "unlock":
+            if not isinstance(block, int):
+                raise GraphError(f"{where}: unlock takes the number of a door of the room")
+            first.append(Unlocking(slot=block))
+        elif verb == "blast":
+            if not isinstance(block, int):
+                raise GraphError(f"{where}: blast takes the number of a door of the room")
+            first.append(Breaking(block))
+        elif verb == "gate":
+            first.append(Unlocking(gate=_point(block, f"{where}'s gate")))
+        else:
+            first.append(Clear(_point(block, f"{where}'s {verb}"), cut=verb == "cut"))
+    return tuple(first)
+
+
 def _edge(raw: Mapping[str, Any]) -> Edge:
     try:
         source, target, by = raw["from"], raw["to"], raw["by"]
@@ -660,50 +824,7 @@ def _edge(raw: Mapping[str, Any]) -> Edge:
         raise GraphError(f"{where} has fields that are not known: {', '.join(sorted(unknown))}")
     if "side" in raw and raw["side"] not in _SIDES:
         raise GraphError(f"{where}: side must be one of {', '.join(_SIDES)}")
-    first: list[Step] = []
-    for clear in raw.get("first", []):
-        if isinstance(clear, dict) and ("push" in clear or "pull" in clear):
-            first.append(_shifting(clear, where))
-            continue
-        if isinstance(clear, dict) and "bonk" in clear:
-            first.append(_bonking(clear, where))
-            continue
-        if isinstance(clear, dict) and "hop" in clear:
-            first.append(_hopping(clear, where))
-            continue
-        if isinstance(clear, dict) and "bomb" in clear:
-            if set(clear) != {"bomb"}:
-                raise GraphError(f"{where}: bomb takes only where Link puts the bomb down")
-            first.append(Bombing(_point(clear["bomb"], f"{where}'s bomb")))
-            continue
-        if isinstance(clear, dict) and "fight" in clear:
-            first.append(_fighting(clear, where))
-            continue
-        if (
-            not isinstance(clear, dict)
-            or len(clear) != 1
-            or next(iter(clear)) not in ("lift", "cut", "unlock", "gate", "blast")
-        ):
-            raise GraphError(
-                f"{where}: each thing to do first is {{lift = [x, y]}}, {{cut = ...}}, "
-                "{unlock = door number}, {gate = [x, y]}, {blast = door number}, "
-                '{push = [x, y], to = "up"} or {pull = ...}, with far = pixels if need be, '
-                '{bonk = [x, y], to = "up"} or {hop = [x, y], to = "up"}, {bomb = [x, y]}, '
-                "or {fight = [[x, y, width, height], ...]}"
-            )
-        ((verb, block),) = clear.items()
-        if verb == "unlock":
-            if not isinstance(block, int):
-                raise GraphError(f"{where}: unlock takes the number of a door of the room")
-            first.append(Unlocking(slot=block))
-        elif verb == "blast":
-            if not isinstance(block, int):
-                raise GraphError(f"{where}: blast takes the number of a door of the room")
-            first.append(Breaking(block))
-        elif verb == "gate":
-            first.append(Unlocking(gate=_point(block, f"{where}'s gate")))
-        else:
-            first.append(Clear(_point(block, f"{where}'s {verb}"), cut=verb == "cut"))
+    first = parse_steps(raw.get("first", []), where)
     return Edge(
         source=source,
         target=target,
@@ -711,7 +832,7 @@ def _edge(raw: Mapping[str, Any]) -> Edge:
         slot=raw.get("slot"),
         side=_SIDES[raw["side"]] if "side" in raw else None,
         at=_point(raw["at"], f"{where}'s at") if "at" in raw else None,
-        first=tuple(first),
+        first=first,
         needs=_needs(raw.get("needs", []), f"{where}'s needs"),
         frames=int(raw.get("frames", DEFAULT_FRAMES)),
         checked=bool(raw.get("checked", False)),
@@ -746,21 +867,28 @@ def _bonking(raw: dict[str, Any], where: str) -> Bonking:
     return Bonking(_point(raw["bonk"], f"{where}'s bonk"), _SIDES[raw["to"]])
 
 
+def _is_box(box: object) -> bool:
+    return isinstance(box, list) and len(box) == 4 and all(isinstance(n, int) for n in box)
+
+
 def _fighting(raw: dict[str, Any], where: str) -> Fighting:
     areas = raw["fight"]
+    within = raw.get("within")
     if (
-        set(raw) != {"fight"}
+        not set(raw) <= {"fight", "within"}
         or not isinstance(areas, list)
-        or not all(
-            isinstance(box, list) and len(box) == 4 and all(isinstance(n, int) for n in box)
-            for box in areas
-        )
+        or not all(_is_box(box) for box in areas)
+        or (within is not None and not _is_box(within))
     ):
         raise GraphError(
             f"{where}: fight takes a list of the boxes Link fights from, "
-            "each [x, y, width, height], or an empty list for anywhere"
+            "each [x, y, width, height], or an empty list for anywhere; "
+            "and within = the box whose enemies are fought, if not all the room's"
         )
-    return Fighting(tuple((box[0], box[1], box[2], box[3]) for box in areas))
+    return Fighting(
+        tuple((box[0], box[1], box[2], box[3]) for box in areas),
+        None if within is None else (within[0], within[1], within[2], within[3]),
+    )
 
 
 def _hopping(raw: dict[str, Any], where: str) -> Hopping:
@@ -773,17 +901,18 @@ def _hopping(raw: dict[str, Any], where: str) -> Hopping:
 
 def _shifting(raw: dict[str, Any], where: str) -> Shifting:
     verb = "pull" if "pull" in raw else "push"
-    unknown = set(raw) - {verb, "to", "far"}
-    if unknown or raw.get("to") not in _SIDES:
+    unknown = set(raw) - {verb, "to", "far", "rest"}
+    if unknown or raw.get("to") not in _SIDES or not isinstance(raw.get("rest", True), bool):
         raise GraphError(
             f"{where}: {verb} takes where Link stands, to = one of {', '.join(_SIDES)}, "
-            "and far = pixels if need be"
+            "and far = pixels and rest = false if need be"
         )
     return Shifting(
         _point(raw[verb], f"{where}'s {verb}"),
         _SIDES[raw["to"]],
         pull=verb == "pull",
         far=int(raw.get("far", 8)),
+        rest=raw.get("rest", True),
     )
 
 

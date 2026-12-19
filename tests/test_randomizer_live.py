@@ -7,13 +7,12 @@ log (docs/locations.md).
 They are not in the repository, so with none there the test is skipped.
 """
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
 from alttp_bot import memory_map as mm
-from alttp_bot.bridge import Bridge
 from alttp_bot.collect import SIGHTS, SWITCHES, Collecting, Progress, collect, place_targets
 from alttp_bot.config import load_config
 from alttp_bot.control import step
@@ -57,32 +56,6 @@ GATE_SEEDS = [
     pytest.param(seed, id=_code(seed), marks=[pytest.mark.gate] if seed == GATE_SEED else [])
     for seed in SEEDS
 ]
-
-
-@pytest.fixture
-def on_seed(bridge: Bridge) -> Iterator[Callable[[Path], BizHawkEmulator]]:
-    """Load a seed in BizHawk, with its save data emptied. The seed's save data is
-    put back afterwards, and then the configured ROM.
-
-    The save data is the seed's own: it is read after the seed is loaded and
-    written back before the ROM is changed, or BizHawk would keep the wrong one.
-    """
-    kept: bytes | None = None
-
-    def load(seed: Path) -> BizHawkEmulator:
-        nonlocal kept
-        bridge.open_rom(seed)
-        emulator = BizHawkEmulator(bridge)
-        kept = emulator.read_save()
-        emulator.write_save(bytes(len(kept)))
-        return emulator
-
-    try:
-        yield load
-    finally:
-        if kept is not None:
-            BizHawkEmulator(bridge).write_save(kept)
-        bridge.open_rom(load_config().rom_path)
 
 
 @pytest.mark.skipif(not SEEDS, reason="no randomizer seeds in the seeds folder")

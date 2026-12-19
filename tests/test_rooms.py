@@ -273,6 +273,19 @@ def test_reading_a_room_with_everything() -> None:
     assert "switch   : tile 24 at (2288,8512)" in text
 
 
+def test_a_big_chest_is_known_by_its_tiles_without_its_mark() -> None:
+    """Issue 29: the Eastern Palace's big chest has no mark in the chest list on
+    some seeds. Its tiles go on 16 pixels right of its corner; a small chest's
+    neighbour, if any, is a chest of another slot, with tiles of another type."""
+    memory, _ = dungeon_room()
+    wide = {(10 + dx, 20 + dy): 0x58 for dx in range(4) for dy in range(3)}
+    room = read_room(memory, HOUSE, grid(wide))  # type: ignore[arg-type]
+    assert next((c.slot, c.big, c.box[2:]) for c in room.chests) == (0, True, (32, 24))
+    beside = {(10, 20): 0x58, (10, 21): 0x58, (12, 20): 0x59, (12, 21): 0x59}
+    room = read_room(memory, HOUSE, grid(beside))  # type: ignore[arg-type]
+    assert next((c.slot, c.big) for c in room.chests) == (0, False)
+
+
 def test_room_flags() -> None:
     flags = RoomFlags(0x8C2F)
     assert flags.quadrants == 0xF and flags.visited

@@ -16,7 +16,16 @@ from alttp_bot.gamestate import (
     Plane,
     Position,
 )
-from dumps import CHEST_TEXT_VALUES, HOUSE, HOUSE_VALUES, OUTSIDE_VALUES, memory, state, wram
+from dumps import (
+    CHEST_TEXT_VALUES,
+    GUARD_VALUES,
+    HOUSE,
+    HOUSE_VALUES,
+    OUTSIDE_VALUES,
+    memory,
+    state,
+    wram,
+)
 from toy import ToyEmulator
 
 
@@ -39,6 +48,13 @@ def test_link_in_his_house() -> None:
     assert HOUSE.room.chest_opened(0) is False
     assert HOUSE.inventory.keys is None
     assert HOUSE.inventory.owned == {}
+
+
+def test_a_sprite_that_cannot_be_hurt_now_is_guarded() -> None:
+    """Issue 29: an eyegore with its eye shut has bit 0x40 of SPR0PROPA set."""
+    values = {**GUARD_VALUES, mm.SPRITE_GUARD.at(2): mm.SPRITE_GUARDED | 0x01}
+    sprites = {sprite.slot: sprite for sprite in GameState.parse(memory(values)).sprites}
+    assert (sprites[1].guarded, sprites[2].guarded) == (False, True)
 
 
 def test_helpers() -> None:
@@ -145,7 +161,7 @@ def test_built_from_one_batched_read() -> None:
 
     # The blocks are few and small, and hold every entry the state is built from.
     assert len(STATE_RANGES) < len(STATE_ENTRIES) / 3
-    assert sum(length for _, length in STATE_RANGES) < 880
+    assert sum(length for _, length in STATE_RANGES) < 900
     view = mm.MemoryView.blank(STATE_RANGES)
     for entry in STATE_ENTRIES:
         view.raw(entry)

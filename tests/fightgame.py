@@ -30,6 +30,9 @@ ARROW = 0x1B
 RECOIL, SAFE = 8, 20  # frames an enemy is thrown back for, and is safe from the next hit for
 
 
+_OPEN = 120  # frames an eyegore's eye stays open once Link has come near
+
+
 @dataclass
 class Enemy:
     slot: int
@@ -45,6 +48,11 @@ class Enemy:
     fly: tuple[float, float] | None = None
     """For a thrown thing: pixels a frame it flies, right and down, whatever Link does.
     The sword does nothing to it, and a wall is the end of it."""
+    eye: int = 0
+    """For an eyegore: how near Link must come for its eye to open. It stays open
+    `awake` frames after he was last that near. Shut, it is guarded and no
+    arrow hurts it."""
+    awake: int = 0
 
     @property
     def box(self) -> Box:
@@ -170,8 +178,20 @@ class FightGame(WalkGame):
                 self.frozen, self.safe = 16, 60
                 self._walk(round(12 * dx / far), round(12 * dy / far))
 
+    def guarded(self, enemy: Enemy) -> bool:
+        """An eyegore whose eye is shut: Link has not been near it for a while."""
+        return enemy.eye > 0 and enemy.awake == 0
+
+    def _wake(self) -> None:
+        for enemy in self.enemies:
+            if max(abs(self.px - enemy.x), abs(self.py - enemy.y)) <= enemy.eye:
+                enemy.awake = _OPEN
+            elif enemy.awake:
+                enemy.awake -= 1
+
     def _report(self) -> None:
         self.enemies = [enemy for enemy in self.enemies if enemy.health > 0]
+        self._wake()
         values: dict[mm.Entry, int] = {mm.HEALTH: max(self.health, 0)}
         for slot in range(8):
             values.update(sprite(slot, 0, 0, 0, state=0))
@@ -190,6 +210,7 @@ class FightGame(WalkGame):
             )
             values[mm.SPRITE_RECOIL.at(enemy.slot)] = enemy.recoil
             values[mm.SPRITE_DAMAGE_TIMER.at(enemy.slot)] = enemy.safe
+            values[mm.SPRITE_GUARD.at(enemy.slot)] = mm.SPRITE_GUARDED * self.guarded(enemy)
         step = 0
         if self.spin:
             step = 0x90

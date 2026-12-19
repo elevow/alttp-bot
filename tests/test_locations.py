@@ -10,7 +10,7 @@ import pytest
 from alttp_bot import memory_map as mm
 from alttp_bot.castle import CASTLE_CHECKS, ESCAPE_CHECKS, SANCTUARY_CHEST
 from alttp_bot.config import load_config
-from alttp_bot.emulator import Emulator
+from alttp_bot.emulator import Button, Emulator
 from alttp_bot.itemids import ITEM_IDS, ITEM_NAMES, ids_of, item_name
 from alttp_bot.locations import (
     HOW,
@@ -27,7 +27,7 @@ from alttp_bot.locations import (
     spoiler_for,
 )
 from alttp_bot.opening import OPENING_CHECKS, Check, Find
-from alttp_bot.world import load_graph
+from alttp_bot.world import Clear, Fighting, Shifting, load_graph
 
 LOCATIONS = load_locations()
 NAMED = by_name(LOCATIONS)
@@ -147,12 +147,30 @@ def test_a_chest_is_marked_by_its_slots_bit() -> None:
         ('kind = "standing"\nflag = ["npc", 1]\nperson = 0x75', "only someone to talk to"),
         ('kind = "npc"\nflag = ["npc", 1]\nfaces = "north"', "faces is for someone"),
         ('kind = "standing"\nflag = ["npc", 1]\nfaces = "up"', "faces is for someone"),
+        ('kind = "npc"\nflag = ["npc", 1]\nfirst = [{fight = []}]', "only a chest has"),
+        (
+            'kind = "chest"\nchest = 0\nroom = 5\nflag = ["room", 5, 0x10]\nfirst = [{wait = 0}]',
+            "wait takes only",
+        ),
     ],
 )
 def test_a_table_that_is_wrong_is_refused(entry: str, problem: str) -> None:
     text = f'[[locations]]\nname = "X"\narea = "Y"\naddress = 1\n{entry}\n'
     with pytest.raises(LocationError, match=problem):
         parse_locations(text)
+
+
+def test_the_big_key_chest_of_the_eastern_palace_is_opened_after_its_puzzle() -> None:
+    """Issue 29: the chest shows once the room's enemies are dead and Link stands on
+    the switch under the room's middle pot."""
+    chest = by_name(load_locations())["Eastern Palace - Big Key Chest"]
+    check = chest.check()
+    assert check is not None and check.region == "palace_big_key"
+    assert check.first == (
+        Fighting(),
+        Clear((4480, 5840)),
+        Shifting((4480, 5880), Button.UP, far=48),
+    )
 
 
 def test_item_names_go_both_ways() -> None:

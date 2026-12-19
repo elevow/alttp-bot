@@ -22,7 +22,7 @@ from alttp_bot import memory_map as mm
 from alttp_bot.emulator import Emulator
 from alttp_bot.itemids import ids_of, item_name
 from alttp_bot.opening import Check, Find
-from alttp_bot.world import WorldGraph
+from alttp_bot.world import GraphError, Step, WorldGraph, parse_steps
 
 KINDS = (
     "chest",
@@ -117,13 +117,16 @@ class Location:
     them: up, down, left or right."""
     price: int = 0
     """The rupees it costs, for something bought."""
+    first: tuple[Step, ...] = ()
+    """For a chest, what to do in its room before it shows, written as an edge's
+    `first` is: as in the Eastern Palace's big key room."""
 
     def check(self) -> Check | None:
         """The check the bot makes here, if it can make one yet."""
         if self.region is None:
             return None
         if self.kind in ("chest", "big_chest"):
-            return Check(self.region, chest=self.chest)
+            return Check(self.region, chest=self.chest, first=self.first)
         if self.kind == "npc":
             return Check(self.region, person=self.person, stands=self.stands, faces=self.faces)
         if self.kind == "standing":
@@ -176,6 +179,7 @@ _FIELDS = {
     "stands",
     "faces",
     "price",
+    "first",
 }
 
 _FACES = ("up", "down", "left", "right")
@@ -194,6 +198,12 @@ def parse_locations(text: str) -> tuple[Location, ...]:
         chest = entry.get("chest")
         if (chest is not None) != (entry["kind"] in ("chest", "big_chest")):
             raise LocationError(f"{where}: a chest has a slot, and nothing else has")
+        if "first" in entry and chest is None:
+            raise LocationError(f"{where}: only a chest has things to do first")
+        try:
+            first = parse_steps(entry.get("first", []), where)
+        except GraphError as error:
+            raise LocationError(str(error)) from None
         location = Location(
             name=entry["name"],
             area=entry["area"],
@@ -208,6 +218,7 @@ def parse_locations(text: str) -> tuple[Location, ...]:
             stands=tuple(entry["stands"]) if "stands" in entry else None,
             faces=entry.get("faces"),
             price=entry.get("price", 0),
+            first=first,
         )
         if location.faces is not None and (location.kind != "npc" or location.faces not in _FACES):
             raise LocationError(

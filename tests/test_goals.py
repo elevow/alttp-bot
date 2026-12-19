@@ -9,7 +9,7 @@ import pytest
 
 from alttp_bot import goals
 from alttp_bot.emulator import Button
-from alttp_bot.gamestate import Plane, Position, Screen
+from alttp_bot.gamestate import GameState, Plane, Position, Screen
 from alttp_bot.goals import (
     Act,
     Checkpoints,
@@ -27,13 +27,13 @@ from alttp_bot.goals import (
     pot_below,
     pursue,
 )
-from alttp_bot.interact import OpenChest
+from alttp_bot.interact import Lift, OpenChest, Shift
 from alttp_bot.rooms import Chest, ObjectKind, RoomFlags, RoomObject, RoomObjects
 from alttp_bot.runlog import Trace
 from alttp_bot.states import StateLibrary
-from alttp_bot.tactics import Pass
+from alttp_bot.tactics import Battle, Pass
 from alttp_bot.tiles import TileReader
-from alttp_bot.world import WorldGraph, load_graph
+from alttp_bot.world import Clear, Fighting, Shifting, Waiting, WorldGraph, load_graph
 from fightgame import Enemy
 from goalgame import CELLAR, HOUSE, GoalGame, Tiles
 from test_combat import ARENA
@@ -338,6 +338,35 @@ def test_tasks_one_after_another_end_with_the_first_that_fails() -> None:
     assert stopped.done and stopped.problem == "it broke"
 
 
+def test_a_task_made_later_is_made_on_its_first_frame() -> None:
+    look = cast(Look, None)
+    made: list[int] = []
+
+    def make(seen: Look) -> Task:
+        made.append(1)
+        return Wait(2)
+
+    later = Then(Wait(1), goals.Later(make))
+    later.update(look)
+    assert made == []  # the chest it stands for may not have shown yet
+    later.update(look)
+    later.update(look)
+    assert made == [1] and later.done and later.problem is None
+
+
+def test_the_steps_the_graph_names_before_a_check_are_tasks() -> None:
+    lift = goals.step_task(Clear((4480, 5840)))
+    assert isinstance(lift, Act) and isinstance(lift.doing, Lift)
+    assert lift.doing.block == (4480, 5840) and lift.doing.gone  # lifted for health is fine
+    push = goals.step_task(Shifting((4480, 5880), Button.UP, far=48))
+    assert isinstance(push, Act) and isinstance(push.doing, Shift)
+    assert (push.doing.far, push.doing.pull) == (48, False)
+    fight = goals.step_task(Fighting())
+    assert isinstance(fight, Act) and isinstance(fight.doing, Battle)
+    with pytest.raises(ValueError, match="Waiting is not done in a room"):
+        goals.step_task(Waiting(10))
+
+
 def test_a_pot_below_a_chest_is_the_one_in_the_way() -> None:
     # The tavern's back room: pots above and below the chest, which opens from below.
     def where(x: int, y: int) -> Position:
@@ -493,6 +522,22 @@ def test_an_enemy_far_off_but_in_the_only_way_is_fought() -> None:
     assert kinds(executor, "interrupt")[0].endswith("which is in the only way")
     assert executor.log[0][0] == 1 and executor.log[1][1] == "interrupt"
     assert executor.log[1][0] < 20  # from where he stood: he did not walk up to it first
+    assert max(abs(game.px - end[0]), abs(game.py - end[1])) <= 4
+
+
+def test_a_sleeping_armos_in_the_only_way_is_gone_up_to_and_fought() -> None:
+    # Asleep it cannot be hurt and never moves, so waiting for it is no good: walked
+    # into, it wakes, and then the sword works on it.
+    start, end = at(1, 1), at(22, 1)
+    spot = at(14, 1)
+    armos = Enemy(0, spot[0], spot[1] + 8, speed=0, kind=0x51, eye=16)
+    game = GoalGame(CORRIDOR, start, [armos])
+    game.step()
+    assert GameState.read(game).enemies[0].guarded
+    executor = Executor(walk_to(end, "go"), kit(game))
+    run(game, executor)
+    assert executor.problem is None and game.enemies == []
+    assert kinds(executor, "interrupt")[0] == "fight the armos statue, which is in the only way"
     assert max(abs(game.px - end[0]), abs(game.py - end[1])) <= 4
 
 

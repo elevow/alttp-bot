@@ -19,16 +19,23 @@ from dataclasses import dataclass
 from alttp_bot import memory_map as mm
 from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
-from alttp_bot.gamestate import Facing, GameState, Screen, Sprite
+from alttp_bot.gamestate import MAX_MAGIC, MAX_RUPEES, Facing, GameState, Screen, Sprite
 from alttp_bot.movement import BUTTON, OPPOSITE, VECTOR, Outcome, Point, Turner
 from alttp_bot.pathfinding import Navigator, Reach, Spot, plain_grid, sprite_boxes
 from alttp_bot.rooms import Chest, Door, DoorKind, Side, Switch
+from alttp_bot.threat import Threat, Wary, body, refuge
+from alttp_bot.threat import gap as apart
 from alttp_bot.tiles import TILE, Terrain, TileGrid, TileReader, terrain
 from alttp_bot.transitions import beside
 
 type Box = tuple[int, int, int, int]
 
 _TAP = (2, 6)  # a text box wants A pressed for 2 frames, then let go for 6
+_CLEAR = 4  # pixels a moving thing must keep from Link's body while he acts
+_DRIFT = 8  # frames ahead for each further pixel kept from a moving thing's guessed path
+_LET_PASS = 240  # frames, at most, of waiting at the spot for things to go by
+_AT = 2  # pixels from the spot that count as standing at it
+_FAST = 1.0  # pixels a frame that a thing moves to be waited for: an anti-fairy, not an eyegore
 _STEADY = 5  # frames of being in control that count as the game having let go
 _SIGN = 0x54  # the tile type of a sign; the other liftable types are bushes and rocks
 
@@ -84,6 +91,15 @@ class Action:
         """Whether the walk to the spot keeps off sprites. A set way does not."""
         self._talked = 0
         self._steady = 0
+        self.watch: Wary | None = Wary()
+        """What watches for things moving round the room that would cross the spot
+        while Link stands there acting: he keeps out of their way until they have
+        gone by. An anti-fairy bouncing round a room hits him as he stands to push
+        a block. None does not watch."""
+        self.stepped = 0
+        """Times Link went out of the way of something before acting."""
+        self._aside = False
+        self._let_pass = 0
 
     # --- for the classes below ---
 
@@ -120,13 +136,23 @@ class Action:
             self._navigator = Navigator(self._spot.point, self._spot.layer)
             self._turner = Turner(self._spot.facing)
         assert self._navigator is not None and self._turner is not None
+        if self._aside:
+            coming = self._coming(state)
+            if coming is not None and grid is not None:
+                return self._keep_away(state, grid, coming)
+            # It has gone by: back to the spot, and turned to face it again.
+            self._aside = False
+            self._navigator = Navigator(self._spot.point, self._spot.layer)
+            self._turner = Turner(self._spot.facing)
         if not self._navigator.done:
             boxes = sprite_boxes(state) if grid is not None and self._avoid else ()
-            buttons = self._navigator.update(state, grid, boxes)
+            field = self.watch.field if self.watch is not None else ()
+            buttons = self._navigator.update(state, grid, boxes, field)
             self.reread = self._navigator.reread
             self.reason = f"going to {self.what}: {self._navigator.reason}"
             if not self._navigator.done:
-                return buttons
+                # On the way, out of the way of what comes at him, as a walk past enemies is.
+                return self.watch.steer(state, grid, buttons) if self.watch is not None else buttons
             if self._navigator.outcome is not Outcome.ARRIVED:
                 return self._fail(f"did not get to {self.what}: {self._navigator.reason}")
         if not self._turner.done:
@@ -138,7 +164,60 @@ class Action:
                 return buttons
             if not self._turner.turned:
                 return self._fail(f"could not turn to face {self.what}")
+        link, spot = state.link, self._spot.point
+        if abs(link.x - spot[0]) > _AT or abs(link.y - spot[1]) > _AT:
+            # Part way through already, as a push that a shutter stopped for a
+            # moment: going back to the spot would undo it, or press a switch twice.
+            return None
+        coming = self._coming(state)
+        if coming is not None and grid is not None:
+            self.stepped += 1
+            self._aside = True
+            return self._keep_away(state, grid, coming)
         return None
+
+    committed = 90
+    """Frames Link stands at the spot and cannot step aside, once he acts: the
+    lift and the throw of a pot, as long as it takes to push a block."""
+
+    def _coming(self, state: GameState) -> Threat | None:
+        """Something moving that will cross the spot while Link is busy there, if
+        it goes on straight, or off the walls as an anti-fairy does. That is a
+        guess, so after `_LET_PASS` frames of keeping away he acts all the same."""
+        if self.watch is None or self._spot is None or self._let_pass >= _LET_PASS:
+            return None
+        mine = body(*self._spot.point)
+        for threat in self.watch.threats:
+            if threat.speed < _FAST:
+                continue  # what keeps still or plods is the path-finder's to walk round
+            for frame in range(0, self.committed, 4):
+                # The further ahead, the less sure the guess: more room is left.
+                if apart(mine, threat.at(frame)) <= _CLEAR + frame // _DRIFT:
+                    return threat
+        return None
+
+    def _keep_away(self, state: GameState, grid: TileGrid, coming: Threat) -> Button:
+        """A step toward somewhere out of the line of what is coming, or none there."""
+        self._let_pass += 1
+        self.reason = f"keeping out of the way of the {coming.name} until it goes by"
+        link = state.link
+        if not state.can_act:
+            return Button.NONE
+        layer = min(link.layer, 1)
+        # Not over a switch: a toggle would flip the shutters it is there for,
+        # as the one by the Eastern Palace's dark room doorway.
+        spot = refuge(
+            link, grid, [coming], layer, (0, 0), lambda a, b: _over_switch(grid, a, b, layer)
+        )
+        if spot is None:
+            return Button.NONE
+        dx, dy = spot[0] - link.x, spot[1] - link.y
+        buttons = Button.NONE
+        if dx:
+            buttons |= Button.RIGHT if dx > 0 else Button.LEFT
+        if dy:
+            buttons |= Button.DOWN if dy > 0 else Button.UP
+        return buttons
 
     def _tap(self) -> Button:
         """A press past a text box: A for 2 frames in every 8."""
@@ -166,11 +245,30 @@ class Action:
         self.frames += 1
         if self._before is None:
             self._before = state
+        if self.watch is not None:
+            self.watch.look(state, grid)
         if state.screen in (Screen.DYING, Screen.GAME_OVER):
             return self._fail("Link died")
         if self.frames > self.timeout:
             return self._fail(f"{self.reason}: not done after {self.timeout} frames")
         return self._act(state, grid)
+
+
+def _over_switch(grid: TileGrid, here: Point, there: Point, layer: int) -> bool:
+    """Whether Link's feet go over a floor switch walking straight from one spot
+    to another, the one he is on left out: the game presses it as he comes onto it."""
+    steps = max(abs(there[0] - here[0]), abs(there[1] - here[1]), 1)
+    start = {(here[0] + dx) // TILE for dx in (0, 15)}, {(here[1] + dy) // TILE for dy in (8, 15)}
+    for done in range(0, steps + 1, 2):
+        x = here[0] + (there[0] - here[0]) * done // steps
+        y = here[1] + (there[1] - here[1]) * done // steps
+        for fx in (x, x + 15):
+            for fy in (y + 8, y + 15):
+                if fx // TILE in start[0] and fy // TILE in start[1]:
+                    continue
+                if terrain(grid.type_at(fx, fy, layer)) is Terrain.SWITCH:
+                    return True
+    return False
 
 
 def _sides(box: Box, reach: Reach, layer: int, only: Facing | None = None) -> Spot | None:
@@ -313,8 +411,11 @@ class Lift(Action):
     it is cut with the sword instead, which only a bush allows. With `throw`
     off Link is left holding it. `under` says what was there: the pickups that
     appeared and what the ground is now. A thing that did not come up ends
-    with a problem.
+    with a problem. With `gone`, a thing lifted already is done with, and
+    `lifted` stays False: Link may have lifted it for health on the way.
     """
+
+    committed = 120  # the lift, the throw and the look at what was under it
 
     def __init__(
         self,
@@ -325,11 +426,13 @@ class Lift(Action):
         throw: bool = True,
         facing: Facing | None = None,
         name: str = "",
+        gone: bool = False,
     ) -> None:
         super().__init__()
         self.block = block
         self.layer = layer
         self.cut = cut
+        self.gone = gone
         self.throw = throw
         self.facing = facing
         self.what = name or f"the thing at ({block[0]},{block[1]})"
@@ -365,6 +468,8 @@ class Lift(Action):
                 self._tile = self._tile_at(grid)
                 if terrain(self._tile) not in (Terrain.LIFTABLE, Terrain.MOVABLE):
                     kind = terrain(self._tile).value
+                    if self.gone:
+                        return self._finish(state, f"{self.what} is gone already")
                     return self._fail(f"there is nothing to lift at {self.block}: it is {kind}")
             if self.cut and "sword" not in state.inventory.owned:
                 return self._fail("Link has no sword to cut with")
@@ -516,12 +621,16 @@ class Shift(Action):
 
     timeout = 1800
 
-    def __init__(self, at: Point, way: Facing, pull: bool = False, far: int = 8) -> None:
+    def __init__(
+        self, at: Point, way: Facing, pull: bool = False, far: int = 8, rest: bool = True
+    ) -> None:
         super().__init__()
         self.at = at
         self.way = way
         self.pull = pull
         self.far = far
+        self.rest = rest
+        self.committed = 30 + 2 * far  # a push starts slow, then a pixel each 2 frames
         verb = "pulling" if pull else "pushing"
         self.what = f"{verb} {way.name.lower()} from ({at[0]},{at[1]})"
         self._best = 0
@@ -546,7 +655,7 @@ class Shift(Action):
         if along >= self.far or self._resting:
             self._resting += 1
             self.reason = "letting what moved come to rest"
-            if self._resting < _SETTLE:
+            if self.rest and self._resting < _SETTLE:
                 return Button.NONE
             self.reread = True
             return self._finish(state, f"done {self.what}")
@@ -939,7 +1048,9 @@ class Drops(Action):
         found = [
             sprite
             for sprite in pickups(state)
-            if (sprite.slot, sprite.kind) not in self._skip and sprite.kind not in self.ignore
+            if (sprite.slot, sprite.kind) not in self._skip
+            and sprite.kind not in self.ignore
+            and useful(state, sprite.kind)
         ]
         if found:
             self._quiet = 0
@@ -996,6 +1107,32 @@ def over(reach: Reach, box: Box, layer: int, clear: Sequence[Box] = ()) -> Point
         ):
             return (px, py)
     return found[0] if found else None
+
+
+_HEART, _RUPEES, _BOMBS, _MAGIC, _ARROWS = (
+    {0xD8},
+    {0xD9, 0xDA, 0xDB},
+    {0xDC, 0xDD, 0xDE},
+    {0xDF, 0xE0},
+    {0xE1, 0xE2},
+)
+
+
+def useful(state: GameState, kind: int) -> bool:
+    """Whether picking a thing up adds anything: a heart not at full health,
+    arrows not at as many as Link can carry, and so on. A key always is."""
+    bag, link = state.inventory, state.link
+    if kind in _HEART:
+        return link.health < link.max_health
+    if kind in _RUPEES:
+        return bag.rupees < MAX_RUPEES
+    if kind in _BOMBS:
+        return bag.level("bombs") < bag.max_bombs
+    if kind in _MAGIC:
+        return bag.magic < MAX_MAGIC
+    if kind in _ARROWS:
+        return bag.arrows < bag.max_arrows
+    return True
 
 
 def pickups(state: GameState) -> list[Sprite]:

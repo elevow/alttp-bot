@@ -67,6 +67,8 @@ STATE_ENTRIES: tuple[mm.Entry, ...] = (
     mm.MAGIC,
     mm.KEYS,
     mm.ARROWS,
+    mm.BOMB_UPGRADES,
+    mm.ARROW_UPGRADES,
     mm.PENDANTS,
     mm.CRYSTALS,
     mm.PROGRESS,
@@ -89,6 +91,7 @@ STATE_ENTRIES: tuple[mm.Entry, ...] = (
     mm.SPRITE_HEALTH,
     mm.SPRITE_RECOIL,
     mm.SPRITE_DAMAGE_TIMER,
+    mm.SPRITE_GUARD,
     mm.SPRITE_STEP,
     mm.SPRITE_PROBE,
     mm.SPRITE_FACING,
@@ -338,6 +341,11 @@ class Location:
         return f"room {self.room:04X}" if self.indoors else f"overworld {self.screen:02X}"
 
 
+BASE_BOMBS, BASE_ARROWS = 10, 30  # what Link can carry before any upgrade
+MAX_MAGIC = 128
+MAX_RUPEES = 999
+
+
 @dataclass(frozen=True)
 class Inventory:
     slots: tuple[int, ...]
@@ -354,6 +362,16 @@ class Inventory:
     """Whether Link holds the big key of the dungeon he is in."""
     heart_pieces: int = 0
     """Pieces toward the next heart, 0 to 3: the fourth makes a heart and goes."""
+    bomb_upgrades: int = 0
+    arrow_upgrades: int = 0
+
+    @property
+    def max_bombs(self) -> int:
+        return BASE_BOMBS + self.bomb_upgrades
+
+    @property
+    def max_arrows(self) -> int:
+        return BASE_ARROWS + self.arrow_upgrades
 
     def level(self, item: str) -> int:
         """What the game stores for an item: 0 for none, else its level or count."""
@@ -434,6 +452,8 @@ class Sprite:
     """Counts down while it is knocked back."""
     damage_timer: int = 0
     """Counts down after it is hit."""
+    guarded: bool = False
+    """Nothing can hurt it now, as an eyegore with its eye shut."""
     probe: bool = False
     """An unseen thing a guard sends out to look for Link. It does no harm."""
     facing: Facing | None = None
@@ -517,7 +537,7 @@ def _sprites(memory: mm.MemoryView, plane: Plane) -> tuple[Sprite, ...]:
     recoil, damage = table(mm.SPRITE_RECOIL), table(mm.SPRITE_DAMAGE_TIMER)
     probes, faces = table(mm.SPRITE_PROBE), table(mm.SPRITE_FACING)
     steps, timers = table(mm.SPRITE_STEP), table(mm.SPRITE_TIMER)
-    poses = table(mm.SPRITE_POSE)
+    poses, guards = table(mm.SPRITE_POSE), table(mm.SPRITE_GUARD)
     return tuple(
         Sprite(
             slot=slot,
@@ -531,6 +551,7 @@ def _sprites(memory: mm.MemoryView, plane: Plane) -> tuple[Sprite, ...]:
             shape=collision[slot] & 0x1F,
             recoil=recoil[slot],
             damage_timer=damage[slot],
+            guarded=guards[slot] & mm.SPRITE_GUARDED != 0,
             probe=kinds[slot] in mm.GUARDS_WITH_PROBES and probes[slot] != 0,
             facing=(
                 Facing(mm.SPRITE_FACES[faces[slot]])
@@ -656,6 +677,8 @@ class GameState:
                 pendants=value(mm.PENDANTS),
                 crystals=value(mm.CRYSTALS),
                 heart_pieces=value(mm.HEART_PIECES),
+                bomb_upgrades=value(mm.BOMB_UPGRADES),
+                arrow_upgrades=value(mm.ARROW_UPGRADES),
                 big_key=dungeon != mm.NO_DUNGEON
                 and dungeon % 2 == 0
                 and value(mm.BIG_KEYS) & mm.dungeon_bit(dungeon) != 0,

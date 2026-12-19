@@ -106,8 +106,8 @@ def blocker(
     # Standing inside one of those boxes already, there is no plan to be had. Leave it out.
     mine = body(link.x, link.y)
     apart = [box for box in solid if gap(mine, box) > 0]
-    round_ = NavGrid(grid, obstacles=apart).plan(start, goal, goal_layer)
-    if round_ is not None and round_.frames <= free.frames * _ROUND[0] + _ROUND[1]:
+    longest = free.frames * _ROUND[0] + _ROUND[1]
+    if NavGrid(grid, obstacles=apart).plan(start, goal, goal_layer, limit=longest) is not None:
         return None
     here = (link.x, link.y)
     on_way = [
@@ -339,10 +339,11 @@ class Forager:
 
 
 _EDGE = 24  # pixels from the edge of the room that getting clear keeps away from
+_SAFEST = 240  # frames of walking within which getting clear looks for the safest place
 
 
 def safest(
-    reach: Reach, link: Link, threats: Sequence[Threat], within: float = 240
+    reach: Reach, link: Link, threats: Sequence[Threat], within: float = _SAFEST
 ) -> Point | None:
     """The place Link can walk to, in a few seconds, that is furthest from every enemy.
 
@@ -358,11 +359,8 @@ def safest(
     left, top = grid.x + _EDGE, grid.y + _EDGE
     right, bottom = grid.x + grid.width * TILE - _EDGE, grid.y + grid.height * TILE - _EDGE
     best: tuple[float, Point] | None = None
-    for x, y in reach.points(layer):
+    for (x, y), frames in reach.within(within, layer):
         if not (left <= x and x + 16 <= right and top <= y + 8 and y + 24 <= bottom):
-            continue
-        frames = reach.frames_to(x, y, layer)
-        if frames is None or frames > within:
             continue
         mine = body(x, y)
         apart = min(gap(mine, threat.at(frames / 2)) for threat in threats)
@@ -404,8 +402,10 @@ class Retreat:
             return Button.NONE
         stale = self._navigator is None or self._navigator.done
         if stale or self.frames - self._chosen >= self.again:
-            reach = NavGrid(grid, danger=self.wary.field).reach((link.x, link.y, link.layer))
-            spot = safest(reach, link, threats)
+            # Only a few seconds' walk is looked at: outdoors the whole area is huge.
+            start = (link.x, link.y, link.layer)
+            reach = NavGrid(grid, danger=self.wary.field).reach(start, limit=_SAFEST)
+            spot = safest(reach, link, threats, _SAFEST)
             self._chosen = self.frames
             if spot is None:
                 self._navigator = None
@@ -597,7 +597,7 @@ class Careful:
         if self.done:
             return Button.NONE
         self.frames += 1
-        self.wary.look(state)
+        self.wary.look(state, grid)
         for sprite in state.enemies:
             self._kinds[sprite.slot] = sprite.kind
         if state.screen in (Screen.DYING, Screen.GAME_OVER):

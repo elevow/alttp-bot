@@ -30,6 +30,7 @@ from alttp_bot.goals import (
     Task,
     clear_room,
     go_to,
+    lift_pot,
     open_chest,
     pick_up,
     pull_switch,
@@ -42,6 +43,7 @@ from alttp_bot.itemids import ITEM_IDS, item_name
 from alttp_bot.runlog import Trace
 from alttp_bot.screens import Boot, CreateFile, GetUp, LeaveTitle, StartFile, Step, in_game
 from alttp_bot.world import Blocked, WorldGraph, having
+from alttp_bot.world import Step as FirstStep
 
 # --- the screens before the game, as goals ---
 
@@ -163,10 +165,17 @@ class Check:
     """For a talk, the way Link faces to talk, for someone who speaks only from one side."""
     pull: bool = False
     """Pull the room's lever, as the dam's that opens the floodgate."""
+    pot: tuple[int, int] | None = None
+    """Lift the pot at this spot and pick up what was under it, as the key in a
+    pot of the Eastern Palace's dark room."""
+    first: tuple[FirstStep, ...] = ()
+    """For a chest, what to do in the room before it shows (see `open_chest`)."""
 
     def goal(self, graph: WorldGraph) -> Goal:
         if self.chest is not None:
-            return open_chest(graph, self.region, self.chest)
+            return open_chest(graph, self.region, self.chest, first=self.first)
+        if self.pot is not None:
+            return lift_pot(graph, self.region, self.pot)
         if self.see:
             return see_item(graph, self.region)
         if self.fight:

@@ -26,6 +26,7 @@ from alttp_bot.interact import (
     do,
     liftables,
     pickups,
+    useful,
 )
 from alttp_bot.items import Hop
 from alttp_bot.rooms import Side
@@ -35,6 +36,8 @@ from fightgame import Enemy
 from test_combat import ARENA
 from test_pathfinding import X0, Y0, at
 from thinggame import BLOCK, BUSH, DOORWAY, FLOOR, ThingGame
+
+ANTIFAIRY = 0x15
 
 START = at(19, 14)
 # Two rooms with a wall between them, and a gap in the wall for a door two tiles wide.
@@ -183,12 +186,46 @@ def test_a_pot_with_nothing_under_it_and_one_kept_in_hand() -> None:
     assert game.carrying
 
 
+def test_link_keeps_out_of_the_way_of_what_will_cross_the_spot_before_he_lifts() -> None:
+    """Issue 29: anti-fairies hit Link as he stood to lift a pot or push a block in
+    the Eastern Palace, and he has no way to step aside once he has begun."""
+    spot = (2144, 8264)  # where he stands to lift the pot at (10, 10)
+    for start in range(0, 120, 20):
+        flier = Enemy(0, spot[0] + 100 + start, spot[1], kind=ANTIFAIRY, fly=(-1.0, 0.0))
+        game = ThingGame(ARENA, START, [flier])
+        game.put("pot", 10, 10)
+        action = Lift(corner(10, 10))
+        play(game, action)
+        assert action.lifted and game.health == 24, start
+
+    flier = Enemy(0, spot[0] + 100, spot[1], kind=ANTIFAIRY, fly=(-1.0, 0.0))
+    game = ThingGame(ARENA, START, [flier])
+    game.put("pot", 10, 10)
+    action = Lift(corner(10, 10))
+    reasons = play(game, action)
+    assert action.stepped == 1
+    assert "keeping out of the way of the antifairy until it goes by" in reasons
+    action = Lift(corner(10, 10))
+    action.watch = None  # as it was: he stands there and is hit
+    game = ThingGame(
+        ARENA, START, [Enemy(0, spot[0] + 100, spot[1], kind=ANTIFAIRY, fly=(-1.0, 0.0))]
+    )
+    game.put("pot", 10, 10)
+    play(game, action)
+    assert game.health == 16
+
+
 def test_only_what_can_be_lifted_comes_up() -> None:
     game = ThingGame(ARENA, START)
     action = Lift(corner(10, 10))
     play(game, action)
     assert action.problem is not None and "nothing to lift" in action.problem
     assert action.frames == 1
+    # A pot Link lifted on the way, for health, is done with when that is allowed.
+    action = Lift(corner(10, 10), gone=True)
+    play(game, action)
+    assert action.done and action.problem is None and not action.lifted
+    assert action.reason.endswith("is gone already")
 
     game.put("block", 10, 10)
     action = Lift(corner(10, 10), name="the block")
@@ -467,6 +504,17 @@ def test_what_a_killed_enemy_leaves_is_waited_for_and_picked_up() -> None:
     assert action.reason == "picked up small key"
 
 
+def test_a_pickup_is_worth_going_for_only_if_it_adds_something() -> None:
+    arrows, bombs, heart, key = 0xE1, 0xDD, 0xD8, 0xE4
+    assert not useful(state(arrows=30), arrows)  # as many as Link can carry
+    assert useful(state(arrows=29), arrows)
+    assert useful(state(arrows=30, arrow_upgrades=10), arrows)  # room for 40
+    assert not useful(state(bombs=10), bombs) and useful(state(bombs=9), bombs)
+    assert not useful(state(health=24, max_health=24), heart)
+    assert useful(state(health=16, max_health=24), heart)
+    assert useful(state(arrows=30, health=24, max_health=24), key)
+
+
 def test_drops_takes_everything_it_can_and_says_what_it_left() -> None:
     game = ThingGame(HALVES, at(10, 5), health=8)
     game.put("door", 18, 13)
@@ -479,12 +527,21 @@ def test_drops_takes_everything_it_can_and_says_what_it_left() -> None:
     assert sorted(action.taken) == ["heart", "small key"] and action.left == ["heart"]
     assert game.keys == 1 and game.health == 16
 
-    strict = ThingGame(HALVES, at(10, 5))
+    strict = ThingGame(HALVES, at(10, 5), health=8)
     strict.put("door", 18, 13)
     strict.drop("heart", 10, 22)
     action = Drops(strict=True)
     play(strict, action)
     assert action.problem == "could not get to the heart"
+
+    # At full health a heart adds nothing, so it is not gone after.
+    full = ThingGame(ARENA, START)
+    full.drop("heart", 6, 6)
+    full.drop("key", 20, 12)
+    action = Drops(strict=True)
+    play(full, action)
+    assert action.problem is None and action.taken == ["small key"]
+    assert [loot.kind for loot in full.loot] == ["heart"]
 
     fairy = ThingGame(ARENA, START)
     fairy.drop("fairy", 6, 6)
@@ -494,7 +551,7 @@ def test_drops_takes_everything_it_can_and_says_what_it_left() -> None:
     assert action.problem is None and action.taken == ["heart piece"] and action.left == []
     assert [loot.kind for loot in fairy.loot] == ["fairy"]
 
-    gone = ThingGame(ARENA, START)
+    gone = ThingGame(ARENA, START, health=8)
     heart = gone.drop("heart", 6, 6)
     action = Drops(wait=10)
     action.update(GameState.read(gone), gone.grid)  # it goes for the heart...

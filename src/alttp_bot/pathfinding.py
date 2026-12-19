@@ -17,7 +17,7 @@ import enum
 import heapq
 import math
 from collections.abc import Callable, Iterable, Iterator, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from alttp_bot import memory_map as mm
 from alttp_bot.control import step
@@ -143,8 +143,11 @@ class Costs:
 
     spikes: float | None = None
     ice: float | None = 2.0
-    switches: float | None = 4.0
-    """Floor switches and star tiles do something when stepped on, so they are avoided."""
+    switches: float | None = 15.0
+    """Floor switches and star tiles do something when stepped on, so they are avoided:
+    a long way round is better. A switch that toggles shutters shuts again what
+    the last step on it opened, as in the Eastern Palace's dark room. A step of
+    an edge that means to press one walks onto it itself."""
     with_conveyor: float = 0.6
     against_conveyor: float | None = 4.0
     across_conveyor: float = 1.5
@@ -650,9 +653,13 @@ class NavGrid:
             yield jump.to, jump.cost, jump
 
     def _search(
-        self, starts: list[tuple[int, int]], goals: dict[int, int] | None
+        self,
+        starts: list[tuple[int, int]],
+        goals: dict[int, int] | None,
+        cap: float | None = None,
     ) -> tuple[dict[int, int], dict[int, tuple[int, _Jump | None]], int | None]:
-        """Cheapest costs from the starts. With goals, stops at the best one and names it."""
+        """Cheapest costs from the starts. With goals, stops at the best one and names
+        it, or once no way left to look at can cost `cap` or less."""
         best: dict[int, int] = {}
         came: dict[int, tuple[int, _Jump | None]] = {}
         heap: list[tuple[int, int, int]] = []
@@ -672,8 +679,10 @@ class NavGrid:
             estimate, cost, node = heapq.heappop(heap)
             if cost > best.get(node, math.inf):
                 continue
+            if not goals and cap is not None and cost > cap:
+                break  # in order of cost, so all that is left is further still
             if goals:
-                if estimate >= found_cost:
+                if estimate >= found_cost or (cap is not None and estimate > cap):
                     break
                 if node in goals and cost + goals[node] < found_cost:
                     found, found_cost = node, cost + goals[node]
@@ -690,11 +699,20 @@ class NavGrid:
                     heapq.heappush(heap, (total + ahead, total, there))
         return best, came, found
 
-    def plan(self, start: Place, goal: Point, goal_layer: int | None = None) -> Route | None:
+    def plan(
+        self,
+        start: Place,
+        goal: Point,
+        goal_layer: int | None = None,
+        limit: float | None = None,
+    ) -> Route | None:
         """The quickest way from where Link is to a position, or None if there is none.
 
         `start` is Link's x, y and layer. `goal_layer` picks the layer the goal
         is on; left out, the goal is the position on whichever layer is nearer.
+        With a `limit`, a way that takes longer than so many frames counts as
+        none, and the search stops there: outdoors, finding that there is no way
+        at all means going over the whole area.
         """
         layer = self._layer(start[2])
         starts = self._near(start[0], start[1], layer)
@@ -707,8 +725,9 @@ class NavGrid:
             return None
         if (start[0], start[1]) == goal and layer in layers:
             return Route(start, goal, (), 0.0)
-        best, came, found = self._search(starts, goals)
-        if found is None:
+        cap = None if limit is None else limit * _UNIT
+        best, came, found = self._search(starts, goals, cap)
+        if found is None or (cap is not None and best[found] + goals[found] > cap):
             return None
         chain: list[tuple[int, _Jump | None]] = []
         node: int | None = found
@@ -785,10 +804,15 @@ class NavGrid:
             index = reach + 1
         return out
 
-    def reach(self, start: Place) -> "Reach":
-        """Everywhere Link can get to from a position."""
+    def reach(self, start: Place, limit: float | None = None) -> "Reach":
+        """Everywhere Link can get to from a position; with a `limit`, only where he
+        can get to in so many frames."""
         layer = self._layer(start[2])
-        best, _, _ = self._search(self._near(start[0], start[1], layer), None)
+        cap = None if limit is None else limit * _UNIT
+        best, _, _ = self._search(self._near(start[0], start[1], layer), None, cap)
+        if cap is not None:
+            # Those past it were seen but not settled: what they cost is not known.
+            best = {node: cost for node, cost in best.items() if cost <= cap}
         return Reach(self, best)
 
 
@@ -859,6 +883,16 @@ class Reach:
         for node in self._best:
             if node // size == layer:
                 yield self.nav._point(node)
+
+    def within(self, frames: float, layer: int = 0) -> Iterator[tuple[Point, float]]:
+        """Every reachable position on the 8-pixel grid, on one layer, that Link can
+        walk to in so many frames, with how long it takes. The same as `frames_to`
+        on each of `points`, without working each out again: outdoors there are
+        thousands."""
+        size, limit = self.nav._size, frames * _UNIT
+        for node, cost in self._best.items():
+            if node // size == layer and cost <= limit:
+                yield self.nav._point(node), cost / _UNIT
 
     def _spot(self, x: int, y: int, layer: int, facing: Facing) -> Spot | None:
         frames = self.frames_to(x, y, layer)
@@ -1111,9 +1145,19 @@ class Navigator:
             if until > self.frames and any(_touch(box, other) for other in avoid)
         ]
         solid = [box for box, _ in self._solid]
-        self._nav = NavGrid(grid, self.costs, solid, avoid, self.walls, self._danger)
         link = state.link
-        self.route = self._nav.plan((link.x, link.y, link.layer), self.goal, self.goal_layer)
+        start = (link.x, link.y, link.layer)
+        # Over no switch if there is any other way: a plan that turns aside for
+        # what moves can come to one, and a toggle shuts what the last step opened.
+        costs = self.costs or Costs()
+        self.route = None
+        if costs.switches is not None:
+            strict = replace(costs, switches=None)
+            self._nav = NavGrid(grid, strict, solid, avoid, self.walls, self._danger)
+            self.route = self._nav.plan(start, self.goal, self.goal_layer)
+        if self.route is None:
+            self._nav = NavGrid(grid, self.costs, solid, avoid, self.walls, self._danger)
+            self.route = self._nav.plan(start, self.goal, self.goal_layer)
         self._legs = list(self.route.legs) if self.route else []
         self._mover = None
         self._riding = 0

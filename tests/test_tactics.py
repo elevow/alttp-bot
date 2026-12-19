@@ -8,6 +8,7 @@ from alttp_bot import memory_map as mm
 from alttp_bot.combat import Fighter, outside
 from alttp_bot.emulator import Button
 from alttp_bot.gamestate import Facing, GameState, Sprite
+from alttp_bot.journey import Spinner
 from alttp_bot.tactics import (
     SWORD_KINDS,
     TACTICS,
@@ -24,6 +25,7 @@ from alttp_bot.tactics import (
     tactic,
     weapon,
 )
+from alttp_bot.world import Spinning
 from dumps import HOUSE_VALUES, sprite, state
 from fightgame import ARROW, Enemy
 from tacticgame import ANTIFAIRY, ARCHER, BUZZBLOB, RED_EYEGORE, SOLDIER, TROOPER, TacticGame
@@ -315,6 +317,17 @@ def test_a_red_eyegore_takes_the_bow_and_is_left_without_it() -> None:
     assert battle.problem is None and len(battle.left) == 1 and not swung(game)
 
 
+def test_an_eyegore_with_its_eye_shut_is_woken_before_it_is_shot() -> None:
+    """Issue 29: an arrow does nothing to a shut eye, so Link goes near enough for
+    it to open, and shoots then. Arrows are not loosed at it shut."""
+    eyegore = Enemy(0, X + 100, Y - 40, health=8, speed=0, kind=RED_EYEGORE, eye=40)
+    game = TacticGame(ARENA, START, [eyegore], owned=["bow"])
+    battle = Battle()
+    play(game, battle, 3000)
+    assert battle.problem is None and game.enemies == []
+    assert battle.arrows == 2 and eyegore.hits == 2  # none wasted on the shut eye
+
+
 def test_the_bow_running_dry_leaves_a_bow_enemy_alive_and_says_so() -> None:
     game = TacticGame(
         ARENA,
@@ -417,3 +430,21 @@ def test_outside_an_area_is_four_boxes_round_it() -> None:
     boxes = outside((X, Y, 32, 16), grid)
     assert len(boxes) == 4
     assert sum(w * h for _, _, w, h in boxes) == grid.width * 8 * grid.height * 8 - 32 * 16
+
+
+def test_a_spin_attack_is_left_out_with_nothing_here_for_the_sword() -> None:
+    """Issue 29: back in a room whose stalfos were dead, Link stood charging the
+    sword for a spin while a red eyegore walked up to him."""
+    game = TacticGame(
+        ARENA, START, [Enemy(0, X + 100, Y - 40, health=8, kind=RED_EYEGORE)], owned=["bow"]
+    )
+    spinner = Spinner(Spinning((X + 16, Y)))
+    reasons = play(game, spinner, 10)  # type: ignore[arg-type]
+    assert spinner.done and spinner.released
+    assert reasons == ["nothing here for a spin attack"]
+    assert (game.px, game.py) == START
+
+    game = TacticGame(ARENA, START, [Enemy(0, X + 100, Y - 40, speed=0.5)])
+    spinner = Spinner(Spinning((X + 16, Y)))
+    play(game, spinner, 10)  # type: ignore[arg-type]
+    assert not spinner.done and not spinner.released

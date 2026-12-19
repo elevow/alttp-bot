@@ -167,7 +167,7 @@ class ItemGame(ThingGame):
                 thing["x"] += thing["dx"]
                 thing["y"] += thing["dy"]
                 struck = next((e for e in self.enemies if overlap(box, e.box)), None)
-                if struck is not None:
+                if struck is not None and not self.guarded(struck):
                     struck.health -= 4
                     struck.hits += 1
                 if struck or thing["left"] <= 0 or self._solid(thing["x"], thing["y"]):

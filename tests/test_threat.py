@@ -1,5 +1,8 @@
 """Threats: what is dangerous, the danger field, and stepping out of the way."""
 
+import itertools
+from dataclasses import replace
+
 import pytest
 
 from alttp_bot import memory_map as mm
@@ -7,12 +10,17 @@ from alttp_bot.catalogue import Category
 from alttp_bot.emulator import Button
 from alttp_bot.gamestate import GameState
 from alttp_bot.pathfinding import NavGrid, Navigator, sprite_boxes
-from alttp_bot.threat import (
+from alttp_bot.threat import (  # the crossing's own helpers
+    _WALL_CHECK,
     FAR,
     NEAR,
+    Shelter,
     Threat,
     Wary,
+    _path_safe,
+    _walked,
     body,
+    bounce_path,
     clearance,
     danger,
     dodge,
@@ -24,10 +32,46 @@ from alttp_bot.tracking import SpriteTracker
 from dumps import GUARD_VALUES, KNIFE_GUARD, memory, sprite
 from fightgame import ARROW, SHAPE, Enemy, FightGame
 from test_combat import ARENA, MIDDLE
-from test_pathfinding import FixedTiles, at, place, room, walls_of
+from test_pathfinding import X0, Y0, FixedTiles, at, place, room, walls_of
 
 BLUE_GUARD = 0x41
 X, Y = MIDDLE
+
+
+def test_an_anti_fairy_is_foreseen_bouncing_off_the_walls() -> None:
+    """Issue 29: anti-fairies hit Link in the Eastern Palace as he waited for them
+    to go by on a straight line that the wall turned them off."""
+    grid = room(ARENA)
+    wall = X0 + 8 * 39  # the right-hand wall of the arena
+    fairy = Threat(0, "antifairy", (wall - 24, Y0 + 80, 16, 16), 1.0, 1.0)
+    path = bounce_path(fairy, grid, 0, 40)
+    xs = [box[0] for box in path]
+    left, _, across, _ = _WALL_CHECK
+    assert max(xs) + left + across <= wall  # what the game tries against the tiles never goes in
+    turn = xs.index(max(xs))
+    assert 0 < turn < 40 and xs[-1] < max(xs)  # it comes back off it
+    assert all(b[1] > a[1] for a, b in itertools.pairwise(path))  # still going down
+    assert replace(fairy, path=path).at(turn) == path[turn]
+    assert fairy.at(turn + 4)[0] > max(xs)  # on a straight line it would be in the wall
+
+
+def test_an_anti_fairy_goes_the_way_the_game_has_it_going() -> None:
+    """What is measured lags a bounce; the game's own speed does not. One out of
+    the picture keeps its speed and stays put, and is taken as still."""
+    grid = room(ARENA)
+    wary = Wary()
+    antifairy = 0x15
+    # Measured going down and right, it has just turned up off something.
+    for step in range(3):
+        wary.look(game(sprite(0, antifairy, X + 40 + step, Y + step, speed=(16, -16))), grid)
+    (fairy,) = wary.threats
+    assert (fairy.dx, fairy.dy) == (1.0, -1.0) and fairy.path
+    assert fairy.path[4][1] < fairy.path[0][1]  # going up
+    frozen = Wary()
+    for _ in range(3):
+        frozen.look(game(sprite(0, antifairy, X + 40, Y, speed=(16, 16))), grid)
+    (still,) = frozen.threats
+    assert still.speed == 0 and not still.path
 
 
 def game(*sprites: dict[mm.Entry, int], **more: int) -> GameState:
@@ -115,11 +159,12 @@ def test_the_field_reaches_ahead_of_something_moving() -> None:
     (far_box, _), (near_box, _) = danger([walker])
     assert near_box[0] == x - 20 - 10 and near_box[0] + near_box[2] == x + width + 10
     assert far_box[0] == x - 50 - 28
-    # A thrown thing's boxes run the length of its flight, and are narrow.
+    # A thrown thing's boxes run the length of its flight, and keep to its line:
+    # it cannot turn, so ground a pixel or two beside it is safe.
     arrow = Threat(0, "arrow", (x, y, width, height), -3.0, 0.0, projectile=True)
     (lane, _), (strike, _) = danger([arrow])
-    assert lane[0] == x - 450 - 9 and lane[3] == height + 18
-    assert strike[0] == x - 180 - 10 and strike[3] == height + 20
+    assert lane[0] == x - 450 - 9 and lane[3] == height + 2
+    assert strike[0] == x - 180 - 10 and strike[3] == height + 2
 
 
 CORRIDOR = """
@@ -182,6 +227,41 @@ def test_a_walk_given_danger_keeps_its_distance() -> None:
     assert closest["wary"] == (closest["wary"][0], 0) and closest["wary"][0] >= 10
 
 
+# --- crossing from refuge to refuge ---
+
+
+def test_a_way_is_safe_only_out_of_the_line_of_what_is_coming() -> None:
+    """Issue 29: in the Eastern Palace's hall two lines of balls roll down side
+    by side. Walking up beside a ball's line is safe; walking up in it is not."""
+    ball = Threat(0, "cannonball", (X + 2, Y - 120, 12, 14), 0.0, 1.5, projectile=True)
+    walk = _walked((X, Y), [(X, Y - 60)])
+    assert len(walk) == 41 and walk[-1] == (X, Y - 60)  # a pixel and a half a frame
+    assert not _path_safe(walk, [ball])
+    beside = _walked((X + 16, Y), [(X + 16, Y - 60)])
+    assert _path_safe(beside, [ball])
+    # On a diagonal he goes a pixel on each axis a frame.
+    assert _walked((0, 0), [(4, 4)])[1:] == [(1, 1), (2, 2), (3, 3), (4, 4)]
+    # Far enough ahead of it, the way up is safe too.
+    far = Threat(0, "cannonball", (X + 2, Y - 400, 12, 14), 0.0, 1.5, projectile=True)
+    assert _path_safe(walk, [far])
+
+
+def test_a_refuge_is_reached_straight_or_up_the_lane_out_of_the_line() -> None:
+    """Issue 29: from refuge to refuge Link goes the shortest way that nothing
+    coming will touch, straight there or up a lane and across."""
+    state, grid = game(), room(ARENA)
+    shelter = Shelter([(X - 40, Y), (X, Y - 60)], lanes=[X, X + 32])
+    spot = (X, Y - 60)
+    assert shelter._way(state, grid, spot) == [spot]
+    ball = Threat(0, "cannonball", (X + 2, Y - 120, 12, 14), 0.0, 1.5, projectile=True)
+    shelter.wary.threats = (ball,)
+    assert shelter._way(state, grid, spot) == [(X + 32, Y), (X + 32, Y - 60), spot]
+    # With a ball down each lane, no way is safe yet.
+    other = Threat(1, "cannonball", (X + 34, Y - 120, 12, 14), 0.0, 1.5, projectile=True)
+    shelter.wary.threats = (ball, other)
+    assert shelter._way(state, grid, spot) is None
+
+
 # --- stepping out of the way ---
 
 
@@ -203,10 +283,15 @@ def test_link_steps_out_of_the_line_of_something_coming_at_him() -> None:
     arrow = Threat(0, "arrow", (x, y, width, height), -3.0, 0.0, projectile=True)
     away = dodge(state, grid, [arrow])
     assert away is not None and (Button.UP in away or Button.DOWN in away)
-    # Of two ways as good as each other, he takes the one nearer to where he was going.
+    # Of two ways as good as each other, he takes the one nearer to where he was
+    # going; and walking up or down out of its line already, he goes on as he was.
     level = Threat(0, "arrow", (x, Y + 8, width, 16), -3.0, 0.0, projectile=True)
-    assert dodge(state, grid, [level], Button.UP) in (Button.UP, Button.UP | Button.LEFT)
-    assert dodge(state, grid, [level], Button.DOWN) in (Button.DOWN, Button.DOWN | Button.LEFT)
+    assert dodge(state, grid, [level], Button.LEFT) in (Button.UP, Button.DOWN)
+    assert dodge(state, grid, [level], Button.UP) is None
+    assert dodge(state, grid, [level], Button.DOWN) is None
+    # Walking alongside its line, with a pixel or two between, is safe too.
+    beside = Threat(0, "arrow", (X + 16 + 2, Y - 60, 16, 16), 0.0, 3.0, projectile=True)
+    assert dodge(state, grid, [beside], Button.UP) is None
     # From above, he steps to a side.
     x, y, width, height = still(0, -60).box
     falling = Threat(0, "arrow", (x, y, width, height), 0.0, 3.0, projectile=True)

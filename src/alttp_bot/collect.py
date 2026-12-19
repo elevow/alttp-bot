@@ -432,6 +432,26 @@ SWITCHES = (
 floodgate: the water outside drains, and what lay sunk in it can be had. It is
 worth a fight's 0.5, since it gives nothing itself."""
 
+POT_KEYS = (
+    Target(
+        "the Eastern Palace's dark room key",
+        Check("palace_dark_pots", pot=(5568, 5728)),
+        worth=0.5,
+    ),
+    Target(
+        "the Eastern Palace's north room key",
+        Check("palace_north", fight=True),
+        worth=0.5,
+    ),
+)
+"""Small keys under pots or carried by enemies (issue 29), which a randomizer
+leaves where they are. The graph counts each as had on arriving in its region
+(`vanilla`); this lifts the pot or fights for it. Each is worth a fight's 0.5,
+since it gives only a key. In the Eastern Palace's dark room the key is under the
+pot nearest the room's east wall, in its upper row, and the walk there needs the
+lamp; in its north room, behind the big key door, an enemy carries the key to the
+stairs up."""
+
 MINOR = frozenset(
     {
         "Nothing",
@@ -486,8 +506,8 @@ def place_targets(locations: Iterable[Location]) -> tuple[Target, ...]:
 
 def all_targets(locations: Iterable[Location]) -> tuple[Target, ...]:
     """Every target the loop has: the places, what the escape takes besides, and
-    the items to be seen."""
-    return (*place_targets(locations), *ESCAPE_TARGETS, *SIGHTS, *SWITCHES)
+    the items to be seen, the levers and the keys under pots."""
+    return (*place_targets(locations), *ESCAPE_TARGETS, *SIGHTS, *SWITCHES, *POT_KEYS)
 
 
 @dataclass

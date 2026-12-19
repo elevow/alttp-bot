@@ -320,6 +320,17 @@ def _place(grid: TileGrid, tilemap: int) -> tuple[Position, int]:
     return Position(Plane.UNDERWORLD, grid.x + column * TILE, grid.y + row * TILE), layer
 
 
+def _wide(grid: TileGrid, corner: Position, layer: int) -> bool:
+    """Whether a chest's tiles go on 16 pixels right of its corner, as a big chest's
+    do: some seeds leave the big chest's mark off its place in the chest list,
+    as the Eastern Palace's. A chest beside it has tiles of another type."""
+    below = corner.y + TILE
+    here = grid.type_at(corner.x, below, layer)
+    return (
+        terrain(here) is Terrain.CHEST and grid.type_at(corner.x + 2 * TILE, below, layer) == here
+    )
+
+
 ROOM_RANGES = (
     mm.DOOR_TYPES.range,
     mm.DOOR_TILEMAPS.range,
@@ -405,7 +416,13 @@ def read_room(emulator: Emulator, state: GameState, grid: TileGrid) -> RoomObjec
             continue
         corner, layer = _place(grid, tilemap)
         chests.append(
-            Chest(slot, corner, layer, tilemap & _TILEMAP_FLAG != 0, flags.chest_opened(slot))
+            Chest(
+                slot,
+                corner,
+                layer,
+                tilemap & _TILEMAP_FLAG != 0 or _wide(grid, corner, layer),
+                flags.chest_opened(slot),
+            )
         )
 
     torches = []

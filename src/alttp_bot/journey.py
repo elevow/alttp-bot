@@ -14,19 +14,21 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 
 from alttp_bot import memory_map as mm
+from alttp_bot.combat import SPIN_BOX, Box, overlap
 from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
-from alttp_bot.gamestate import GameState, Screen
+from alttp_bot.gamestate import GameState, Screen, Sprite
 from alttp_bot.interact import Action, Gate, Shift, Unlock
 from alttp_bot.items import Bomb, Bonk, BreakWall, Hop
-from alttp_bot.movement import BUTTON, Outcome, Point, Turner
+from alttp_bot.movement import BUTTON, VECTOR, Outcome, Point, Turner
 from alttp_bot.pathfinding import Costs, NavGrid, Navigator, Reach, plain_grid, sprite_boxes
 from alttp_bot.recovery import Recovery, Watchdog
 from alttp_bot.rooms import Door, DoorKind, RoomObjects, Side, read_room
 from alttp_bot.runlog import Trace
 from alttp_bot.screens import SaveAndQuit
 from alttp_bot.states import StateLibrary
-from alttp_bot.tactics import Battle
+from alttp_bot.tactics import SWORD_KINDS, Battle, Weapon, weapon
+from alttp_bot.threat import Shelter, Wary, gap
 from alttp_bot.tiles import BUSHES, TILE, TileGrid, TileReader
 from alttp_bot.transitions import Crosser, Crossing, Entrances, Exit, beside, find_exits
 from alttp_bot.world import (
@@ -34,15 +36,20 @@ from alttp_bot.world import (
     Bombing,
     Bonking,
     Breaking,
+    Charging,
     Clear,
     Edge,
     Fighting,
     Hopping,
     Need,
+    Passing,
     Plan,
+    Sheltering,
     Shifting,
+    Spinning,
     Step,
     Unlocking,
+    Waiting,
     WorldGraph,
     having,
     need_text,
@@ -319,7 +326,14 @@ class Brawler:
     dead already needs nothing more: the fight is over at once."""
 
     def __init__(self, fighting: Fighting) -> None:
-        self.action = Battle(areas=fighting.areas, timeout=_FIGHT)
+        within = fighting.within
+        wanted = None
+        if within is not None:
+
+            def wanted(sprite: Sprite) -> bool:
+                return gap(sprite.box, within) == 0
+
+        self.action = Battle(wanted, areas=fighting.areas, timeout=_FIGHT)
         self.problem: str | None = None
         self.reason = step_text(fighting)
         self.reread = False
@@ -336,12 +350,145 @@ class Brawler:
         return buttons
 
 
+class Shelterer:
+    """Crosses a hall of thrown things from refuge to refuge, as an edge asks."""
+
+    def __init__(self, sheltering: Sheltering) -> None:
+        self.action = Shelter(sheltering.refuges, sheltering.lanes)
+        self.problem: str | None = None
+        self.reason = step_text(sheltering)
+        self.reread = False
+
+    @property
+    def done(self) -> bool:
+        return self.action.done
+
+    def update(self, state: GameState, grid: TileGrid | None) -> Button:
+        buttons = self.action.update(state, grid)
+        self.reason = self.action.reason
+        if self.action.done:
+            self.problem = self.action.problem
+        return buttons
+
+
+class Waiter:
+    """Stands still for as long as an edge says. Link takes what comes."""
+
+    def __init__(self, waiting: Waiting) -> None:
+        self.left = waiting.frames
+        self.problem: str | None = None
+        self.reason = step_text(waiting)
+        self.reread = False
+
+    @property
+    def done(self) -> bool:
+        return self.left <= 0
+
+    def update(self, state: GameState, grid: TileGrid | None) -> Button:
+        self.left -= 1
+        self.reason = f"waiting, {self.left} frames more"
+        return Button.NONE
+
+
+_SPIN_WAIT = 90  # frames, at most, of standing at the spot for the charge to be ready
+_RECHARGE = 3  # frames of B held, Link free and his sword away, before it is pressed afresh
+_SPIN_HOLD = 180  # frames, at most, of holding a spin ready for the enemies to come
+_SPIN_AFTER = 45  # frames after letting go of B for the spin to be over
+
+
+_DOORWAY = 24  # pixels Link walks on from a door's spot to go through it
+
+
+def _in_doorway(way: Exit, boxes: Sequence[Box]) -> bool:
+    """Whether any of the boxes stands where Link walks from the spot through the door."""
+    facing = next(facing for facing, button in BUTTON.items() if button is way.button)
+    dx, dy = VECTOR[facing]
+    x, y = way.spot
+    return any(
+        overlap((x + dx * step, y + 8 + dy * step, 16, 16), box)
+        for step in range(0, _DOORWAY + 1, 4)
+        for box in boxes
+    )
+
+
+class Spinner:
+    """Walks to a spot with B held, which the traveller does while charging, and
+    lets go there: a spin attack. Done once the spin is over."""
+
+    def __init__(self, spinning: Spinning) -> None:
+        self.spinning = spinning
+        self.navigator = Navigator(spinning.at, 0, tolerance=4)
+        self.released = False
+        self.problem: str | None = None
+        self.reason = step_text(spinning)
+        self.reread = False
+        self._waited = 0
+        self._after = 0
+        self._hazards = Wary()
+
+    @property
+    def done(self) -> bool:
+        return self._after >= _SPIN_AFTER
+
+    def update(self, state: GameState, grid: TileGrid | None) -> Button:
+        if self.released:
+            self._after += 1
+            self.reason = "spinning"
+            return Button.NONE
+        if not state.can_act:
+            self.reason = "waiting until Link can move"
+            return Button.NONE
+        if not any(
+            weapon(state, enemy.kind) is Weapon.SWORD and state.shows(enemy)
+            for enemy in state.enemies
+        ):
+            # Come back to a room whose stalfos are dead already: no spin is wanted.
+            self.released = True
+            self._after = _SPIN_AFTER
+            self.reason = "nothing here for a spin attack"
+            return Button.NONE
+        if not self.navigator.done:
+            # Clear of what the spin is not for, as a red eyegore.
+            self._hazards.ignore = {
+                enemy.slot for enemy in state.enemies if enemy.kind in SWORD_KINDS
+            }
+            self._hazards.look(state, grid)
+            buttons = self.navigator.update(state, grid, (), self._hazards.field)
+            self.reread = self.navigator.reread
+            self.reason = f"going to spin: {self.navigator.reason}"
+            if not self.navigator.done:
+                return self._hazards.steer(state, grid, buttons)
+        self._waited += 1
+        if state.link.spin_charge < mm.SPIN_READY:
+            if self._waited < _SPIN_WAIT:
+                self.reason = "waiting for the sword to be charged"
+                return Button.NONE
+        elif self._waited < _SPIN_HOLD and not self._in_reach(state):
+            # The stalfos come at Link: the spin waits for them to be in its reach.
+            self.reason = "holding the spin attack until they come"
+            return Button.NONE
+        self.released = True
+        self.reason = "letting go of B: a spin attack"
+        return Button.NONE
+
+    @staticmethod
+    def _in_reach(state: GameState) -> bool:
+        link = state.link
+        spin = (link.x + SPIN_BOX[0], link.y + SPIN_BOX[1], SPIN_BOX[2], SPIN_BOX[3])
+        return any(
+            overlap(spin, enemy.box) and weapon(state, enemy.kind) is Weapon.SWORD
+            for enemy in state.enemies
+        )
+
+
 class Shifter:
     """Pushes or pulls what an edge names, as `Clearing` clears a bush."""
 
     def __init__(self, shifting: Shifting) -> None:
         way = next(facing for facing, button in BUTTON.items() if button is shifting.way)
-        self.action = Shift(shifting.at, way, pull=shifting.pull, far=shifting.far)
+        self.action = Shift(
+            shifting.at, way, pull=shifting.pull, far=shifting.far, rest=shifting.rest
+        )
         self.problem: str | None = None
         self.reason = step_text(shifting)
         self.reread = False
@@ -408,8 +555,26 @@ class Traveller:
         self.watchdog: Watchdog | None = None
         """The budget of the edge being taken."""
         self._clears: list[Step] | None = None
+        self.passing = False
+        """True while an edge says to go on past the enemies: whoever drives this
+        should not stop it to fight, or to lift pots for health."""
+        self.charging = False
+        """True from a `Charging` step until a `Spinning` one lets go: B is held
+        through everything between, across edges, and nothing should stop it."""
+        self._held_b = 0
         self._clearing: (
-            Clearing | Opening | Shifter | Breaker | Basher | Hopper | Bomber | Brawler | None
+            Clearing
+            | Opening
+            | Shifter
+            | Breaker
+            | Basher
+            | Hopper
+            | Bomber
+            | Brawler
+            | Shelterer
+            | Waiter
+            | Spinner
+            | None
         ) = None
         self._crossing: Crosser | None = None
         self._navigator: Navigator | None = None
@@ -454,6 +619,7 @@ class Traveller:
     def _drop(self) -> None:
         """Forget everything about the try at the edge in hand."""
         self._clears = self._clearing = self._crossing = self._navigator = self._approach = None
+        self.passing = False
         self._quitting = None
         self._talked = self._told = self._approached = self._standing = 0
         self.watchdog = None
@@ -627,7 +793,30 @@ class Traveller:
 
     def update(self, emulator: Emulator, state: GameState | None = None) -> Button:
         """The buttons for this frame. `state` is the game as the last step left
-        it, if the caller has it; otherwise it is read."""
+        it, if the caller has it; otherwise it is read. While charging, B is held
+        with whatever else is pressed."""
+        if state is None:
+            state = GameState.read(emulator)
+        buttons = self._update(emulator, state)
+        if isinstance(self._clearing, Spinner) and self._clearing.released:
+            self.charging = False
+        if self.done:
+            self.charging = False
+        if not self.charging:
+            self._held_b = 0
+            return buttons
+        # A charge starts only with B pressed while Link can swing: held down from
+        # a moment he could not, as when thrown back, it does nothing. So when
+        # Link is free with his sword away, B is doing nothing: let go for a frame.
+        link = state.link
+        idle = state.can_act and link.sword_step == 0 and link.spin_charge == 0
+        self._held_b = self._held_b + 1 if idle else 0
+        if self._held_b >= _RECHARGE:
+            self._held_b = 0
+            return buttons & ~Button.B
+        return buttons | Button.B
+
+    def _update(self, emulator: Emulator, state: GameState | None) -> Button:
         if self.done:
             return Button.NONE
         self.frames += 1
@@ -710,6 +899,25 @@ class Traveller:
                 reach = plain_grid(grid).reach((link.x, link.y, link.layer))
                 if reach.can_reach(*target.anchor, target.layer):
                     self._clears = []
+            if self._clears and edge.by == "door" and edge.slot is not None and state.is_indoors:
+                # What opens a door need not be done again once it is open: a switch
+                # that toggles its shutters would shut them (the Eastern Palace's lobby).
+                # Unless it cannot be walked to: what stood in the way, as a pot and a
+                # block before the Eastern Palace's dark upper room, is back each time
+                # the room is come into, though the door stays open.
+                # What stands still and is no enemy counts as a wall here: the castle's
+                # mantle is in front of an open door until it is pushed aside.
+                here = read_room(emulator, state, grid)
+                if any(door.slot == edge.slot and door.open for door in here.doors):
+                    standing = [
+                        sprite.box
+                        for sprite in state.sprites
+                        if sprite.alive and not sprite.hostile and not sprite.pickup
+                    ]
+                    reach = NavGrid(grid, obstacles=standing).reach((link.x, link.y, link.layer))
+                    way = edge.choose(find_exits(reach, state, here, self.entrances))
+                    if way is not None and not _in_doorway(way, standing):
+                        self._clears = []
         if self._clearing is not None:
             buttons = self._clearing.update(state, grid)
             if self._clearing.reread:
@@ -763,6 +971,22 @@ class Traveller:
                 return Button.NONE
             if isinstance(first, Fighting):
                 self._clearing = Brawler(first)
+                return Button.NONE
+            if isinstance(first, Sheltering):
+                self._clearing = Shelterer(first)
+                return Button.NONE
+            if isinstance(first, Waiting):
+                self._clearing = Waiter(first)
+                return Button.NONE
+            if isinstance(first, Passing):
+                self.passing = True
+                return Button.NONE
+            if isinstance(first, Charging):
+                self.charging = True
+                return Button.NONE
+            if isinstance(first, Spinning):
+                self._clearing = Spinner(first)
+                self.target = first.at
                 return Button.NONE
             reach = plain_grid(grid).reach((link.x, link.y, link.layer))
             self._clearing = Clearing(first, reach)

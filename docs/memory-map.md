@@ -129,6 +129,7 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `sprite_timer` | `$7E0DF0` | 16 x 1 | Counts down to the end of the step each sprite is on | `SPR0TIMERA` | yes |
 | `sprite_kind` | `$7E0E20` | 16 x 1 | What each sprite is | `SPR0ID` | yes |
 | `sprite_health` | `$7E0E50` | 16 x 1 | Each sprite's health | `SPR0HP` | yes |
+| `sprite_guard` | `$7E0E60` | 16 x 1 | Properties of each sprite; while the 0x40 bit is set nothing hurts it, as a shut-eyed eyegore | `SPR0PROPA` | yes |
 | `sprite_recoil` | `$7E0EA0` | 16 x 1 | Counts down while each sprite is knocked back | `SPR0KNBTM` | yes |
 | `sprite_damage_timer` | `$7E0EF0` | 16 x 1 | Counts down after each sprite is hit | `SPR0DMGTM` | yes |
 | `sprite_layer` | `$7E0F20` | 16 x 1 | The layer each sprite is on | `SPR0LAYER` | no |
@@ -181,6 +182,8 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `health` | `$7EF36D` | 1 | Health now; one heart is 8 | `CURHP` | yes |
 | `magic` | `$7EF36E` | 1 | Magic power, up to 128 | `MAGPOW` | no |
 | `keys` | `$7EF36F` | 1 | Small keys for the dungeon Link is in; FF when not in one | `KEYS` | yes |
+| `bomb_upgrades` | `$7EF370` | 1 | Bombs Link can carry beyond 10 | `BOMBUP` | no |
+| `arrow_upgrades` | `$7EF371` | 1 | Arrows Link can carry beyond 30 | `ARROWUP` | no |
 | `health_refill` | `$7EF372` | 1 | Health still being added | `HEALME` | no |
 | `magic_refill` | `$7EF373` | 1 | Magic still being added | `ZAPME` | no |
 | `pendants` | `$7EF374` | 1 | Bits: green 04, blue 02, red 01 | `PENDANTS` | no |

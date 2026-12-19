@@ -23,6 +23,8 @@ class WalkGame(ToyEmulator):
     def __init__(self, walls: Sequence[Box] = (), start: tuple[int, int] = START) -> None:
         super().__init__()
         self.px, self.py = start
+        # The picture stays put, as in a room that fits one screen, with Link's start in the middle.
+        self.camera = (max(0, start[0] - 120), max(0, start[1] - 112))
         self.walls = list(walls)
         """Boxes that Link's body, the 16 by 16 pixels from (x, y + 8), cannot enter."""
         self.facing = mm.FACING_DOWN
@@ -90,6 +92,8 @@ class WalkGame(ToyEmulator):
             mm.FACING: self.facing,
             mm.FRAME_COUNTER: self._frame & 0xFF,
             mm.RECOIL: 1 if self.frozen else 0,
+            mm.CAMERA_X: self.camera[0],
+            mm.CAMERA_Y: self.camera[1],
             **self.values,
         }
         return list(memory(values).blocks)

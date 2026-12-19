@@ -139,6 +139,10 @@ TACTICS: tuple[Tactic, ...] = (
 _BY_KIND = {kind: tactic for tactic in TACTICS for kind in tactic.kinds}
 SWORD_KINDS = frozenset(kind for kind, each in _BY_KIND.items() if Weapon.SWORD in each.weapons)
 """The enemies the sword is a way to fight."""
+WOKEN_BY_TOUCH = frozenset({0x51})
+"""Enemies that stand still, and cannot be hurt, until Link walks into them: the
+armos statue. Woken, about 25 frames later, it hops after him and can be hit. Never
+moving by itself, one in the way has to be gone up to, not waited out."""
 
 
 def tactic(kind: int) -> Tactic | None:
@@ -320,6 +324,12 @@ def swordsman(
 _NEAR = 64  # pixels within which an enemy for the sword is dealt with before one for the bow
 _QUIET = 20  # frames with nothing left to fight before the battle is called over
 _TRIES = 3  # times the bow may fail against one enemy before it is left
+_TOO_CLOSE = 16  # pixels from Link within which what the bow is aimed at is dodged all the same
+_DODGES = 60  # frames running of dodging in a sword fight before the fight has its way as long
+
+
+_WAKE = 20
+"""Pixels from an enemy that cannot be hurt yet that Link goes to, to wake it."""
 
 
 class Battle(Action):
@@ -367,6 +377,11 @@ class Battle(Action):
         self._given_up: set[int] = set()
         self._quiet = 0
         self._health: int | None = None
+        self.wary = Wary()
+        self._hazards = Wary()
+        self._dodged = 0
+        """What the sword is not fighting, as an anti-fairy, kept clear of in a sword fight."""
+        self._waking: Navigator | None = None
 
     @property
     def report(self) -> dict[str, object]:
@@ -379,6 +394,22 @@ class Battle(Action):
             "left": list(self.left),
         }
 
+    def _clear_of_hazards(self, state: GameState, grid: TileGrid | None, wanted: Button) -> Button:
+        """The sword fighter's buttons, turned aside from what it is not fighting.
+
+        The guess of where such a thing goes can be wrong, as of anti-fairies
+        going round in a ring, and keep him dodging for good: after `_DODGES`
+        frames of it running, the fighter has its way for `_DODGES` frames.
+        """
+        if self._dodged >= _DODGES:
+            self._dodged = self._dodged + 1 if self._dodged < 2 * _DODGES else 0
+            return wanted
+        self._hazards.ignore = {enemy.slot for enemy in state.enemies if enemy.kind in SWORD_KINDS}
+        self._hazards.look(state, grid)
+        buttons = self._hazards.steer(state, grid, wanted)
+        self._dodged = self._dodged + 1 if buttons != wanted else 0
+        return buttons
+
     def _foes(self, state: GameState) -> list[Sprite]:
         layer = min(state.link.layer, 1)
         return [
@@ -386,6 +417,9 @@ class Battle(Action):
             for enemy in state.enemies
             if enemy.kind not in PROJECTILES
             and min(enemy.layer, 1) == layer
+            # In a dungeon, what is out of the picture is in another part of the
+            # room: it keeps still, and the fight here is not with it.
+            and (state.shows(enemy) or not state.location.indoors)
             and (self.wanted is None or self.wanted(enemy))
         ]
 
@@ -422,11 +456,18 @@ class Battle(Action):
             buttons = self._shot.update(state, grid)
             self.reread = self._shot.reread
             self.reason = self._shot.reason
+            target = state.sprite(self._shot.slot)
+            close = target is not None and gap(_body(state), target.box) < _TOO_CLOSE
+            if not self._shot.done and (not self._shot.aiming or close):
+                # Lining up or waiting for a line, he still keeps out of the way.
+                self.wary.look(state, grid)
+                buttons = self.wary.steer(state, grid, buttons)
             if self._shot.done:
                 spent = self._shot.got.get("arrows")
                 self.arrows += spent[0] - spent[1] if spent else 0
                 slot = self._shot.slot
-                if self._shot.problem:
+                shut = any(enemy.slot == slot and enemy.guarded for enemy in state.enemies)
+                if self._shot.problem and not shut:
                     self._failed[slot] = self._failed.get(slot, 0) + 1
                     if self._failed[slot] >= _TRIES:
                         self._given_up.add(slot)
@@ -437,6 +478,8 @@ class Battle(Action):
             buttons = self._fighter.update(state, grid)
             self.swings += self._fighter.swings - before
             self.reason = self._fighter.reason
+            if not self._fighter.done:
+                buttons = self._clear_of_hazards(state, grid, buttons)
             if self._fighter.done:
                 if self._fighter.problem == "Link died":
                     return self._fail("Link died", state)
@@ -468,6 +511,28 @@ class Battle(Action):
         armed = {enemy.slot: self._arm(state, enemy) for enemy in foes}
         for_sword = [enemy for enemy in foes if armed[enemy.slot] is Weapon.SWORD]
         for_bow = [enemy for enemy in foes if armed[enemy.slot] is Weapon.BOW]
+        # One that nothing can hurt now (an eyegore with its eye shut) is waited for.
+        closed = [enemy for enemy in for_bow if enemy.guarded]
+        for_bow = [enemy for enemy in for_bow if not enemy.guarded]
+        if not for_sword and not for_bow and closed:
+            self._quiet = 0
+            self.wary.look(state, grid)
+            if grid is None or not state.can_act:
+                self.reason = "waiting for the game"
+                return Button.NONE
+            # Some, as an eyegore, open up only once Link is near: go up close
+            # enough to wake the nearest, then keep out of its way until it can be hurt.
+            nearest = min(closed, key=lambda enemy: (gap(mine, enemy.box), enemy.slot))
+            if gap(mine, nearest.box) > _WAKE:
+                x, y = nearest.position.x, nearest.position.y
+                if self._waking is None or self._waking.done:
+                    self._waking = Navigator((x, y), link.layer, tolerance=_WAKE - 8)
+                buttons = self._waking.update(state, grid, sprite_boxes(state))
+                self.reason = f"going near the {nearest.name} to wake it"
+                return self.wary.steer(state, grid, buttons)
+            self._waking = None
+            self.reason = f"keeping out of the way of the {nearest.name} until it can be hurt"
+            return self.wary.steer(state, grid, Button.NONE)
         if not for_sword and not for_bow:
             self._quiet += 1
             self.reason = "making sure nothing is left"
@@ -542,7 +607,7 @@ class Pass(Action):
             return self._fail("Link died", state)
         if self.frames > self.timeout:
             return self._fail(f"not there after {self.timeout} frames", state)
-        self.wary.look(state)
+        self.wary.look(state, grid)
         boxes = sprite_boxes(state) if grid is not None else ()
         wanted = self._walk.update(state, grid, boxes, self.wary.field)
         self.reread = self._walk.reread

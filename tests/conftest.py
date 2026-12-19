@@ -1,3 +1,4 @@
+import os
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -69,11 +70,12 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 
 @pytest.fixture(scope="session")
 def bridge() -> Iterator[Bridge]:
-    """A connection to real BizHawk, started if needed and left open afterwards."""
+    """A connection to real BizHawk, started if needed and left open afterwards.
+    It runs as fast as it can, or at the percent the SPEED variable gives, to watch."""
     config = load_config()
     verify_rom(config.rom_path)
     with connect(config) as connection:
-        connection.set_speed(6400)
+        connection.set_speed(int(os.environ.get("SPEED", "6400")))
         yield connection
         connection.draw_clear()
         connection.set_speed(100)
@@ -164,3 +166,29 @@ def emulator_at(bridge: Bridge, library: StateLibrary) -> Callable[[str], BizHaw
         return emu
 
     return load
+
+
+@pytest.fixture
+def on_seed(bridge: Bridge) -> Iterator[Callable[[Path], BizHawkEmulator]]:
+    """Load a seed in BizHawk, with its save data emptied. The seed's save data is
+    put back afterwards, and then the configured ROM.
+
+    The save data is the seed's own: it is read after the seed is loaded and
+    written back before the ROM is changed, or BizHawk would keep the wrong one.
+    """
+    kept: bytes | None = None
+
+    def load(seed: Path) -> BizHawkEmulator:
+        nonlocal kept
+        bridge.open_rom(seed)
+        emulator = BizHawkEmulator(bridge)
+        kept = emulator.read_save()
+        emulator.write_save(bytes(len(kept)))
+        return emulator
+
+    try:
+        yield load
+    finally:
+        if kept is not None:
+            BizHawkEmulator(bridge).write_save(kept)
+        bridge.open_rom(load_config().rom_path)

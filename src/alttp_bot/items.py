@@ -323,6 +323,8 @@ class _Aimed(Use):
         self.slot = slot
         self.what = "the target"
         self.fired = 0
+        self.aiming = False
+        """Whether Link is in line with the target, turning to it or waiting to let fly."""
         self._tries = tries
         self._kind: int | None = None
         self._aimed: Point | None = None
@@ -395,11 +397,13 @@ class _Aimed(Use):
         x, y, width, height = target.box
         middle = (x + width // 2, y + height // 2)
         self._trail = [*self._trail[-(_TRAIL - 1) :], middle]
+        self.aiming = False
         facing = self._in_line(state, grid, target)
         if facing is None:
             facing = self._line_up(state, grid, target, middle)
             if facing is None:
                 return self._held
+        self.aiming = True
         # Something walking across the line will have left it by the time the shot gets there.
         axis = 1 if VECTOR[facing][0] else 0
         crossing = abs(self._trail[-1][axis] - self._trail[0][axis]) > _CROSSING
@@ -413,6 +417,12 @@ class _Aimed(Use):
                 self._turner = Turner(facing)
             self.reason = f"turning to face {self.what}"
             return self._turner.update(state)
+        if target.guarded and target.hostile:
+            # An eyegore with its eye shut: anything that hits it now is wasted.
+            # Facing it, Link lets fly the moment it opens. A pickup has the same
+            # flag set, but the boomerang fetches it all the same.
+            self.reason = f"waiting for {self.what} to open its eye"
+            return Button.NONE
         self.fired += 1
         self._navigator = None
         self.reason = f"using the {self.item} on {self.what}"
@@ -529,7 +539,7 @@ class Shoot(_Aimed):
 
     item = "bow"
     flies = ARROW
-    near, far = 32, 96
+    near, far = 24, 96
 
     def __init__(self, slot: int, tries: int = 3) -> None:
         super().__init__(slot, tries)

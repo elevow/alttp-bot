@@ -33,8 +33,9 @@ from alttp_bot.combat import Fighter
 from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import Facing, GameState, Screen, Sprite
-from alttp_bot.interact import Action, Approach, Drops, Lift, OpenChest, Pull, Talk
+from alttp_bot.interact import Action, Approach, Drops, Lift, OpenChest, Pull, Shift, Talk
 from alttp_bot.journey import Traveller
+from alttp_bot.movement import BUTTON
 from alttp_bot.pathfinding import Navigator, sprite_boxes
 from alttp_bot.recovery import Watchdog
 from alttp_bot.rooms import Chest, ObjectKind, RoomObject, RoomObjects, read_room
@@ -42,11 +43,21 @@ from alttp_bot.runlog import Trace
 from alttp_bot.screens import SANCTUARY, Reload
 from alttp_bot.states import StateLibrary
 from alttp_bot.survival import Careful, Continue, Forager, blocker, low
-from alttp_bot.tactics import Battle, Weapon, swordsman, weapon
+from alttp_bot.tactics import WOKEN_BY_TOUCH, Battle, Weapon, swordsman, weapon
 from alttp_bot.threat import Wary, body, gap
 from alttp_bot.tiles import TileGrid, TileReader
 from alttp_bot.transitions import Entrances, Exit
-from alttp_bot.world import CHANGES, Blocked, WorldGraph, doors_opened, having
+from alttp_bot.world import (
+    CHANGES,
+    Blocked,
+    Clear,
+    Fighting,
+    Shifting,
+    Step,
+    WorldGraph,
+    doors_opened,
+    having,
+)
 
 type Point = tuple[int, int]
 
@@ -257,6 +268,9 @@ class Go(Task):
         buttons = self.traveller.update(look.emulator, look.state)
         self.reason = self.traveller.reason
         self.have = self.traveller.have
+        # Not stopped to fight while an edge says to go on past the enemies, or
+        # while the sword is charged for a spin attack.
+        self.yields = not (self.traveller.passing or self.traveller.charging)
         if self.traveller.done:
             self.done, self.problem = True, self.traveller.problem
         return buttons
@@ -279,7 +293,7 @@ class Forage(Task):
         self.reason = f"getting health back: {self.forager.reason}"
         self.done = self.forager.done
         if self.forager.wary is not None:
-            self.forager.wary.look(look.state)
+            self.forager.wary.look(look.state, look.grid)
             return self.forager.wary.steer(look.state, look.grid, buttons)
         return buttons
 
@@ -340,6 +354,29 @@ class Then(Task):
             else:
                 self.tasks.pop(0)
                 self.done = not self.tasks
+        return buttons
+
+
+class Later(Task):
+    """A task made only when its turn comes, from how things are then: as a
+    chest that shows only once what is done before it is done."""
+
+    def __init__(self, make: Callable[[Look], Task]) -> None:
+        super().__init__()
+        self.make = make
+        self.task: Task | None = None
+
+    @property
+    def heading(self) -> Point | None:
+        return self.task.heading if self.task is not None else None
+
+    def update(self, look: Look) -> Button:
+        if self.task is None:
+            self.task = self.make(look)
+        buttons = self.task.update(look)
+        self.reason, self.have = self.task.reason, self.have | self.task.have
+        if self.task.done:
+            self.done, self.problem = True, self.task.problem
         return buttons
 
 
@@ -453,7 +490,10 @@ the chest from a little left of its middle, clear of him."""
 
 
 def pot_below(room: RoomObjects, chest: Chest) -> RoomObject | None:
-    """A pot standing where Link has to be to open a chest, as in the tavern's back room."""
+    """A pot standing where Link has to be to open a chest, as in the tavern's back room.
+
+    Only a pot on the chest's own layer: one on the floor under a bridge beside
+    it is not in the way (the Eastern Palace's map chest)."""
     x, y, width, height = chest.box
     stand = (x + (width - 16) // 2, y + height, 16, 16)
     for thing in room.objects:
@@ -461,6 +501,7 @@ def pot_below(room: RoomObjects, chest: Chest) -> RoomObject | None:
         if (
             thing.present
             and thing.kind is ObjectKind.POT
+            and min(thing.layer, 1) == min(chest.layer, 1)
             and tx < stand[0] + stand[2]
             and stand[0] < tx + tw
             and ty < stand[1] + stand[3]
@@ -470,11 +511,45 @@ def pot_below(room: RoomObjects, chest: Chest) -> RoomObject | None:
     return None
 
 
-def open_chest(graph: WorldGraph, region: str, slot: int = 0, *, fault: int | None = None) -> Goal:
+_FIRST = 3600
+"""Frames more for a chest with things to do first: a fight takes most of them."""
+
+
+def step_task(step: Step) -> Task:
+    """A thing to do first, as the graph names it, as a task in the room: a pot
+    to lift, something to push or pull, or a fight."""
+    if isinstance(step, Clear):
+        return Act(Lift(step.block, cut=step.cut, gone=True))
+    if isinstance(step, Shifting):
+        way = next(facing for facing, button in BUTTON.items() if button is step.way)
+        return Act(Shift(step.at, way, pull=step.pull, far=step.far, rest=step.rest))
+    if isinstance(step, Fighting):
+        within = step.within
+        wanted = None
+        if within is not None:
+
+            def wanted(sprite: Sprite) -> bool:
+                return gap(sprite.box, within) == 0
+
+        return Act(Battle(wanted, areas=step.areas))
+    raise ValueError(f"{type(step).__name__} is not done in a room before a check")
+
+
+def open_chest(
+    graph: WorldGraph,
+    region: str,
+    slot: int = 0,
+    *,
+    fault: int | None = None,
+    first: Sequence[Step] = (),
+) -> Goal:
     """Open a chest of the room a region is in. What it gives is read from the game.
 
     A pot standing below the chest, where Link opens it from, is lifted first.
-    With `fault`, the first try is made to fail after that many frames.
+    `first` are things to do in the room before the chest shows, as in the
+    Eastern Palace's big key room, where it shows once the enemies are dead and
+    Link stands on the switch under a pot. With `fault`, the first try is made
+    to fail after that many frames.
     """
     place = graph.region(region).place
     made = [0]
@@ -491,6 +566,9 @@ def open_chest(graph: WorldGraph, region: str, slot: int = 0, *, fault: int | No
         made[0] += 1
         return Fault(task, fault) if fault is not None and made[0] == 1 else task
 
+    def before(look: Look) -> Task:
+        return Then(*(step_task(each) for each in first), Later(chest))
+
     def needs(look: Look) -> str | None:
         if look.place != place:
             return f"Link is in {look.place}, not {place}"
@@ -501,10 +579,10 @@ def open_chest(graph: WorldGraph, region: str, slot: int = 0, *, fault: int | No
 
     return Goal(
         f"open chest {slot} in {graph.region(region).name}",
-        task=chest,
+        task=before if first else chest,
         met=lambda look: look.place == place and look.state.room.chest_opened(slot),
         needs=needs,
-        budget=1200,
+        budget=1200 + (_FIRST if first else 0),
         tries=3,
         lasting=True,
     )
@@ -708,6 +786,34 @@ def pick_up(graph: WorldGraph, region: str) -> Goal:
     )
 
 
+def lift_pot(graph: WorldGraph, region: str, at: tuple[int, int]) -> Goal:
+    """Lift and throw the pot at a spot of the room a region is in, and pick up what
+    it had under it: a key, as in the Eastern Palace's dark room.
+
+    `at` is the top left corner of the pot. A pot gone already was lifted on the
+    way, for health: what it left is picked up, if it lies there still.
+    """
+    place = graph.region(region).place
+
+    def needs(look: Look) -> str | None:
+        return None if look.place == place else f"Link is in {look.place}, not {place}"
+
+    def task(look: Look) -> Task:
+        return Then(
+            Act(Lift(at, name=f"the pot at ({at[0]},{at[1]})", gone=True)),
+            Act(Drops(strict=True, ignore=FAIRIES)),
+        )
+
+    return Goal(
+        f"lift the pot at ({at[0]},{at[1]}) in {graph.region(region).name}",
+        task=task,
+        needs=needs,
+        budget=3000,
+        tries=2,
+        lasting=True,
+    )
+
+
 _SIGHT = 120  # frames to wait for a standing item to be drawn before giving up
 _SCREEN = (256, 224)  # the picture, in pixels
 _EDGE = 32
@@ -824,6 +930,7 @@ def fetch(
 
 _THINK = 15  # frames between looks at whether health wants getting back
 _ALERT = 4  # frames between looks at whether there is something to fight: guards run fast
+_BLOCKING = 16  # frames between looks at whether an enemy stands in the only way: a whole _ALERT
 _NEAR = 28  # pixels: an enemy this close is fought before anything else is gone on with
 _REST = (60, 300)  # frames before the same interrupt may take over again: it worked, it did not
 
@@ -858,11 +965,16 @@ class Fight(Interrupt):
 
     def wants(self, look: Look, task: Task | None) -> tuple[str, Task] | None:
         state, grid = look.state, look.grid
-        self.wary.look(state)
+        self.wary.look(state, grid)
         self._frames += 1
         if grid is None or self._frames % _ALERT != 1:
             return None
-        kinds = {sprite.slot: sprite.kind for sprite in state.enemies}
+        # A shut eye is waited for, but a sleeping statue only wakes when walked into.
+        kinds = {
+            sprite.slot: sprite.kind
+            for sprite in state.enemies
+            if not sprite.guarded or sprite.kind in WOKEN_BY_TOUCH
+        }
         foes = [
             threat
             for threat in self.wary.threats
@@ -878,7 +990,9 @@ class Fight(Interrupt):
         why = "is close"
         if gap(mine, close.box) > self.near:
             heading = task.heading if task is not None else None
-            if heading is None:
+            # Whether one is in the only way takes two plans, over the whole area
+            # outdoors: look less often than at what is close.
+            if heading is None or self._frames % _BLOCKING != 1:
                 return None
             in_way = blocker(grid, link, heading, None, self.wary.threats)
             if in_way is None or in_way not in foes:

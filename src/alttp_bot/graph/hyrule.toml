@@ -704,48 +704,128 @@ place = "overworld 1E"
 [regions.palace_lobby]
 name = "the Eastern Palace's entrance"
 place = "room 00C9"
+anchor = [4856, 6600]
+
+[regions.palace_walkway]
+name = "the walkway above the palace's entrance"
+place = "room 00C9"
+anchor = [4864, 6232]
 
 [regions.palace_hall]
 name = "the palace's cannonball hall"
 place = "room 00B9"
+anchor = [4904, 5980]
+layer = 1
+
+[regions.palace_corridor]
+name = "the corridor above the palace's cannonball hall"
+place = "room 00B9"
+anchor = [5060, 5784]
 
 [regions.palace_centre]
 name = "the palace's central room"
 place = "room 00A9"
+anchor = [4856, 5560]
 
 [regions.palace_east]
 name = "the palace's north-east room"
 place = "room 00AA"
+anchor = [5176, 5400]
+
+[regions.palace_east_pots]
+name = "the room of pots in the palace's north-east room"
+place = "room 00AA"
+anchor = [5496, 5304]
+
+[regions.palace_east_chest]
+name = "the corner of the palace's north-east room with the map chest"
+place = "room 00AA"
+anchor = [5560, 5520]
+
+[regions.palace_east_below]
+name = "the sunken floor of the palace's north-east room"
+place = "room 00AA"
+anchor = [5232, 5320]
+layer = 1
 
 [regions.palace_dark_east]
 name = "the palace's dark east room"
 place = "room 00BA"
+anchor = [5216, 5688]
+
+[regions.palace_dark_pots]
+name = "the pots of the palace's dark east room"
+place = "room 00BA"
+anchor = [5488, 5744]
 vanilla = ["small_key"]
 
 [regions.palace_west]
 name = "the palace's north-west room"
 place = "room 00A8"
+anchor = [4520, 5400]
+
+[regions.palace_bones]
+name = "the palace's room of bones"
+place = "room 00A8"
+anchor = [4208, 5560]
+
+[regions.palace_compass]
+name = "the palace's compass room"
+place = "room 00A8"
+anchor = [4224, 5288]
+
+[regions.palace_west_below]
+name = "the sunken floor of the palace's north-west room"
+place = "room 00A8"
+anchor = [4472, 5264]
+layer = 1
+
+[regions.palace_below]
+name = "the sunken floor of the palace's central room, with the big chest"
+place = "room 00A9"
+anchor = [4720, 5256]
+layer = 1
+vanilla = ["bow"]  # in the big chest, which takes the big key; every way on to where the bow is needed goes through the big key door
+
+[regions.palace_alcove]
+name = "the alcove before the palace's big key door"
+place = "room 00A9"
+anchor = [4856, 5184]
 
 [regions.palace_big_key]
 name = "the palace's big key room"
 place = "room 00B8"
+anchor = [4548, 5784]
 vanilla = ["big_key"]
 
 [regions.palace_north]
 name = "the palace's north room"
 place = "room 0099"
+vanilla = ["small_key"]
 
 [regions.palace_upper_east]
 name = "the palace's upper floor, east"
 place = "room 00DA"
 
 [regions.palace_upper_dark]
-name = "the palace's upper floor, dark room"
+name = "the palace's upper floor, room of eyegores"
 place = "room 00D9"
+anchor = [5064, 7032]
+
+[regions.palace_upper_west]
+name = "the palace's upper floor, room west of the eyegores"
+place = "room 00D9"
+anchor = [4720, 7032]
+
+[regions.palace_upper_south]
+name = "the palace's upper floor, room of stalfos below the boss's"
+place = "room 00D8"
+anchor = [4544, 7032]
 
 [regions.palace_boss_door]
 name = "the room before the Eastern Palace's boss"
 place = "room 00D8"
+anchor = [4480, 6760]
 
 [regions.house_south]
 name = "the field south of Link's house"
@@ -1030,6 +1110,16 @@ by = "door"
 side = "up"
 first = [{unlock = 0}]
 needs = ["small_key"]
+checked = true
+
+[[edges]]
+from = "palace_upper_south"
+to = "palace_boss_door"
+by = "walk"
+first = [{spin = [4544, 7016]}, {fight = []}]
+needs = ["bow"]
+note = "The shutter in the north wall opens once the stalfos and the red eyegores are dead. As the person plays it: in with the sword charged, a little up, and a spin attack kills the stalfos; then the two red eyegores. Only an arrow kills a red eyegore, and only while its eye is open: without the bow there is no going on."
+frames = 1200
 checked = true
 
 [[edges]]
@@ -2006,33 +2096,138 @@ checked = false
 
 [[edges]]
 from = "palace_lobby"
+to = "palace_walkway"
+by = "walk"
+first = [{lift = [4848, 6496]}, {push = [4848, 6512], to = "up", far = 44}]
+note = "The lobby's two shutters, into the walkway and out of its top, open when Link steps on the switch below the walkway, which is under a pot: the pot is lifted and thrown, and Link walks up over the switch. The switch toggles them, so it is walked right over, not stood on. A walk whose way is open already skips this."
+checked = true
+
+[[edges]]
+from = "palace_walkway"
+to = "palace_lobby"
+by = "walk"
+first = [{push = [4848, 6304], to = "up", far = 24}]
+note = "The walkway has a switch of its own, which toggles the same two shutters: Link steps up onto it if they are shut."
+
+[[edges]]
+from = "palace_walkway"
 to = "palace_hall"
 by = "door"
 side = "up"
+slot = 1
+first = [{push = [4848, 6304], to = "up", far = 24}]
+note = "Through the shutter at the walkway's top, stepping on the walkway's switch first if it is shut (a fight on the walkway can step on it)."
+checked = true
+
+[[edges]]
+from = "palace_hall"
+to = "palace_walkway"
+by = "door"
+side = "down"
 
 [[edges]]
 from = "palace_hall"
 to = "palace_centre"
 by = "door"
 side = "up"
+first = [{shelter = [[4904, 5980], [4856, 5916], [4904, 5884], [4856, 5848], [4848, 5768]], lanes = [4872, 4888]}]
+note = "Up the hall the balls roll down, from nook to nook on alternate sides, setting off for the next only when no ball will cross the way there in time."
+checked = true
 
 [[edges]]
 from = "palace_centre"
 to = "palace_east"
 by = "door"
 side = "right"
+slot = 1
+first = [{lift = [5040, 5440]}, {push = [5024, 5432], to = "right", far = 32}]
+note = "The shutters at each end of the lower floor open with a switch in the corner of each side room, beside two pots: the pot left of it is lifted and thrown, and Link walks onto it. Each switch toggles both shutters."
 
 [[edges]]
 from = "palace_east"
+to = "palace_east_pots"
+by = "walk"
+
+[[edges]]
+from = "palace_east_pots"
+to = "palace_east"
+by = "walk"
+
+[[edges]]
+from = "palace_east_pots"
+to = "palace_east_chest"
+by = "walk"
+first = [
+    {fight = [], within = [5416, 5176, 176, 168]},
+    {lift = [5496, 5248]},
+    {push = [5496, 5272], to = "up", far = 32},
+]
+note = "Down through the shutter at the bottom of the room of pots, which opens with the switch under the pot in its middle; its stalfos are fought first. With the hookshot there is another way in, from under the bridge: hook the chest to get across."
+
+[[edges]]
+from = "palace_east_chest"
+to = "palace_east_pots"
+by = "walk"
+
+[[edges]]
+from = "palace_below"
+to = "palace_east_below"
+by = "door"
+side = "right"
+slot = 4
+checked = true
+
+[[edges]]
+from = "palace_east_below"
 to = "palace_dark_east"
 by = "door"
 side = "down"
+needs = ["lamp"]
+note = "Into the dark room: not without the lamp, as the randomizer's logic has it."
+checked = true
 
 [[edges]]
 from = "palace_dark_east"
-to = "palace_east"
+to = "palace_dark_pots"
+by = "walk"
+first = [
+    {push = [5312, 5760], to = "down", far = 18, rest = false},
+    {push = [5312, 5778], to = "up", far = 26, rest = false},
+]
+note = "The way into the room's east part opens with the switch on the right of the ring, which toggles the shutters each time Link comes onto it. He walks down only onto it, not past: coming back north over it would press it again and shut them. Then back up to the doorway, whose west end reads as a closed door unless Link stands by it."
+checked = true
+
+[[edges]]
+from = "palace_dark_pots"
+to = "palace_dark_east"
+by = "walk"
+first = [{push = [5432, 5752], to = "left", far = 120, rest = false}]
+note = "Back through the doorway the switch opened, straight along it: its west end reads as a closed door unless Link stands by it."
+checked = true
+
+[[edges]]
+from = "palace_dark_east"
+to = "palace_corridor"
+by = "door"
+side = "left"
+slot = 0
+first = [{unlock = 0}]
+needs = ["small_key"]
+note = "Through the locked door on the west of the ring, into the corridor above the hall."
+checked = true
+
+[[edges]]
+from = "palace_dark_east"
+to = "palace_east_below"
 by = "door"
 side = "up"
+slot = 1
+first = [
+    {push = [5312, 5760], to = "down", far = 18, rest = false},
+    {push = [5312, 5778], to = "up", far = 26, rest = false},
+]
+note = "The shutter shuts behind Link. Onto the switch, not past it, and back opens it, and the doorway to the room's east part with it."
+checked = true
 
 [[edges]]
 from = "palace_east"
@@ -2045,6 +2240,69 @@ from = "palace_centre"
 to = "palace_west"
 by = "door"
 side = "left"
+slot = 0
+first = [{lift = [4672, 5440]}, {push = [4688, 5432], to = "left", far = 32}]
+checked = true
+
+[[edges]]
+from = "palace_west"
+to = "palace_bones"
+by = "walk"
+first = [{push = [4392, 5496], to = "left", far = 72}]
+note = "Through the passage at the bottom left of the raised floor, into the room of bones, whose shutters open once its stalfos are dead. From the raised floor its shutter reads as shut, though it is open until Link is in, so he is walked through."
+checked = true
+
+[[edges]]
+from = "palace_bones"
+to = "palace_compass"
+by = "walk"
+first = [
+    {lift = [4216, 5504]},
+    {push = [4216, 5488], to = "up", far = 48},
+    {fight = [], within = [4128, 5424, 192, 176]},
+]
+note = "Up through the shutter at the top of the room of bones. With the pot in its middle lifted and thrown, walking towards the door brings out four stalfos; once they are dead the shutters open. The two stalfos on the raised floor are in another part of the room and are left alone."
+checked = true
+
+[[edges]]
+from = "palace_compass"
+to = "palace_west_below"
+by = "walk"
+note = "Down the compass room's stairs to the sunken floor, and east along it."
+checked = true
+
+[[edges]]
+from = "palace_west_below"
+to = "palace_below"
+by = "door"
+side = "right"
+slot = 4
+checked = true
+
+[[edges]]
+from = "palace_corridor"
+to = "palace_big_key"
+by = "door"
+side = "left"
+slot = 3
+note = "Round the corridor to its west end, and through the open door there."
+checked = true
+
+[[edges]]
+from = "palace_big_key"
+to = "palace_corridor"
+by = "door"
+side = "right"
+slot = 1
+checked = true
+
+[[edges]]
+from = "palace_corridor"
+to = "palace_dark_east"
+by = "door"
+side = "right"
+slot = 0
+checked = true
 
 [[edges]]
 from = "palace_west"
@@ -2066,29 +2324,73 @@ by = "door"
 side = "right"
 
 [[edges]]
-from = "palace_centre"
+from = "palace_below"
+to = "palace_alcove"
+by = "walk"
+first = [{push = [4856, 5240], to = "up", far = 48}]
+note = "Up the stairs in the middle of the sunken floor's north side."
+checked = true
+
+[[edges]]
+from = "palace_alcove"
+to = "palace_below"
+by = "walk"
+first = [{push = [4856, 5192], to = "down", far = 48}]
+
+[[edges]]
+from = "palace_alcove"
 to = "palace_north"
 by = "door"
 side = "up"
+slot = 2
+first = [{unlock = 2}]
 needs = ["big_key"]
+note = "Through the big key door."
+checked = true
+
+[[edges]]
+from = "palace_east_below"
+to = "palace_below"
+by = "door"
+side = "left"
+checked = true
 
 [[edges]]
 from = "palace_north"
 to = "palace_upper_east"
 by = "stairs"
+first = [{lift = [4768, 4928]}, {unlock = 0}]
+needs = ["small_key"]
+note = "Through the locked door in the west of the north wall, to the stairs up behind it. The pot on the west of the room's top fills the way there."
+checked = true
 
 [[edges]]
 from = "palace_upper_east"
 to = "palace_upper_dark"
 by = "door"
 side = "left"
+slot = 0
+first = [{lift = [5216, 7056]}, {push = [5216, 7080], to = "up", far = 32}]
+note = "The shutter opens with the switch under the lower left of the four pots."
+checked = true
 
 [[edges]]
 from = "palace_upper_dark"
-to = "palace_boss_door"
+to = "palace_upper_west"
+by = "walk"
+first = [{pass = []}, {push = [4994, 7058], to = "down", far = 10, rest = false}]
+note = "The shutters open with the switch in the lower west of the room, under the lowest eyegore. It is pressed from above it, about 20 pixels short of its tiles, so the eyegore standing on it is never touched. As the person plays it: down between the eyegores, a step down onto the switch, then straight up and west out through the door, not stopping to fight or to lift the pots. The eyegores are slow to wake and slower to follow."
+checked = true
+
+[[edges]]
+from = "palace_upper_west"
+to = "palace_upper_south"
 by = "door"
 side = "left"
-needs = ["small_key", ["lamp", "fire_rod"]]
+slot = 0
+first = [{push = [4720, 6984], to = "left", far = 32, rest = false}, {charge = []}]
+note = "The shutter opens with the switch in the upper west of the room. Link charges the sword on the way through, for a spin attack in the next room."
+checked = true
 
 [[edges]]
 from = "sewer_levers"

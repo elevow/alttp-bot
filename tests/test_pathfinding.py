@@ -322,6 +322,28 @@ def test_stairs_join_the_two_layers() -> None:
     reach = nav.reach(place(1, 1, 0))
     assert reach.can_reach(*at(5, 7), 1) and not reach.can_reach(*at(5, 7), 0)
     assert len(list(reach.points(0))) > 0 and len(list(reach.points(1))) > 0
+    # What is within a while of walking is the points with their times, cut off there.
+    for layer in (0, 1):
+        timed = {point: reach.frames_to(*point, layer) for point in reach.points(layer)}
+        for limit in (10, 40, 1000):
+            near = dict(reach.within(limit, layer))
+            assert near == {p: t for p, t in timed.items() if t is not None and t <= limit}
+            assert limit < 1000 or len(near) == len(timed)
+
+
+def test_a_limit_cuts_off_a_plan_or_a_reach_that_goes_further() -> None:
+    nav = NavGrid(room(TWO_FLOORS_UPPER, TWO_FLOORS_LOWER))
+    start, goal = place(1, 1, 0), at(5, 7)
+    whole = nav.plan(start, goal, 1)
+    assert whole is not None
+    assert nav.plan(start, goal, 1, limit=whole.frames) == whole
+    assert nav.plan(start, goal, 1, limit=whole.frames - 1) is None
+    # A limited reach is the whole reach cut off there, with the same times.
+    full = nav.reach(start)
+    for limit in (5, 20, 60):
+        near = nav.reach(start, limit=limit)
+        for layer in (0, 1):
+            assert dict(near.within(1000, layer)) == dict(full.within(limit, layer))
 
 
 def test_stairs_that_keep_the_layer() -> None:
@@ -662,6 +684,52 @@ def test_the_navigator_walks_round_a_wall() -> None:
     assert navigator.route is not None
     assert game.frame <= navigator.route.frames * 1.15 + 5
     assert navigator.path == ()
+
+
+SWITCHED = "\n".join(
+    ["", "##############", "#.....xx.....#", "#.....xx.....#"]
+    + ["#..########..#"] * 20
+    + ["#............#", "#............#", "##############", ""]
+)
+
+
+def on_switch(grid: TileGrid, path: Sequence[tuple[int, int]]) -> bool:
+    """Whether Link's feet came onto a switch tile anywhere on a walk."""
+    switch = 0x23
+    return any(
+        grid.type_at(x + dx, y + dy, 0) == switch
+        for x, y in path
+        for dx in (0, 15)
+        for dy in (8, 15)
+    )
+
+
+def test_the_navigator_goes_the_long_way_round_a_switch() -> None:
+    """Issue 29: a plan that turned aside for anti-fairies crossed the dark room's
+    switch, which shut the shutters the last press had opened."""
+    grid = room(SWITCHED)
+    plain = NavGrid(grid).plan(place(1, 1), at(11, 1))
+    assert plain is not None and plain.waypoints == (at(11, 1),)  # the cost alone: straight over
+    game = WalkGame(walls_of(grid, NavGrid(grid)), start=at(1, 1))
+    navigator = Navigator(at(11, 1))
+    run(game, navigator, grid)
+    assert navigator.outcome is Outcome.ARRIVED
+    assert not on_switch(grid, game.path)
+    assert max(y for _, y in game.path) > at(0, 22)[1]  # down and round the bottom
+
+
+def test_the_navigator_crosses_a_switch_that_is_the_only_way() -> None:
+    picture = """
+##############
+#.....xx.....#
+#.....xx.....#
+##############
+"""
+    grid = room(picture)
+    game = WalkGame(walls_of(grid, NavGrid(grid)), start=at(1, 1))
+    navigator = Navigator(at(11, 1))
+    run(game, navigator, grid)
+    assert navigator.outcome is Outcome.ARRIVED and on_switch(grid, game.path)
 
 
 def test_the_navigator_reports_a_goal_with_no_way_to_it() -> None:

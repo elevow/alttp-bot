@@ -536,7 +536,7 @@ def take(
         if wary is None:
             buttons = crossing.update(state, grid, boxes)
         else:
-            wary.look(state)
+            wary.look(state, grid)
             buttons = wary.steer(state, grid, crossing.update(state, grid, boxes, wary.field))
         if crossing.reread:
             tiles.invalidate()

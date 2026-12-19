@@ -462,3 +462,5 @@ class ThingGame(FightGame):
             else:
                 kind = LOOT_KINDS[loot.kind]
                 values.update(sprite(loot.slot, kind, loot.x, loot.y, shape=HEART_SHAPE, z=loot.z))
+                # As in the game, nothing can hurt a pickup.
+                values[mm.SPRITE_GUARD.at(loot.slot)] = mm.SPRITE_GUARDED
