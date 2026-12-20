@@ -869,7 +869,7 @@ def test_the_command_line_lists_the_graph_and_plans_across_it(
     assert "links_house          room 0104     Link's house" in listing
     assert "    ok -> house_yard           by door 0" in listing
     assert "       -> house_east           by edge right  needs zelda_rescued" in listing
-    assert "110 regions, 206 edges, 80 of them checked" in listing and "problem" not in listing
+    assert "111 regions, 208 edges, 80 of them checked" in listing and "problem" not in listing
 
     assert main(["graph", "route", "links_house", "throne_room", "--have", "sword, lamp"]) == 0
     steps = capsys.readouterr().out
@@ -978,3 +978,19 @@ def test_the_south_is_walked_to_with_bombs_and_a_sword() -> None:
     assert isinstance(graph.route("house_yard", "moldorm_top", ["bombs"]), Blocked)
     fight = plan(graph.route("house_yard", "moldorm_top", ["bombs", "sword"])).edges[-1]
     assert isinstance(fight.first[0], Fighting) and len(fight.first[0].areas) == 3
+
+
+def test_a_cracked_wall_the_game_says_is_open_needs_no_bomb() -> None:
+    """Issue 62: a wall broken once stays open, as the room's flags keep it, so
+    the check behind it can be walked to with no bombs left."""
+    graph = load_graph()
+    rescued = frozenset({"zelda_rescued"})
+    for below, behind, room in (
+        ("blinds_hideout", "blinds_top", 0x11D),
+        ("well", "well_top", 0x2F),
+        ("chicken_house", "chicken_house_back", 0x108),
+    ):
+        assert isinstance(graph.route(below, behind, rescued), Blocked), behind
+        plan(graph.route(below, behind, rescued | {"bombs"}))
+        assert graph.opened({room: 0x8000 >> 1}) == frozenset()  # another door
+        plan(graph.route(below, behind, rescued | graph.opened({room: 0x8000})))

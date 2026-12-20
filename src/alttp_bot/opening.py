@@ -28,6 +28,7 @@ from alttp_bot.goals import (
     Kit,
     Look,
     Task,
+    buy_bombs,
     clear_room,
     go_to,
     lift_pot,
@@ -170,6 +171,8 @@ class Check:
     pot of the Eastern Palace's dark room."""
     first: tuple[FirstStep, ...] = ()
     """For a chest, what to do in the room before it shows (see `open_chest`)."""
+    buy: bool = False
+    """Buy bombs at the shop's counter in the room (#62)."""
 
     def goal(self, graph: WorldGraph) -> Goal:
         if self.chest is not None:
@@ -184,6 +187,8 @@ class Check:
             return pick_up(graph, self.region)
         if self.pull:
             return pull_switch(graph, self.region)
+        if self.buy:
+            return buy_bombs(graph, self.region)
         if self.go:
             region = self.region
             return Goal(

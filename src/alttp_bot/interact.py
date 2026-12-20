@@ -870,6 +870,76 @@ class Pull(Action):
         return Button.A | Button.UP if self._held <= _GRAB else Button.A | Button.DOWN
 
 
+_PAY = 60  # frames to wait after A for the price to be taken
+_STOCKED = 8  # frames with no more of the item coming that count as all of it given
+
+
+class Buy(Action):
+    """Buys what stands on a shop's counter: stands below it and presses A.
+
+    `at` is where Link stands, below the item: the shop takes the price as soon
+    as A is pressed there, with no question asked, and gives the item a little a
+    frame. Tried in the real game at Kakariko's shop (issue 62). With too few
+    rupees the shopkeeper says so in a text box, which is pressed past, and
+    nothing is bought. `got` says what was paid and what was had.
+    """
+
+    timeout = 900
+
+    def __init__(self, at: Point, price: int, item: str, tries: int = 3) -> None:
+        super().__init__()
+        self.at = at
+        self.price = price
+        self.item = item
+        self.tries = tries
+        self.what = f"the {item} on the counter"
+        self.bought = False
+        self._pressed = 0
+        self._rupees: int | None = None
+        self._had = 0
+        self._still = 0
+        self._refused = False
+
+    def _choose(self, reach: Reach, state: GameState) -> Spot | None:
+        x, y = self.at
+        for dx, dy in ((0, 0), (-8, 0), (8, 0), (0, 4), (-8, 4), (8, 4)):
+            frames = reach.frames_to(x + dx, y + dy, 0)
+            if frames is not None:
+                return Spot((x + dx, y + dy), reach.nav._layer(0), Facing.UP, frames)
+        return None
+
+    def _act(self, state: GameState, grid: TileGrid | None) -> Button:
+        walking = self._arrive(state, grid)
+        if walking is not None or self.done:
+            return walking or Button.NONE
+        bag = state.inventory
+        if self._rupees is None:
+            if bag.rupees < self.price:
+                return self._fail(f"{bag.rupees} rupees is too few for {self.what}", state)
+            self._rupees, self._had = bag.rupees, bag.level(self.item)
+        if self._refused or not state.can_act:
+            # "Yo! I'm not running a charity here." Press past it; nothing was sold.
+            self._refused = True
+            self.reason = "pressing past what the shopkeeper says"
+            if self._let_go(state):
+                return self._fail(f"the shopkeeper would not sell {self.what}", state)
+            return self._tap()
+        if bag.rupees <= self._rupees - self.price:
+            level = bag.level(self.item)
+            self._still = self._still + 1 if level == self._had else 0
+            self._had = level
+            self.reason = f"being given {self.what}"
+            if self._still >= _STOCKED:
+                self.bought = True
+                return self._finish(state, f"bought {self.what} for {self.price} rupees")
+            return Button.NONE
+        self._pressed += 1
+        if self._pressed > self.tries * _PAY:
+            return self._fail(f"{self.what} was not sold after {self.tries} presses", state)
+        self.reason = f"buying {self.what}"
+        return Button.A if self._pressed % _PAY in (1, 2) else Button.NONE
+
+
 class StepOn(Action):
     """Walks onto a floor switch and stands on it.
 

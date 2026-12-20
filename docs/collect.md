@@ -28,14 +28,25 @@ A target is something the loop can do: a `Check` (open a chest, talk, fight, or 
 - Two more are south of Kakariko (issue 59). The library's item is on top of a shelf and is had with a run into it with the boots, but it is in sight from the door: seeing it says whether the boots are needed for something there. The race game's prize is at its course's finish, in sight from the field below once Link walks out to the region's anchor (outdoors a sprite is put in the game only when the screen comes near). Besides the heart sprites, `Seeing` reads the sprite a run knocks down (`DASH_ITEM`, `0x3B`), which is what the library's item is. On the gate seed the library showed the hookshot and the race the boots, as the spoiler log says.
 - The race game's prize is had only once it has been seen to be an item that is not `MINOR` (`ONLY_UNIQUE`): the way in takes a bomb through the quarreling brothers' wall and bushes cut into the course ([the world graph](world.md)), which a heart piece or rupees are not worth. `MINOR` is the items a seed has many of and none needed to win: rupees, arrows, bombs, their upgrades, hearts and their pieces and containers, magic and clocks. On the unrandomized game it is never had, since nothing is seen there. At the finish the race game's man speaks as Link goes by, and stands beside the prize: the pick-up presses past what he says and stands where Link's feet are clear of him.
 
+- Kakariko's shop sells ten bombs for 50 rupees (`BOMBS`, issue 62). It is a target only while bombs are wanted: see [bombs](#bombs).
+
 A target is open when:
 - it is not done;
 - its logic place, if it has one, can be had;
 - Link has what it `needs`;
 - Link holds its `price` in rupees, for something bought. The bottle merchant's item costs 100. Talking to him answers his question with the first choice, which buys.
 - for a place in `ONLY_UNIQUE`, it has been seen to hold an item not `MINOR`.
+- for the race game's prize, Link is near it (`RACE_AREA`: the village and the road south of it), or nothing else can be done and what it holds opens places the logic does not open without it. Otherwise it is kept in the progress as seen, and left for later.
 
 Within a region, a fight still open holds back the other targets there (`fights_first`). A guard can stand in the way of a chest and hurt Link while he tries to reach it.
+
+## Bombs
+
+Three of Kakariko's checks are behind cracked walls, in Blind's hideout, the well and the chicken house, and each wall takes a bomb. On every choice, `shortage` looks at the open checks in the village (`KAKARIKO`) that can be walked to only with bombs, and counts the walls still shut on the ways to them. A wall broken before is open for good, as the game keeps it ([what Link has](world.md#what-link-has)), and wants none. If Link holds fewer bombs than those walls, and at least the 50 rupees, the shop is a target, worth what those checks are worth together; otherwise it is not one.
+
+At the shop Link stands below the bombs on the counter and presses A (`Buy` in [single actions](interact.md)). The game takes the 50 rupees at once and gives ten bombs, one a frame, with no question asked. It takes the rupees even when Link's bombs are full and gives him none, which buying only when short of bombs keeps clear of. With too few rupees the shopkeeper says so and sells nothing.
+
+The race game's prize, south of the village, behind the quarreling brothers' wall, is not one of these checks: it is never a reason on its own to buy bombs. Once it has been seen to be an item not `MINOR`, Link goes for it when he is near and can get through the wall (he has a bomb, or broke it before), or when nothing else can be done and it opens more of the game. In that second case the shop is a target for it as well.
 
 ## Choosing
 

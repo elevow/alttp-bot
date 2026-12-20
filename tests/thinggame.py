@@ -156,6 +156,13 @@ class ThingGame(FightGame):
         self.lifted: list[str] = []
         self.cut: list[str] = []
         self.pushes: list[Facing] = []
+        self.rupees = 0
+        self.counter: tuple[int, int, int, mm.Entry, int] | None = None
+        """Something on a shop's counter: where Link stands to buy it, its price,
+        the item and how many it gives."""
+        self._bought = mm.ENTRIES["bombs"]
+        self.giving = 0
+        """How many more of what was bought are still to come, one a frame."""
         self._a = False
         self._lean = 0
         self._pull = 0
@@ -220,6 +227,16 @@ class ThingGame(FightGame):
         self._report()
         return slot
 
+    def shop(self, column: int, row: int, price: int, item: str, count: int) -> tuple[int, int]:
+        """Puts something on a counter, bought with A from where Link stands at
+        (column, row), give or take 16 pixels across and 8 down: the price is
+        taken at once and the item given one a frame, with no question, as in
+        Kakariko's shop. With too few rupees the shopkeeper says so instead."""
+        x, y = X0 + 8 * column, Y0 + 8 * row
+        self.counter = (x, y, price, mm.ENTRIES[item], count)
+        self._report()
+        return x, y
+
     def drop(self, kind: str, column: int, row: int, z: int = 0) -> Loot:
         loot = Loot(self._slot(), kind, X0 + 8 * column, Y0 + 8 * row, z)
         self.loot.append(loot)
@@ -269,7 +286,23 @@ class ThingGame(FightGame):
             x, y, _, _ = thing.box
             self.loot.append(Loot(self._slot(), thing.under, x, y, z=8))
 
+    def _at_counter(self) -> bool:
+        if self.counter is None:
+            return False
+        x, y = self.counter[:2]
+        return abs(self.px - x) <= 16 and -8 <= self.py - y <= 8
+
     def _press_a(self) -> None:
+        if self._at_counter():
+            assert self.counter is not None
+            _, _, price, item, count = self.counter
+            if self.rupees < price:
+                self.text = 1
+            else:
+                self.rupees -= price
+                self.giving, self._bought = count, item
+                self.counter = None  # gone from the counter until Link comes in again
+            return
         if self.carrying:
             self.carrying = False
             return
@@ -322,6 +355,9 @@ class ThingGame(FightGame):
             WalkGame.step(self, Button.NONE)
             return
         self.showing = max(self.showing - 1, 0)
+        if self.giving:
+            self.giving -= 1
+            self.items[self._bought] = self.items.get(self._bought, 0) + 1
         if self.busy:
             self.busy -= 1
             if not self.busy and self.after:
@@ -440,6 +476,7 @@ class ThingGame(FightGame):
         super()._report()
         values = self.values
         values[mm.KEYS] = self.keys
+        values[mm.RUPEES] = self.rupees
         values[mm.ROOM_ITEMS_TAKEN] = self.opened
         values[mm.ROOM_DOORS_OPENED] = self.unlocked
         values[mm.SWORD] = 1 if self.sword else 0
