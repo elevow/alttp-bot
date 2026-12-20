@@ -14,7 +14,16 @@ import pytest
 
 from alttp_bot import memory_map as mm
 from alttp_bot.bridge import Bridge
-from alttp_bot.collect import SIGHTS, SWITCHES, Collecting, Progress, collect, place_targets
+from alttp_bot.collect import (
+    BOMBS,
+    SIGHTS,
+    SWITCHES,
+    Collecting,
+    Option,
+    Progress,
+    collect,
+    place_targets,
+)
 from alttp_bot.config import load_config
 from alttp_bot.control import step
 from alttp_bot.emulator import BizHawkEmulator
@@ -36,7 +45,8 @@ from alttp_bot.runlog import Trace
 from alttp_bot.screens import Boot
 from alttp_bot.tiles import OverworldTables, TileReader
 from alttp_bot.transitions import Entrances
-from alttp_bot.world import Plan, having, load_graph
+from alttp_bot.world import Plan, WorldGraph, having, load_graph
+from tiers import bar
 
 pytestmark = [pytest.mark.needs_emulator, pytest.mark.journey]
 
@@ -297,6 +307,86 @@ def test_the_library_and_the_race_prize_are_seen_and_a_prize_worth_it_is_had(
         for name in seen:
             assert seen[name] == placement[name], (name, seen[name], placement[name])
     assert race.collected(emulator) is work.worth_having("Maze Race")
+
+
+WALLED = ("Blind's Hideout - Top", "Kakariko Well - Top", "Chicken House")
+"""Kakariko's checks behind cracked walls, one bomb each."""
+
+
+def _walled(graph: WorldGraph | None, chosen: list[str]) -> Collecting:
+    """A collect loop for the walled checks that writes down each target chosen."""
+    locations = by_name(load_locations())
+    assert graph is not None
+    work = Collecting(
+        load_logic(),
+        graph,
+        place_targets([locations[name] for name in WALLED]),
+        {name: locations[name] for name in WALLED},
+        Progress("seed"),
+    )
+    choosing = work.next
+
+    def next_(look: Look) -> Option | None:
+        best = choosing(look)
+        if best is not None and (not chosen or chosen[-1] != best.target.name):
+            chosen.append(best.target.name)
+        return best
+
+    work.next = next_  # type: ignore[method-assign]
+    return work
+
+
+def _supplied(emulator: BizHawkEmulator, bombs: int, rupees: int) -> None:
+    # Test only: what Link holds is written into memory, as the escape might leave it.
+    emulator.poke(mm.ENTRIES["bombs"].address, bytes([bombs]))
+    emulator.poke(mm.RUPEES.address, rupees.to_bytes(2, "little"))
+    emulator.poke(mm.RUPEES_SHOWN.address, rupees.to_bytes(2, "little"))
+    step(emulator)
+
+
+@pytest.mark.skipif(not SEEDS, reason="no randomizer seeds in the seeds folder")
+def test_bombs_are_bought_for_kakarikos_walls_8_times_in_10(
+    escaped: Callable[[Path], BizHawkEmulator], tmp_path: Path
+) -> None:
+    """Issue 62: with no bombs and 150 rupees, the loop buys ten bombs at
+    Kakariko's shop and makes the three checks behind the cracked walls."""
+    seed = GATE_SEED
+    assert seed is not None
+    emulator = escaped(seed)
+    start = tmp_path / "escaped.State"
+    emulator.save_state(start)
+    kit = _kit(seed)
+    wanted = bar(10, 8)
+    failures: list[str] = []
+    for run in range(wanted.runs):
+        emulator.load_state(start)
+        step(emulator, frames=1 + 7 * run)  # a little different each time
+        _supplied(emulator, bombs=0, rupees=150)
+        chosen: list[str] = []
+        work = _walled(kit.graph, chosen)
+        executor = pursue(emulator, Executor(collect(work), kit))
+        missed = [name for name in WALLED if not work.locations[name].collected(emulator)]
+        if executor.problem is not None or missed or chosen[:1] != [BOMBS.name]:
+            failures.append(f"run {run}: {executor.problem}, missed {missed}, chose {chosen}")
+    assert wanted.runs - len(failures) >= wanted.needed, failures
+
+
+@pytest.mark.skipif(not SEEDS, reason="no randomizer seeds in the seeds folder")
+def test_with_bombs_enough_link_does_not_go_to_the_shop(
+    escaped: Callable[[Path], BizHawkEmulator],
+) -> None:
+    """Issue 62: with three bombs, one for each wall, no bombs are bought."""
+    seed = GATE_SEED
+    assert seed is not None
+    emulator = escaped(seed)
+    kit = _kit(seed)
+    _supplied(emulator, bombs=3, rupees=150)
+    chosen: list[str] = []
+    work = _walled(kit.graph, chosen)
+    executor = pursue(emulator, Executor(collect(work), kit))
+    assert executor.problem is None, executor.log
+    assert BOMBS.name not in chosen, chosen
+    assert sorted(chosen) == sorted(WALLED), chosen
 
 
 SOUTH = (

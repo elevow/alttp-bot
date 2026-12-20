@@ -603,6 +603,11 @@ name = "the tavern's back room"
 place = "room 0103"
 anchor = [1656, 8256]
 
+[regions.kakariko_shop]
+name = "Kakariko's shop, before the counter"
+place = "room 011F"
+anchor = [8056, 9144]
+
 [regions.well]
 name = "the bottom of Kakariko's well, among its chests"
 place = "room 002F"
@@ -1385,6 +1390,23 @@ from = "tavern_back"
 to = "kakariko"
 by = "door"
 slot = 0
+frames = 300
+checked = false
+
+# The shop: its room is shared with another shop, whose door is slot 0.
+[[edges]]
+from = "kakariko"
+to = "kakariko_shop"
+by = "entrance"
+at = [432, 2368]
+frames = 600
+checked = false
+
+[[edges]]
+from = "kakariko_shop"
+to = "kakariko"
+by = "door"
+slot = 1
 frames = 300
 checked = false
 

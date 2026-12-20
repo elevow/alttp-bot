@@ -130,7 +130,7 @@ The look one step ahead (`Rule.ahead`) is not kept. It costs a loop over every p
 
 ### 3. Supplies are targets (#62)
 
-A target can need a supply as well as items: bombs for a cracked wall, arrows for a bow fight. When an open target needs one Link lacks, the loop adds the targets that give it: a shop that sells it (with its `price`), or a fairy. Their worth is that of what they open. There is no farming: rupees come from what Link picks up on the way and from chests.
+A target can need a supply as well as items. For now that is bombs for Kakariko's cracked walls: when the open checks there are behind more walls still shut than Link has bombs, the loop adds Kakariko's shop as a target, with its `price`, worth what those checks are worth ([the collect loop](collect.md#bombs)). There is no farming: rupees come from what Link picks up on the way and from chests. Arrows come from pots and enemies, not shops, and belong with the bow (#30). Fairies refill health, not supplies.
 
 ### 4. Getting back on track (#63)
 

@@ -8,7 +8,9 @@ import pytest
 
 from alttp_bot import memory_map as mm
 from alttp_bot.collect import (
+    BOMBS,
     ESCAPE_TARGETS,
+    RACE_AREA,
     SIGHTS,
     START,
     SWITCHES,
@@ -564,3 +566,117 @@ def test_the_sunken_treasure_waits_for_the_floodgate_and_the_lever_is_pulled_onc
 
     assert work.open_targets(looking(0))[0] == [lever]
     assert work.open_targets(looking(mm.OVERWORLD_OVERLAY))[0] == [sunken]
+
+
+# --- supplies (issue 62) ---
+
+KAKARIKO_WALLS = ("Blind's Hideout - Top", "Kakariko Well - Top", "Chicken House")
+
+
+def in_region(look: Look, region: str) -> Look:
+    look.__dict__["region"] = region  # as the graph would find Link there
+    return look
+
+
+def shopping(
+    places: tuple[str, ...] = KAKARIKO_WALLS,
+    seen: dict[str, str] | None = None,
+) -> Collecting:
+    named = {target.name: target for target in place_targets(LOCATIONS.values())}
+    targets = [named[place] for place in places]
+    return Collecting(LOGIC, load_graph(), targets, LOCATIONS, Progress("abc", seen=seen or {}))
+
+
+def at(
+    region: str, *, bombs: int = 0, rupees: int = 200, rooms: dict[int, int] | None = None
+) -> Look:
+    values = {**HOUSE_VALUES, mm.ENTRIES["progress"]: 2, mm.ENTRIES["bombs"]: bombs}
+    values[mm.RUPEES] = rupees
+    flags = {mm.ROOM_FLAGS.at(room): doors for room, doors in (rooms or {}).items()}
+    kit = Kit(TileReader(), load_graph())
+    ram = Ram(values | flags)
+    return in_region(Look(cast(Emulator, ram), state(values), None, kit), region)
+
+
+def test_bombs_are_bought_when_kakarikos_walls_want_more_than_link_has() -> None:
+    """Three checks in Kakariko are behind cracked walls, one bomb each. With
+    fewer bombs than walls the shop is a target, worth the three; with enough it
+    is not, and with no bombs it is the only way to them."""
+    work = shopping()
+    best = work.next(at("kakariko"))
+    assert best is not None and best.target.name == BOMBS.name
+    assert best.target.worth == 3.0 and best.target.price == 50
+    assert best.target.check == Check("kakariko_shop", buy=True)
+    for bombs in (1, 2):
+        names = {option.target.name for option in options_at(work, at("kakariko", bombs=bombs))}
+        assert BOMBS.name in names, bombs
+    names = {option.target.name for option in options_at(work, at("kakariko", bombs=3))}
+    assert BOMBS.name not in names
+    assert names == set(KAKARIKO_WALLS)
+
+
+def options_at(work: Collecting, look: Look) -> list[Option]:
+    """Everything `next` chooses among, by asking it again with each choice taken away."""
+    found: list[Option] = []
+    taken: list[str] = []
+    targets, made = list(work.targets), set(work.made)
+    while (best := work.next(look)) is not None and best.target.name not in taken:
+        found.append(best)
+        taken.append(best.target.name)
+        if best.target.name == BOMBS.name:
+            work.progress.give_up(BOMBS.name)
+        else:
+            work.made.add(best.target.name)
+            work.targets = [t for t in work.targets if t.name != best.target.name]
+    work.progress.given_up.clear()
+    work.targets, work.made = targets, made
+    return found
+
+
+def test_no_bombs_are_bought_without_the_rupees_or_once_the_walls_are_open() -> None:
+    """No farming: without 50 rupees the shop is no target. And a wall broken
+    before stays open, so it wants no bomb."""
+    work = shopping()
+    assert work.next(at("kakariko", rupees=49)) is None
+    opened = {0x11D: 0x8000, 0x2F: 0x8000, 0x108: 0x8000}
+    best = work.next(at("kakariko", rooms=opened))
+    assert best is not None and best.target.name in KAKARIKO_WALLS
+    two_open = {0x11D: 0x8000, 0x2F: 0x8000}
+    best = work.next(at("kakariko", bombs=1, rooms=two_open))
+    assert best is not None and best.target.name != BOMBS.name
+
+
+def test_checks_that_need_no_bomb_buy_none() -> None:
+    work = shopping(("Kakariko Tavern", "Blind's Hideout - Left"))
+    best = work.next(at("kakariko"))
+    assert best is not None and best.target.name != BOMBS.name
+    assert BOMBS.name not in {option.target.name for option in options_at(work, at("kakariko"))}
+
+
+def test_the_race_prize_is_no_reason_to_buy_bombs_on_its_own() -> None:
+    """Issue 62: the race game's prize, even a unique one, does not send Link to
+    the shop while something else can be done."""
+    work = shopping(("Maze Race", "Kakariko Tavern"), seen={"Maze Race": "Bottle"})
+    best = work.next(at("kakariko"))
+    assert best is not None and best.target.name == "Kakariko Tavern"
+
+
+def test_a_unique_race_prize_is_taken_with_a_bomb_when_link_is_near() -> None:
+    work = shopping(("Maze Race",), seen={"Maze Race": "HalfMagic"})
+    assert "kakariko_south" in RACE_AREA and "lumberjacks" not in RACE_AREA
+    best = work.next(at("kakariko_south", bombs=1))
+    assert best is not None and best.target.name == "Maze Race"
+    assert work.next(at("kakariko_south")) is None  # no bomb, and it opens nothing
+    assert work.next(at("sanctuary", bombs=1)) is None  # so it is not needed right away
+    minor = shopping(("Maze Race",), seen={"Maze Race": "PieceOfHeart"})
+    assert minor.next(at("kakariko_south", bombs=1)) is None
+
+
+def test_a_race_prize_needed_right_away_is_gone_for_and_bombs_bought_for_it() -> None:
+    """When nothing else can be done and the prize opens more of the game, Link
+    goes back for it from anywhere, and buys a bomb for it if he has none."""
+    work = shopping(("Maze Race",), seen={"Maze Race": "PegasusBoots"})
+    best = work.next(at("sanctuary", bombs=1))
+    assert best is not None and best.target.name == "Maze Race"
+    best = work.next(at("sanctuary"))
+    assert best is not None and best.target.name == BOMBS.name and best.target.worth == 1.0

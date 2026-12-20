@@ -33,7 +33,7 @@ from alttp_bot.combat import Fighter
 from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import Facing, GameState, Screen, Sprite
-from alttp_bot.interact import Action, Approach, Drops, Lift, OpenChest, Pull, Talk
+from alttp_bot.interact import Action, Approach, Buy, Drops, Lift, OpenChest, Pull, Talk
 from alttp_bot.journey import Traveller
 from alttp_bot.pathfinding import Navigator, sprite_boxes
 from alttp_bot.recovery import Watchdog
@@ -675,6 +675,38 @@ def pull_switch(graph: WorldGraph, region: str) -> Goal:
     return Goal(
         f"pull the lever in {graph.region(region).name}",
         task=task,
+        needs=needs,
+        budget=1800,
+        tries=2,
+        lasting=True,
+    )
+
+
+SHOP_BOMBS = (8112, 9112)
+"""Where Link stands in Kakariko's shop to buy its ten bombs: below them on the
+counter, the right-hand of its three things. Read in the game (issue 62)."""
+BOMBS_PRICE = 50
+
+
+def buy_bombs(graph: WorldGraph, region: str) -> Goal:
+    """Buy the ten bombs on the counter of the shop a region is in.
+
+    The game takes the price even when Link's bombs are full and gives none, so
+    he buys only with room for them; the collect loop asks for this only when
+    he holds fewer than the cracked walls ahead want.
+    """
+    place = graph.region(region).place
+
+    def needs(look: Look) -> str | None:
+        if look.place != place:
+            return f"Link is in {look.place}, not {place}"
+        if look.state.inventory.rupees < BOMBS_PRICE:
+            return f"Link holds {look.state.inventory.rupees} rupees, not {BOMBS_PRICE}"
+        return None
+
+    return Goal(
+        f"buy bombs in {graph.region(region).name}",
+        task=lambda look: Act(Buy(SHOP_BOMBS, BOMBS_PRICE, "bombs")),
         needs=needs,
         budget=1800,
         tries=2,
