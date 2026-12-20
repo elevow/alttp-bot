@@ -1,5 +1,6 @@
 """The Eastern Palace from its entrance to the boss's door, on a randomizer seed
-(issue 29). Run with `pytest --emulator --journeys`.
+(issue 29); and the collect loop going in, taking what it can and carrying on
+(issue 61). Run with `pytest --emulator --journeys`.
 
 It starts from `eastern_lobby` in the library of seed 6v1abk3dv7, which is
 Link in the palace's entrance after the escape. On that seed the lamp is in the
@@ -20,11 +21,13 @@ from pathlib import Path
 
 import pytest
 
-from alttp_bot.collect import POT_KEYS
+from alttp_bot.collect import POT_KEYS, Collecting, Option, Progress, collect, place_targets
 from alttp_bot.config import load_config
+from alttp_bot.control import step
 from alttp_bot.emulator import BizHawkEmulator
 from alttp_bot.gamestate import GameState
-from alttp_bot.goals import Executor, Goal, Kit, go_to, pursue
+from alttp_bot.goals import Executor, Goal, Kit, Look, go_to, pursue
+from alttp_bot.itemlogic import load_logic
 from alttp_bot.locations import by_name, load_locations
 from alttp_bot.rom import inspect_rom
 from alttp_bot.romrules import read_rules
@@ -32,7 +35,8 @@ from alttp_bot.states import StateLibrary
 from alttp_bot.tiles import OverworldTables, TileReader
 from alttp_bot.transitions import Entrances
 from alttp_bot.world import WorldGraph, having, load_graph
-from test_randomizer_live import SEEDS, _code
+from test_randomizer_live import SEEDS, _code, _kit, escaped, escapes  # noqa: F401
+from tiers import bar
 
 pytestmark = [pytest.mark.needs_emulator, pytest.mark.journey]
 
@@ -92,3 +96,76 @@ def test_link_goes_from_the_eastern_palace_entrance_to_its_boss_door(
     state = GameState.read(emulator)
     assert state.location.name == "room 00D8"
     assert {"bow", "big_key"} <= having(state)
+
+
+PALACE = tuple(location for location in load_locations() if location.area == "Eastern Palace")
+CANNONBALL = "Eastern Palace - Cannonball Chest"
+"""On seed 6v1abk3dv7 it holds a glove, which opens the heavy rocks: a progress item."""
+FLOODGATE = "Floodgate Chest"
+"""Something to carry on with once the palace is done: the dam's chest, south of
+Link's house."""
+OPEN_WITHOUT_THE_LAMP = (
+    "Eastern Palace - Compass Chest",
+    CANNONBALL,
+    "Eastern Palace - Map Chest",
+)
+
+
+def _palace_and_on(graph: WorldGraph, chosen: list[Option]) -> Collecting:
+    """The collect loop with the palace's places and keys, and the dam's chest,
+    writing down each choice it makes."""
+    wanted = [*PALACE, by_name(load_locations())[FLOODGATE]]
+    work = Collecting(
+        load_logic(),
+        graph,
+        [*place_targets(wanted), *POT_KEYS],
+        {location.name: location for location in wanted},
+        Progress("seed"),
+    )
+    choosing = work.next
+
+    def next_(look: Look) -> Option | None:
+        best = choosing(look)
+        if best is not None and (not chosen or chosen[-1].target != best.target):
+            chosen.append(best)
+        return best
+
+    work.next = next_  # type: ignore[method-assign]
+    return work
+
+
+@pytest.mark.skipif(SEED is None, reason="seed 6v1abk3dv7 is not in the seeds folder")
+def test_the_loop_goes_into_the_palace_takes_its_glove_and_carries_on_8_times_in_10(
+    escaped: Callable[[Path], BizHawkEmulator],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """Issue 61: from the sanctuary after the escape, with no lamp, the loop
+    chooses the palace as one target, goes in, takes the three chests the logic
+    opens without the lamp, the glove among them, hands back since the rest
+    needs the lamp, comes out and makes the dam's chest."""
+    assert SEED is not None
+    emulator = escaped(SEED)
+    start = tmp_path / "escaped.State"
+    emulator.save_state(start)
+    kit = _kit(SEED)
+    assert kit.graph is not None
+    wanted = bar(10, 8)
+    failures: list[str] = []
+    for run in range(wanted.runs):
+        emulator.load_state(start)
+        step(emulator, frames=1 + 7 * run)  # a little different each time
+        chosen: list[Option] = []
+        work = _palace_and_on(kit.graph, chosen)
+        executor = pursue(emulator, Executor(collect(work), kit))
+        order = [option.target.name for option in chosen]
+        inside = [option.dungeon for option in chosen]
+        had = {name for name, location in work.locations.items() if location.collected(emulator)}
+        fine = (
+            executor.problem is None
+            and set(OPEN_WITHOUT_THE_LAMP) | {FLOODGATE} <= had
+            and order[-1:] == [FLOODGATE]
+            and all(dungeon == "Eastern Palace" for dungeon in inside[:-1])
+        )
+        if not fine:
+            failures.append(f"run {run}: {executor.problem}, had {sorted(had)}, chose {order}")
+    assert wanted.runs - len(failures) >= wanted.needed, failures

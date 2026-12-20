@@ -27,10 +27,11 @@ from alttp_bot import memory_map as mm
 from alttp_bot.goals import BOMBS_PRICE, Goal, Handling, Look, go_to
 from alttp_bot.itemids import item_name
 from alttp_bot.itemlogic import Inventory, Logic
-from alttp_bot.locations import Location
+from alttp_bot.locations import Flag, Location
 from alttp_bot.opening import Check, Finds, noted
 from alttp_bot.runlog import Trace
 from alttp_bot.screens import Boot
+from alttp_bot.survival import low
 from alttp_bot.world import Blocked, Edge, Plan, WorldGraph
 
 START = ("UncleSword", "BossHeartContainer", "BossHeartContainer", "BossHeartContainer")
@@ -61,6 +62,32 @@ DUNGEON = {
 FINISH = {"Hyrule Castle Tower": ("A1", 2, False), "Ganons Tower": ("A2", 4, True)}
 """The dungeons on the way to the end, with their code, how many small keys
 they hold, and whether a big key."""
+
+DUNGEONS = {
+    "Eastern Palace": mm.DUNGEON_EASTERN_PALACE,
+    "Desert Palace": 0x06,
+    "Castle Tower": 0x08,
+    "Swamp Palace": 0x0A,
+    "Dark Palace": 0x0C,
+    "Misery Mire": 0x0E,
+    "Skull Woods": 0x10,
+    "Ice Palace": 0x12,
+    "Tower Of Hera": 0x14,
+    "Thieves Town": 0x16,
+    "Turtle Rock": 0x18,
+    "Ganons Tower": 0x1A,
+}
+"""The dungeons the loop takes as one target each, by the area their places are
+in, with the game's number for each (`memory_map.DUNGEON`), which says Link is
+inside. Hyrule Castle is not one: the escape has its own targets. Only the
+Eastern Palace's number has been read from the game so far."""
+
+PRIZE_WORTH = 3.0
+"""What a dungeon's prize is worth beyond its places, once its boss is open:
+pendants and crystals are always progress (docs/planner.md, decision 2)."""
+
+FAIRY = 6
+"""A bottle's contents when it holds a fairy, which brings Link back when he dies."""
 
 
 # --- what Link has ---
@@ -119,6 +146,13 @@ class Target:
     that is known."""
     price: int = 0
     """The rupees it costs: it is open only when Link holds that many."""
+    dungeon: str | None = None
+    """The dungeon it is inside (`DUNGEONS`). The loop does not choose it on its
+    own: it chooses the dungeon, and inside, the dungeon's targets one by one."""
+    taken: Flag | None = None
+    """For a target that is not a place, what in the save data marks it done, so
+    that a run resumed after a crash or a death does not make it again: a key
+    under a pot, or one an enemy carried."""
 
 
 @dataclass(frozen=True)
@@ -130,10 +164,15 @@ class Option:
     """About how long the walk there takes."""
     strands: int = 0
     """How many of the other open targets could not be walked to from there."""
+    worth: float | None = None
+    """What it is worth, if not the target's own: for a dungeon, all it holds."""
+    dungeon: str | None = None
+    """The dungeon chosen as one target, whose target this is the first of."""
 
     @property
     def rate(self) -> float:
-        return self.target.worth / (self.frames + CHECK_FRAMES)
+        worth = self.target.worth if self.worth is None else self.worth
+        return worth / (self.frames + CHECK_FRAMES)
 
 
 def choose(options: Sequence[Option]) -> Option | None:
@@ -490,11 +529,15 @@ POT_KEYS = (
         "the Eastern Palace's dark room key",
         Check("palace_dark_pots", pot=(5568, 5728)),
         worth=0.5,
+        dungeon="Eastern Palace",
+        taken=Flag("room", 0xBA, mm.ROOM_FLAG_KEY),
     ),
     Target(
         "the Eastern Palace's north room key",
         Check("palace_north", fight=True),
         worth=0.5,
+        dungeon="Eastern Palace",
+        taken=Flag("room", 0x99, mm.ROOM_FLAG_KEY),
     ),
 )
 """Small keys under pots or carried by enemies (issue 29), which a randomizer
@@ -503,7 +546,8 @@ leaves where they are. The graph counts each as had on arriving in its region
 since it gives only a key. In the Eastern Palace's dark room the key is under the
 pot nearest the room's east wall, in its upper row, and the walk there needs the
 lamp; in its north room, behind the big key door, an enemy carries the key to the
-stairs up."""
+stairs up. The game marks each room's key as taken for good (`taken`), so a
+run resumed in a file saved after it does not go back for it."""
 
 MINOR = frozenset(
     {
@@ -578,6 +622,7 @@ def place_targets(locations: Iterable[Location]) -> tuple[Target, ...]:
             needs=WAIT.get(location.name, ()),
             unless=UNTIL.get(location.name, ()),
             price=location.price,
+            dungeon=location.area if location.area in DUNGEONS else None,
         )
         for location in locations
         if (check := location.check()) is not None
@@ -653,16 +698,19 @@ class Collecting:
             places.add("Agahnim")
         return places
 
-    def done(self, target: Target, had: set[str], holding: frozenset[str]) -> bool:
+    def done(self, target: Target, had: set[str], look: Look) -> bool:
+        """Whether a target is done, or not wanted any more."""
         if self.progress.gave_up(target.name):
             return True
-        if any(name in holding for name in target.unless):
+        if any(name in look.held for name in target.unless):
             return True
         if target.sees is not None:
             seen = target.sees in self.progress.seen or target.sees in had
             return seen or target.name in self.made
         if target.place is not None:
             return target.place in had
+        if target.taken is not None and target.taken.had(look.emulator):
+            return True
         return target.name in self.made
 
     def worth_having(self, place: str) -> bool:
@@ -681,7 +729,7 @@ class Collecting:
         found = [
             target
             for target in self.targets
-            if not self.done(target, had, holding)
+            if not self.done(target, had, look)
             and not (target.sees is not None and look.kit.vanilla)
             and (target.place is None or target.place in reach)
             and all(need in holding for need in target.needs)
@@ -705,6 +753,11 @@ class Collecting:
     def next(self, look: Look) -> Option | None:
         """The next thing to do.
 
+        A dungeon is one target (`dungeons`). Once Link is inside one, its own
+        targets come first, one by one, until none can be walked to, or he is low
+        on health with nothing to heal him (`spent`): then it hands back, and the
+        choice is made among everything again.
+
         Bombs are bought only for Kakariko's checks behind cracked walls, and only
         while Link has fewer than the walls still shut. The race game's prize,
         known to be worth it, is gone for when Link is near it, or when nothing
@@ -717,19 +770,66 @@ class Collecting:
         self.note_finds()
         open_, have = self.open_targets(look)
         holding, keys = look.held, look.keys
+        spent = self.spent(look)
+        inside = self.inside(look)
+        if inside is not None and not spent:
+            within = [target for target in open_ if target.dungeon == inside]
+            best = choose(options(self.graph, here, within, holding, keys))
+            if best is not None:
+                return replace(best, dungeon=inside)
         race = [target for target in open_ if target.place in ONLY_UNIQUE]
         rest = [target for target in open_ if target.place not in ONLY_UNIQUE]
         village = [target for target in rest if target.check.region in KAKARIKO]
         nearby = race if here in RACE_AREA else []
-        best = choose(
-            options(self.graph, here, [*rest, *nearby, *self._bombs(look, village)], holding, keys)
+        found = options(
+            self.graph, here, [*rest, *nearby, *self._bombs(look, village)], holding, keys
         )
+        outside = [option for option in found if option.target.dungeon is None]
+        dungeons = self.dungeons(found, open_)
+        # Low with nothing to heal him, Link keeps out of dungeons while there is
+        # anything else to do.
+        best = choose(outside if spent else [*outside, *dungeons]) or choose(dungeons)
         if best is not None:
             return best
         needed = [target for target in race if self.needed_now(target.place or "", have)]
         return choose(
             options(self.graph, here, [*needed, *self._bombs(look, needed)], holding, keys)
         )
+
+    @staticmethod
+    def inside(look: Look) -> str | None:
+        """The dungeon Link is in, of `DUNGEONS`, if any."""
+        location = look.state.location
+        if not location.indoors or location.dungeon is None:
+            return None
+        return next((name for name, number in DUNGEONS.items() if number == location.dungeon), None)
+
+    @staticmethod
+    def spent(look: Look) -> bool:
+        """Whether Link is low on health with nothing to heal him: no fairy in a
+        bottle. (The bot does not drink potions yet.)"""
+        return low(look.state.link) and FAIRY not in look.state.inventory.bottles
+
+    @staticmethod
+    def dungeons(found: Sequence[Option], open_: Sequence[Target]) -> list[Option]:
+        """Each dungeon as one option: open when the logic opens any place in it
+        and one of its targets can be walked to. It is worth its open places, and
+        its prize once its boss is one of them (`PRIZE_WORTH`); its walk is to its
+        target that would be chosen first, which is what is made first."""
+        chosen = []
+        for dungeon in dict.fromkeys(target.dungeon for target in open_ if target.dungeon):
+            inner = [target for target in open_ if target.dungeon == dungeon]
+            places = [target for target in inner if target.place is not None]
+            if not places:
+                continue  # a key alone is no reason to go in
+            first = choose([option for option in found if option.target.dungeon == dungeon])
+            if first is None:
+                continue
+            worth = sum(target.worth for target in places)
+            if any(target.place == f"{dungeon} - Boss" for target in places):
+                worth += PRIZE_WORTH
+            chosen.append(replace(first, worth=worth, dungeon=dungeon))
+        return chosen
 
     def _bombs(self, look: Look, wanting: Sequence[Target]) -> list[Target]:
         """The shop's bombs, as a target, if the targets given want more bombs
@@ -772,7 +872,13 @@ def collect(
         assert best is not None
         target = best.target
         if work.trace is not None:
-            work.trace.event("next", target=target.name, frames=best.frames, strands=best.strands)
+            work.trace.event(
+                "next",
+                target=target.name,
+                frames=best.frames,
+                strands=best.strands,
+                dungeon=best.dungeon,
+            )
         goal = target.check.goal(work.graph)
         made = replace(noted(goal, work.finds, work.trace), on_fail=give_up(target))
         travel = go_to(work.graph, target.check.region)
