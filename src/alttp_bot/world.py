@@ -216,8 +216,14 @@ class Edge:
         return any(isinstance(step, Unlocking) for step in self.first)
 
     @property
+    def breaks(self) -> bool:
+        """Whether it goes through a wall that a bomb or a run with the boots opens."""
+        return any(isinstance(step, Breaking) for step in self.first)
+
+    @property
     def unlocked(self) -> str:
-        """The event of its doors having been opened. After that it needs no key."""
+        """The event of its doors having been opened. After that it needs no key,
+        and a cracked wall opened needs no bomb."""
         return f"opened: {self}"
 
     def allowed(self, have: Iterable[str]) -> bool:
@@ -234,7 +240,7 @@ class Edge:
         return tuple(
             need
             for need in self.needs
-            if not (opened and need in _KEYS)
+            if not (opened and (need in _KEYS or self.breaks))
             and not (need in held if isinstance(need, str) else held.intersection(need))
         )
 
@@ -471,11 +477,12 @@ class WorldGraph:
         return Blocked(start, goal, reached, closed)
 
     def door_rooms(self) -> dict[Edge, int]:
-        """The edges that unlock doors of a room, each with the room's number. A
-        gate that is not a door is left out: the game keeps no flag for it."""
+        """The edges that unlock doors of a room or break its cracked walls, each
+        with the room's number. A gate that is not a door is left out: the game
+        keeps no flag for it."""
         found = {}
         for edge in self.edges:
-            steps = [step for step in edge.first if isinstance(step, Unlocking)]
+            steps = [step for step in edge.first if isinstance(step, Unlocking | Breaking)]
             place = self.regions[edge.source].place
             if steps and all(step.slot is not None for step in steps) and place.startswith("room "):
                 found[edge] = int(place.removeprefix("room "), 16)
@@ -483,15 +490,16 @@ class WorldGraph:
 
     def opened(self, doors: Mapping[int, int]) -> frozenset[str]:
         """The events of edges whose doors were all opened for good, on this run
-        or one before it. `doors` gives a room's doors opened, by its number, as
-        the game keeps them: door 0 in bit 0x8000, door 3 in bit 0x1000."""
+        or one before it: locked doors unlocked, and cracked walls broken. `doors`
+        gives a room's doors opened, by its number, as the game keeps them: door
+        0 in bit 0x8000, door 3 in bit 0x1000."""
         return frozenset(
             edge.unlocked
             for edge, room in self.door_rooms().items()
             if all(
                 doors.get(room, 0) & (0x8000 >> step.slot)
                 for step in edge.first
-                if isinstance(step, Unlocking) and step.slot is not None
+                if isinstance(step, Unlocking | Breaking) and step.slot is not None
             )
         )
 

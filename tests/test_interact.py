@@ -10,6 +10,7 @@ from alttp_bot.emulator import Button
 from alttp_bot.gamestate import Facing, GameState, Screen
 from alttp_bot.interact import (
     Action,
+    Buy,
     Collect,
     Drops,
     Gate,
@@ -395,6 +396,38 @@ def test_a_floor_switch_is_stood_on() -> None:
     play(game, action)
     assert action.problem is None and game.pressed_switch
     assert not game.held[-1] & (Button.UP | Button.DOWN | Button.LEFT | Button.RIGHT)
+
+
+def test_bombs_are_bought_from_below_the_counter() -> None:
+    """Issue 62: as in Kakariko's shop, A below the bombs takes 50 rupees and
+    gives ten bombs, one a frame, with nothing asked."""
+    game = ThingGame(ARENA, START)
+    game.rupees = 200
+    action = Buy(game.shop(10, 6, 50, "bombs", 10), 50, "bombs")
+    reasons = play(game, action)
+    assert action.problem is None and action.bought
+    assert action.got["bombs"] == (0, 10) and action.got["rupees"] == (200, 150)
+    assert "being given the bombs on the counter" in reasons
+    assert action.reason == "bought the bombs on the counter for 50 rupees"
+
+
+def test_bombs_are_not_bought_with_too_few_rupees() -> None:
+    game = ThingGame(ARENA, START)
+    game.rupees = 49
+    action = Buy(game.shop(10, 6, 50, "bombs", 10), 50, "bombs")
+    play(game, action)
+    assert action.problem == "49 rupees is too few for the bombs on the counter"
+    assert not game.text and game.rupees == 49
+
+
+def test_what_the_shopkeeper_will_not_sell_is_pressed_past() -> None:
+    """If the price was not as thought, the shopkeeper says so, and nothing is bought."""
+    game = ThingGame(ARENA, START)
+    game.rupees = 60
+    action = Buy(game.shop(10, 6, 80, "bombs", 10), 50, "bombs")
+    play(game, action)
+    assert action.problem == "the shopkeeper would not sell the bombs on the counter"
+    assert not game.text and game.rupees == 60 and GameState.read(game).can_act
 
 
 # --- pickups ---

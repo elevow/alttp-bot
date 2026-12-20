@@ -28,6 +28,7 @@ from alttp_bot.goals import (
     Kit,
     Look,
     Task,
+    buy_bombs,
     clear_room,
     go_to,
     open_chest,
@@ -163,6 +164,8 @@ class Check:
     """For a talk, the way Link faces to talk, for someone who speaks only from one side."""
     pull: bool = False
     """Pull the room's lever, as the dam's that opens the floodgate."""
+    buy: bool = False
+    """Buy bombs at the shop's counter in the room (#62)."""
 
     def goal(self, graph: WorldGraph) -> Goal:
         if self.chest is not None:
@@ -175,6 +178,8 @@ class Check:
             return pick_up(graph, self.region)
         if self.pull:
             return pull_switch(graph, self.region)
+        if self.buy:
+            return buy_bombs(graph, self.region)
         if self.go:
             region = self.region
             return Goal(

@@ -24,14 +24,14 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from alttp_bot import memory_map as mm
-from alttp_bot.goals import Goal, Handling, Look, go_to
+from alttp_bot.goals import BOMBS_PRICE, Goal, Handling, Look, go_to
 from alttp_bot.itemids import item_name
 from alttp_bot.itemlogic import Inventory, Logic
 from alttp_bot.locations import Location
 from alttp_bot.opening import Check, Finds, noted
 from alttp_bot.runlog import Trace
 from alttp_bot.screens import Boot
-from alttp_bot.world import Blocked, Plan, WorldGraph
+from alttp_bot.world import Blocked, Edge, Plan, WorldGraph
 
 START = ("UncleSword", "BossHeartContainer", "BossHeartContainer", "BossHeartContainer")
 """What Link has before any check, on the seeds the logic is for: a sword (the
@@ -181,6 +181,59 @@ def options(
         )
         found.append(Option(target, plan.frames, strands))
     return found
+
+
+def walls(
+    graph: WorldGraph, here: str, target: Target, have: frozenset[str], keys: int | None = None
+) -> frozenset[Edge] | None:
+    """The cracked walls still shut on the way to a target that only bombs open,
+    or None if it cannot be walked to even with bombs. Empty when it needs none:
+    the way is open without them, or its walls are open already (the game keeps
+    them open, `WorldGraph.opened`)."""
+    if isinstance(graph.route(here, target.check.region, have - {"bombs"}, keys=keys), Plan):
+        return frozenset()
+    plan = graph.route(here, target.check.region, have | {"bombs"}, keys=keys)
+    if not isinstance(plan, Plan):
+        return None
+    without = have - {"bombs"}
+    return frozenset(
+        edge
+        for edge in plan.edges
+        if any(need == "bombs" or "bombs" in need for need in edge.missing(without))
+    )
+
+
+@dataclass(frozen=True)
+class Shortage:
+    """What the open targets that want bombs come to: the walls still shut on the
+    ways to them, and what they are worth together."""
+
+    walls: frozenset[Edge] = frozenset()
+    worth: float = 0.0
+    wanting: tuple[Target, ...] = ()
+
+    def short(self, bombs: int) -> bool:
+        """Whether Link holds too few bombs for those walls: one each."""
+        return bombs < len(self.walls)
+
+
+def shortage(
+    graph: WorldGraph,
+    here: str,
+    open_: Iterable[Target],
+    have: frozenset[str],
+    keys: int | None = None,
+) -> Shortage:
+    """The cracked walls between Link and the targets given, and their worth."""
+    shut: set[Edge] = set()
+    worth, wanting = 0.0, []
+    for target in open_:
+        found = walls(graph, here, target, have, keys)
+        if found:
+            shut |= found
+            worth += target.worth
+            wanting.append(target)
+    return Shortage(frozenset(shut), worth, tuple(wanting))
 
 
 def fights_first(open_: Sequence[Target]) -> list[Target]:
@@ -452,6 +505,33 @@ game's prize takes a bomb through the quarreling brothers' wall and a way cut
 through bushes, which a heart piece or rupees are not worth."""
 
 
+KAKARIKO = frozenset(
+    {
+        *("kakariko", "tavern_back", "kakariko_shop"),
+        *("blinds_entry", "blinds_hideout", "blinds_chests", "blinds_top"),
+        *("well", "well_top", "chicken_house", "chicken_house_back"),
+    }
+)
+"""The village's regions. The checks in them are what bombs are bought for (#62):
+three are behind cracked walls, in Blind's hideout, the well and the chicken house."""
+
+RACE_AREA = KAKARIKO | {
+    *("kakariko_south", "library", "race_field"),
+    *("brothers_east", "brothers_west", "race_front", "race_ledge"),
+}
+"""Where Link is near enough to the race game's prize to go for it on the way
+past, once it is known to be worth it and he has a bomb for the brothers' wall."""
+
+BOMBS = Target(
+    "bombs from Kakariko's shop",
+    Check("kakariko_shop", buy=True),
+    needs=_RESCUED,
+    price=BOMBS_PRICE,
+)
+"""Ten bombs bought at the shop's counter (#62). The loop wants it only while
+the open checks in Kakariko are behind more cracked walls than Link has bombs;
+it is worth what they are worth then (`Collecting.next`)."""
+
 WAIT = {"Sanctuary": ("zelda_rescued",), "Sunken Treasure": ("floodgate_open",)}
 """Places held back until Link has these. The sanctuary's chest waits for Zelda's
 rescue: going there before it would leave the castle behind, as `last` says. The
@@ -591,13 +671,59 @@ class Collecting:
         ]
         return fights_first(found), have
 
+    def needed_now(self, place: str, have: Inventory) -> bool:
+        """Whether what has been seen at a place opens places the logic does not
+        open without it."""
+        item = self.progress.seen.get(place)
+        if item is None:
+            return False
+        known = dict(self.progress.seen) | dict(self.logic.events)
+        more = have.copy()
+        more.add(item)
+        return len(self.logic.reachable(more, known)) > len(self.logic.reachable(have, known))
+
     def next(self, look: Look) -> Option | None:
-        if look.region is None:
+        """The next thing to do.
+
+        Bombs are bought only for Kakariko's checks behind cracked walls, and only
+        while Link has fewer than the walls still shut. The race game's prize,
+        known to be worth it, is gone for when Link is near it, or when nothing
+        else can be done and it opens more of the game; then bombs may be bought
+        for it too.
+        """
+        here = look.region
+        if here is None:
             return None
         self.note_finds()
-        open_, _ = self.open_targets(look)
-        holding = look.held
-        return choose(options(self.graph, look.region, open_, holding, look.keys))
+        open_, have = self.open_targets(look)
+        holding, keys = look.held, look.keys
+        race = [target for target in open_ if target.place in ONLY_UNIQUE]
+        rest = [target for target in open_ if target.place not in ONLY_UNIQUE]
+        village = [target for target in rest if target.check.region in KAKARIKO]
+        nearby = race if here in RACE_AREA else []
+        best = choose(
+            options(self.graph, here, [*rest, *nearby, *self._bombs(look, village)], holding, keys)
+        )
+        if best is not None:
+            return best
+        needed = [target for target in race if self.needed_now(target.place or "", have)]
+        return choose(
+            options(self.graph, here, [*needed, *self._bombs(look, needed)], holding, keys)
+        )
+
+    def _bombs(self, look: Look, wanting: Sequence[Target]) -> list[Target]:
+        """The shop's bombs, as a target, if the targets given want more bombs
+        than Link holds and he holds their price: worth what they are worth."""
+        if look.region is None or not wanting or self.progress.gave_up(BOMBS.name):
+            return []
+        if not all(need in look.held for need in BOMBS.needs):
+            return []
+        if look.state.inventory.rupees < BOMBS.price:
+            return []  # no farming: rupees come from what is had on the way
+        lack = shortage(self.graph, look.region, wanting, look.held, look.keys)
+        if not lack.short(look.state.inventory.level("bombs")):
+            return []
+        return [replace(BOMBS, worth=lack.worth)]
 
 
 def collect(
