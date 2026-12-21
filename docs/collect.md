@@ -56,6 +56,7 @@ A dungeon is one target (issue 61, [the planner](planner.md#1-a-dungeon-is-one-t
 - The dungeon is open when the logic opens any place in it, and one of its targets can be walked to. Keys alone are no reason to go in.
 - It is worth its open places, and `PRIZE_WORTH` (3) more once its boss is one of them: the prize comes with the boss.
 - Its walk is the walk to the target inside that would be chosen first, and that is what is made first (`Collecting.dungeons`).
+- While anything outside can still be done, only a dungeon that can be finished in one visit is gone into (`Collecting.finishable`, issue 88): the logic must open its boss, with the dungeon's own keys counted as had, since on these settings they are in it. Going in sooner means going in twice. The Eastern Palace waits for the bow and the lamp. When nothing else is left, a dungeon is gone into all the same, for what it has open.
 
 Once Link is inside (the game's dungeon number, `memory_map.DUNGEON`, is the dungeon's), the dungeon's own targets come first, one at a time, chosen as any targets are, by their worth and the walk, whatever is worth more outside. That is the solver: its keys, then what they open. It hands back to the loop:
 
@@ -66,7 +67,7 @@ Then the choice is made among everything again, and the next target outside take
 
 What was done inside is the game's to keep: chests by their flags, doors by the rooms' words ([what Link has](world.md#what-link-has)), the keys Link holds by the dungeon's count, and the big key by its bit. A key under a pot or carried by an enemy marks its room's word too (`ROOM_FLAG_KEY`): each such target has that flag (`Target.taken`) and is done once it is set, so a run resumed in a file saved after the key was taken does not go back for it. Before, it was known only to the run that took it.
 
-On seed 6v1abk3dv7 the cannonball chest holds a glove. From the sanctuary after the escape, with no lamp, the loop chooses the palace, worth its compass, cannonball and map chests, takes all three, hands back, since the big key's chest needs the lamp, and goes on to the dam's chest. The cannonball chest is up the hall the balls roll down, so the way to it goes from nook to nook as the hall's way north does (a `shelter` step before the check). `tests/test_eastern_live.py` plays it ten times with `--reliability`: on the first try 9 of 10 runs went as above. All ten took the glove. In the tenth the loop went to the dam straight after the glove and came back for the other two chests.
+On seed 6v1abk3dv7 the cannonball chest holds a glove. From the sanctuary after the escape, with no lamp, the loop makes the dam's chest first, since the palace cannot be finished yet. Then, with nothing else left, it chooses the palace, worth its compass, cannonball and map chests, takes all three, and hands back, since the big key's chest needs the lamp. (Before issue 88 it went into the palace first and the dam's chest came after.) The cannonball chest is up the hall the balls roll down, so the way to it goes from nook to nook as the hall's way north does (a `shelter` step before the check). `tests/test_eastern_live.py` plays it ten times with `--reliability`: on the first try 9 of 10 runs went as above. All ten took the glove. In the tenth the loop went to the dam straight after the glove and came back for the other two chests.
 
 ## Choosing
 

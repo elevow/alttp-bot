@@ -82,6 +82,10 @@ in, with the game's number for each (`memory_map.DUNGEON`), which says Link is
 inside. Hyrule Castle is not one: the escape has its own targets. Only the
 Eastern Palace's number has been read from the game so far."""
 
+DUNGEON_KEYS = 8
+"""More small keys than any dungeon holds: counted as had when asking whether a
+dungeon could be finished with the keys inside it (`Collecting.finishable`)."""
+
 PRIZE_WORTH = 3.0
 """What a dungeon's prize is worth beyond its places, once its boss is open:
 pendants and crystals are always progress (docs/planner.md, decision 2)."""
@@ -753,7 +757,9 @@ class Collecting:
     def next(self, look: Look) -> Option | None:
         """The next thing to do.
 
-        A dungeon is one target (`dungeons`). Once Link is inside one, its own
+        A dungeon is one target (`dungeons`). While anything else can be done,
+        only one that can be finished is gone into (`finishable`), so that a
+        dungeon is not gone into twice. Once Link is inside one, its own
         targets come first, one by one, until none can be walked to, or he is low
         on health with nothing to heal him (`spent`): then it hands back, and the
         choice is made among everything again.
@@ -786,15 +792,34 @@ class Collecting:
         )
         outside = [option for option in found if option.target.dungeon is None]
         dungeons = self.dungeons(found, open_)
-        # Low with nothing to heal him, Link keeps out of dungeons while there is
-        # anything else to do.
-        best = choose(outside if spent else [*outside, *dungeons]) or choose(dungeons)
+        # A dungeon is gone into while there is anything else to do only if it can
+        # be finished; low with nothing to heal him, Link keeps out of them all.
+        ready = [] if spent else [option for option in dungeons if self.finishable(option, have)]
+        best = choose([*outside, *ready]) or choose(dungeons)
         if best is not None:
             return best
         needed = [target for target in race if self.needed_now(target.place or "", have)]
         return choose(
             options(self.graph, here, [*needed, *self._bombs(look, needed)], holding, keys)
         )
+
+    def finishable(self, option: Option, have: Inventory) -> bool:
+        """Whether a dungeon can be finished in one visit: the logic opens its boss
+        (issue 88). One that cannot waits while anything else can be done, so that
+        it is gone into once and not twice: the Eastern Palace waits for the bow
+        and the lamp. Its own keys are counted as had, since on these settings
+        they are in it. A dungeon with no boss in the logic counts as one that can."""
+        boss = f"{option.dungeon} - Boss"
+        code = DUNGEON.get(option.dungeon or "")
+        if boss not in self.logic.region_of or code is None:
+            return True
+        keyed = have.copy()
+        for _ in range(DUNGEON_KEYS - keyed.counts[f"Key{code}"]):
+            keyed.add(f"Key{code}")
+        if not keyed.has(f"BigKey{code}"):
+            keyed.add(f"BigKey{code}")
+        known = dict(self.progress.seen) | dict(self.logic.events)
+        return self.logic.can_have(boss, keyed, known)
 
     @staticmethod
     def inside(look: Look) -> str | None:
