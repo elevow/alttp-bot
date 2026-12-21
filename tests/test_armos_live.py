@@ -4,8 +4,10 @@
 It starts from `eastern_boss` in the library of seed 6v1abk3dv7: Link just in
 the boss's room, played there from `eastern_lobby` with the lamp, the bow and
 thirty arrows written in (see test_eastern_live.py), and the room before
-cleared with arrows. He has 25 arrows left. Arrows are never bought: those
-are all he has.
+cleared with arrows, his health kept full while it was (test only). He comes
+in with 23 arrows and four full hearts. Arrows are never bought: those are all
+he has. The knights sleep for 254 frames whatever Link does, so the fights
+start a few frames apart and still play out alike.
 
 A win is the fight won, what the boss left taken, and the pendant taken, which
 puts Link outside the palace with the pendant of courage.

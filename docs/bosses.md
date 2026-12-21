@@ -1,0 +1,48 @@
+# Bosses
+
+[`bosses.py`](../src/alttp_bot/bosses.py) beats bosses. There is one so far: the Armos Knights, at the end of the Eastern Palace (issue 30). `boss_for(room)` gives the fight for a boss room, and the goal `beat_boss` (`goals.py`) plays it, takes what falls and the prize, and is done when Link is outside again.
+
+```python
+from alttp_bot.bosses import ArmosKnights
+from alttp_bot.interact import do
+
+fight = do(emulator, ArmosKnights(), tiles)
+print(fight.report)  # {'arrows': 22, 'hits': 18, 'lost': 0, ...}
+```
+
+## The Armos Knights
+
+How they behave is the game's own code, read in the zelda3 reimplementation (`Sprite_53_ArmosKnight`, `Sprite_ArmosCrusher`, `Overlord19_ArmosCoordinator_bounce`), and then watched in the game.
+
+| What | Measured |
+|---|---|
+| A knight's health | 48 |
+| An arrow | 16 damage, so 3 to a knight |
+| A sword hit | 4 damage, so 12 to a knight |
+| A knight's box | 24 by 24, at (x−4, y−4−height); arrows hit the drawn box |
+| Its hop | about 20 pixels high (`HOP_FRAMES` is 32; 26 was tried and fought worse) |
+| Waking | frame 254 after Link comes in, whatever he does |
+| The ring | radius 64 round about (4472, 6528), drawn in to 32 |
+| The back wall | a row at y 6448, x 4401 to 4539; it stands about 120 frames, then marches down a pixel a frame to y 6591 |
+| A whole cycle | about 930 frames |
+| The floor | x 4392 to 4576, y 6456 to 6616; Link comes in at (4472, 6592) |
+| An arrow | 3 pixels a frame; it leaves 16 frames after Y, from (x+4, y+4) up or (x+4, y+11) down |
+
+- **The bow is the weapon.** Arrows go along a column, up or down. A knight hops, and an arrow along a row passes under it half the time; one along a column meets it at any height. A shot leads a moving knight, allows for its hop when the arrow arrives, and is not taken if the wall would stop it. When no shot is lined up, Link walks to the place that costs least: the walk, plus 48 frames for each arrow the knights there still need.
+- **Keeping clear.** Wherever he goes, Link keeps out of where the knights will be in the next 20 frames, or 160 when the row marches down, since a row coming down the room is a wall.
+- **The last knight** turns red, has its health filled again, and jumps at where Link stood when it took off, landing within 16 pixels of it. It hurts only on the ground. While it is in the air Link goes to a place none of its landings can reach, in the same column if he can; on the ground he shoots it from that column, or walks to a post 16 to 56 pixels above or below it.
+- **Without arrows** the sword is used, with the sword's own `Fighter`.
+- **Arrows are never bought.** Those in the quiver, from pots and enemies, are all there is.
+- **After the fight** the heart container falls. It is an item of the seed, and on seed 6v1abk3dv7 it was the Quake medallion. Link takes what falls, then the pendant (ancilla 0x29). A long scene follows, and he is left outside on screen 0x1E at (3920, 1579). The boss's flag (room 0xC8, bit 0x800) is set then.
+
+## How it was tested
+
+`tests/armosgame.py` is a made-up fight with the measured numbers, and `tests/test_bosses.py` plays it: with the bow, with 6 arrows and then the sword, and with the sword against two knights.
+
+`tests/test_armos_live.py` plays the real fight from the `eastern_boss` state of seed 6v1abk3dv7, with 23 arrows and full health. At the reliability tier it won 10 of 10, took no damage, and each time ended outside with the pendant, without buying an arrow.
+
+## What falls short
+
+- **The runs are all the same.** The knights wake at the same frame whatever happens, so ten runs from the same state are close to one run played ten times.
+- **Arrows are tight.** About 4 in 22 miss: knights high in a hop, one at the back wall, and shots down at the last knight. With 23 arrows there was one left over.
+- **The sword alone against all six** loses in the made-up fight, and has not been played in the game. With few arrows it is better to come back with more.

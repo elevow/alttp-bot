@@ -267,6 +267,8 @@ class ArmosKnights(Action):
         """Frames since Y was pressed, while an arrow is on its way."""
         self._shot_at: tuple[int, int] | None = None
         """The slot and health of the knight the arrow in the air was shot at."""
+        self._healths: dict[int, int] = {}
+        """Each knight's health, by slot, as last seen."""
         self._seen_arrow = False
         self._settle = 0
         self._fighter: Fighter | None = None
@@ -384,6 +386,7 @@ class ArmosKnights(Action):
         if self.frames > self.timeout:
             return self._fail(f"the knights were still fighting after {self.timeout} frames", state)
         knights = self._knights(state)
+        self._count_hits(knights)
         self._watch_arrow(state)
         if not knights:
             self._quiet += 1
@@ -431,8 +434,22 @@ class ArmosKnights(Action):
         self.reason = f"shooting at the knight in slot {knight.slot}"
         return Button.Y
 
+    def _count_hits(self, knights: Sequence[Knight]) -> None:
+        """Counts each blow a knight takes, from any arrow or swing.
+
+        An arrow aimed at one knight often meets another that walks into its
+        way, and a knight's health drops some frames after the arrow is gone,
+        so a hit is not judged by the shot: a knight's health dropping, or a
+        knight dying, is one. The last knight's health filling again is not."""
+        healths = {knight.slot: knight.health for knight in knights}
+        for slot, health in self._healths.items():
+            now = healths.get(slot)
+            if now is None or now < health:
+                self.hits += 1
+        self._healths = healths
+
     def _watch_arrow(self, state: GameState) -> None:
-        """Counts a hit once the arrow shot has landed."""
+        """Lets the next arrow go once the one shot has landed."""
         if self._shot_at is None or self._shooting:
             return  # nothing to judge until the arrow has left the bow
         flying = any(thing.kind == ARROW for thing in state.ancillae)
@@ -443,10 +460,6 @@ class ArmosKnights(Action):
         self._settle += 1
         if self._settle < _SETTLE and self._seen_arrow:
             return
-        slot, health = self._shot_at
-        target = state.sprite(slot)
-        hurt = target is None or target.kind != ARMOS_KNIGHT or not target.alive
-        self.hits += hurt or (target is not None and target.health < health)
         self._shot_at = None
 
     # --- six knights, or more than one ---
