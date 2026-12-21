@@ -471,7 +471,7 @@ class ArmosKnights(Action):
         Of the places far enough, the quickest to walk to wins, in that order."""
         floor = self._standing(state, grid)
         x, y = landing
-        kx, ky = centre(knight.box)
+        ky = centre(knight.box)[1]
         down = ky < y + 16  # the knight is above: go on down past the spot
 
         def worth(spot: Point) -> tuple[int, int, int]:
