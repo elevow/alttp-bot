@@ -44,7 +44,7 @@ from alttp_bot.screens import SANCTUARY, Reload
 from alttp_bot.states import StateLibrary
 from alttp_bot.survival import Careful, Continue, Forager, blocker, low
 from alttp_bot.tactics import WOKEN_BY_TOUCH, Battle, Weapon, swordsman, weapon
-from alttp_bot.threat import Wary, body, gap
+from alttp_bot.threat import Shelter, Wary, body, gap
 from alttp_bot.tiles import TileGrid, TileReader
 from alttp_bot.transitions import Entrances, Exit
 from alttp_bot.world import (
@@ -52,6 +52,7 @@ from alttp_bot.world import (
     Blocked,
     Clear,
     Fighting,
+    Sheltering,
     Shifting,
     Step,
     WorldGraph,
@@ -298,6 +299,38 @@ class Forage(Task):
         return buttons
 
 
+class Shelters(Task):
+    """Crosses a hall of thrown things from refuge to refuge, as a task in the room
+    before a check (see `threat.Shelter`).
+
+    Link starts from the refuge nearest him, so coming into the hall from its far
+    end he does not walk back down it first.
+    """
+
+    yields = False  # an interrupt would walk him out into the lanes
+
+    def __init__(self, sheltering: Sheltering) -> None:
+        super().__init__()
+        self.sheltering = sheltering
+        self.shelter: Shelter | None = None
+
+    def update(self, look: Look) -> Button:
+        if self.shelter is None:
+            link = look.state.link
+            refuges = self.sheltering.refuges
+            nearest = min(
+                range(len(refuges)),
+                key=lambda index: abs(refuges[index][0] - link.x) + abs(refuges[index][1] - link.y),
+            )
+            self.shelter = Shelter(refuges[nearest:], self.sheltering.lanes)
+        buttons = self.shelter.update(look.state, look.grid)
+        self.reason = self.shelter.reason
+        if self.shelter.done:
+            self.done, self.problem = True, self.shelter.problem
+            look.kit.tiles.invalidate()
+        return buttons
+
+
 class Revive(Task):
     """Answers the game over menu and waits to be back in the game, as a task.
 
@@ -532,6 +565,8 @@ def step_task(step: Step) -> Task:
                 return gap(sprite.box, within) == 0
 
         return Act(Battle(wanted, areas=step.areas))
+    if isinstance(step, Sheltering):
+        return Shelters(step)
     raise ValueError(f"{type(step).__name__} is not done in a room before a check")
 
 

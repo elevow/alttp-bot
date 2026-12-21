@@ -343,6 +343,9 @@ kind = "chest"
 region = "palace_hall"
 room = 0xB9
 chest = 0
+# The way to the chest is up the hall the balls roll down: from nook to nook,
+# as the hall's way north is, before the walk round to it.
+first = [{shelter = [[4904, 5980], [4856, 5916], [4904, 5884], [4856, 5848], [4848, 5768]], lanes = [4872, 4888]}]
 flag = ["room", 0xB9, 0x10]
 address = 0xE9B3
 

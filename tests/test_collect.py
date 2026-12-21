@@ -1,6 +1,7 @@
 """The collect loop's choosing, go-mode and progress, without the game; and the loop
 played on the seeds' whole placements, where seeds are at hand."""
 
+from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
@@ -9,7 +10,11 @@ import pytest
 from alttp_bot import memory_map as mm
 from alttp_bot.collect import (
     BOMBS,
+    DUNGEONS,
     ESCAPE_TARGETS,
+    FAIRY,
+    POT_KEYS,
+    PRIZE_WORTH,
     RACE_AREA,
     SIGHTS,
     START,
@@ -680,3 +685,140 @@ def test_a_race_prize_needed_right_away_is_gone_for_and_bombs_bought_for_it() ->
     assert best is not None and best.target.name == "Maze Race"
     best = work.next(at("sanctuary"))
     assert best is not None and best.target.name == BOMBS.name and best.target.worth == 1.0
+
+
+# --- dungeons as targets (issue 61) ---
+
+EASTERN = "Eastern Palace"
+EASTERN_OPEN = ("Eastern Palace - Compass Chest", "Eastern Palace - Cannonball Chest")
+"""Two of the palace's chests that the logic opens with nothing but Zelda's rescue."""
+
+FAR_AWAY = Target("far away", Check("palace_road", go=True), worth=0.25)
+"""Something outside the palace, by its door, worth less than its chests."""
+NEAR_AND_DEAR = Target("near and dear", Check("palace_road", go=True), worth=100.0)
+"""Something outside the palace worth far more than its chests."""
+
+
+def palace(*extra: Target) -> Collecting:
+    named = {target.name: target for target in all_targets(LOCATIONS.values())}
+    inner = [named[name] for name in (*EASTERN_OPEN, "Eastern Palace - Big Key Chest")]
+    return Collecting(LOGIC, load_graph(), [*inner, *POT_KEYS, *extra], LOCATIONS, Progress("abc"))
+
+
+def in_palace(
+    region: str,
+    *,
+    health: int = 24,
+    bottles: tuple[int, ...] = (),
+    rooms: dict[int, int] | None = None,
+    room: int = 0xB9,
+    lamp: int = 0,
+) -> Look:
+    """Link in a region of the Eastern Palace, three hearts at most, with the
+    rooms' saved words given."""
+    values = {
+        **HOUSE_VALUES,
+        mm.ENTRIES["progress"]: 2,
+        mm.INDOORS: 1,
+        mm.ROOM: room,
+        mm.DUNGEON: mm.DUNGEON_EASTERN_PALACE,
+        mm.HEALTH: health,
+        mm.MAX_HEALTH: 24,
+        mm.ENTRIES["lamp"]: lamp,
+        mm.FOLLOWER: 0,  # nobody: Link can save and quit to get out
+    }
+    values |= {mm.BOTTLE_CONTENTS.at(slot): kind for slot, kind in enumerate(bottles)}
+    flags = {mm.ROOM_FLAGS.at(number): word for number, word in (rooms or {}).items()}
+    kit = Kit(TileReader(), load_graph())
+    return in_region(Look(cast(Emulator, Ram(values | flags)), state(values), None, kit), region)
+
+
+def test_a_dungeons_places_and_keys_are_its_targets() -> None:
+    named = {target.name: target for target in all_targets(LOCATIONS.values())}
+    for name, location in LOCATIONS.items():
+        if name in named:
+            assert named[name].dungeon == (location.area if location.area in DUNGEONS else None)
+    assert named["Eastern Palace - Map Chest"].dungeon == EASTERN
+    assert all(key.dungeon == EASTERN and key.taken is not None for key in POT_KEYS)
+
+
+def test_from_outside_a_dungeon_is_chosen_as_one_target_worth_its_open_places() -> None:
+    """Issue 61: the palace is one choice, worth the two chests the logic opens
+    without the lamp, against a lone check by its door."""
+    work = palace(FAR_AWAY)
+    best = work.next(at("palace_grounds"))
+    assert best is not None and best.dungeon == EASTERN
+    assert best.worth == 2.0
+    assert best.target.dungeon == EASTERN and best.target.place in EASTERN_OPEN
+
+
+def test_a_dungeon_with_only_keys_left_is_no_target() -> None:
+    work = Collecting(LOGIC, load_graph(), [*POT_KEYS], LOCATIONS, Progress("abc"))
+    assert work.next(at("palace_grounds")) is None
+
+
+def test_the_prize_adds_to_a_dungeons_worth_once_its_boss_is_open() -> None:
+    boss = Target(f"{EASTERN} - Boss", Check("palace_hall", go=True), f"{EASTERN} - Boss")
+    chest = replace(boss, name="chest", place=f"{EASTERN} - Compass Chest", dungeon=EASTERN)
+    boss = replace(boss, dungeon=EASTERN)
+    found = [Option(chest, 100), Option(boss, 200)]
+    (alone,) = Collecting.dungeons(found, [chest])
+    (with_boss,) = Collecting.dungeons(found, [chest, boss])
+    assert alone.worth == 1.0 and with_boss.worth == 2.0 + PRIZE_WORTH
+    assert with_boss.target is chest  # the nearer is made first
+
+
+def test_inside_a_dungeon_its_own_targets_come_first() -> None:
+    """Inside, what is worth more outside waits until the palace has nothing
+    left that can be walked to: then the solver hands back."""
+    work = palace(NEAR_AND_DEAR)
+    best = work.next(in_palace("palace_hall"))
+    assert best is not None and best.dungeon == EASTERN and best.target.dungeon == EASTERN
+    taken = {0xB9: mm.chest_bit(0), 0xA8: mm.chest_bit(0)}  # the cannonball and compass chests
+    best = work.next(in_palace("palace_hall", rooms=taken))
+    assert best is not None and best.target is NEAR_AND_DEAR and best.dungeon is None
+    # Outside, the dungeon is weighed like anything else.
+    assert work.next(at("palace_grounds")).target is NEAR_AND_DEAR  # type: ignore[union-attr]
+
+
+def test_the_rest_of_a_dungeon_waits_for_what_it_needs_and_opens_again_with_it() -> None:
+    """Without the lamp the big key's chest is shut to the logic, and the dark
+    room's key to the walk: once the open chests are had the solver hands back.
+    With the lamp the dungeon is a target again."""
+    work = palace(FAR_AWAY)
+    taken = {0xB9: mm.chest_bit(0), 0xA8: mm.chest_bit(0)}
+    best = work.next(in_palace("palace_hall", rooms=taken))
+    assert best is not None and best.target is FAR_AWAY
+    work.start = (*START, "Lamp")  # as if a check had given it
+    best = work.next(in_palace("palace_hall", rooms=taken, lamp=1))
+    assert best is not None and best.dungeon == EASTERN, best
+
+
+def test_low_with_nothing_to_heal_him_link_hands_the_dungeon_back() -> None:
+    work = palace(FAR_AWAY)
+    best = work.next(in_palace("palace_hall", health=8))
+    assert best is not None and best.target is FAR_AWAY
+    best = work.next(in_palace("palace_hall", health=8, bottles=(FAIRY,)))
+    assert best is not None and best.dungeon == EASTERN
+    # With nothing else to do, he goes on all the same.
+    alone = palace()
+    best = alone.next(in_palace("palace_hall", health=8))
+    assert best is not None and best.dungeon == EASTERN
+
+
+def test_a_key_the_game_says_was_taken_is_not_gone_for_again() -> None:
+    """A run resumed in a file saved after a key was taken does not go back for
+    it: the game keeps it taken in the room's word."""
+    dark_key, north_key = POT_KEYS
+    work = Collecting(LOGIC, load_graph(), [*POT_KEYS], LOCATIONS, Progress("abc"))
+    open_, _ = work.open_targets(in_palace("palace_hall"))
+    assert open_ == [dark_key, north_key]
+    taken = {0xBA: mm.ROOM_FLAG_KEY}
+    open_, _ = work.open_targets(in_palace("palace_hall", rooms=taken))
+    assert open_ == [north_key]
+    # Taken just now in the room Link is in, before its word is saved.
+    look = in_palace("palace_north", room=0x99)
+    values = {**HOUSE_VALUES, mm.ROOM: 0x99, mm.ROOM_ITEMS_TAKEN: mm.ROOM_FLAG_KEY >> 4}
+    look.emulator = cast(Emulator, Ram(values))
+    open_, _ = work.open_targets(look)
+    assert open_ == [dark_key]

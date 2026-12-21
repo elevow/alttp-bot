@@ -27,7 +27,7 @@ from alttp_bot.locations import (
     spoiler_for,
 )
 from alttp_bot.opening import OPENING_CHECKS, Check, Find
-from alttp_bot.world import Clear, Fighting, Shifting, load_graph
+from alttp_bot.world import Clear, Fighting, Sheltering, Shifting, load_graph
 
 LOCATIONS = load_locations()
 NAMED = by_name(LOCATIONS)
@@ -171,6 +171,16 @@ def test_the_big_key_chest_of_the_eastern_palace_is_opened_after_its_puzzle() ->
         Clear((4480, 5840)),
         Shifting((4480, 5880), Button.UP, far=48),
     )
+
+
+def test_the_cannonball_chest_is_reached_from_nook_to_nook_up_the_hall() -> None:
+    """Issue 61: the way to the chest is up the hall the balls roll down, and
+    walked straight it is knocked back until the action runs out of time."""
+    check = by_name(load_locations())["Eastern Palace - Cannonball Chest"].check()
+    assert check is not None and check.region == "palace_hall"
+    (hall,) = check.first
+    assert isinstance(hall, Sheltering)
+    assert hall.refuges[-1] == (4848, 5768) and hall.lanes == (4872, 4888)
 
 
 def test_item_names_go_both_ways() -> None:

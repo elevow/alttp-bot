@@ -29,6 +29,7 @@ A target is something the loop can do: a `Check` (open a chest, talk, fight, or 
 - The race game's prize is had only once it has been seen to be an item that is not `MINOR` (`ONLY_UNIQUE`): the way in takes a bomb through the quarreling brothers' wall and bushes cut into the course ([the world graph](world.md)), which a heart piece or rupees are not worth. `MINOR` is the items a seed has many of and none needed to win: rupees, arrows, bombs, their upgrades, hearts and their pieces and containers, magic and clocks. On the unrandomized game it is never had, since nothing is seen there. At the finish the race game's man speaks as Link goes by, and stands beside the prize: the pick-up presses past what he says and stands where Link's feet are clear of him.
 
 - Kakariko's shop sells ten bombs for 50 rupees (`BOMBS`, issue 62). It is a target only while bombs are wanted: see [bombs](#bombs).
+- The places in a dungeon (`DUNGEONS`), and the keys under its pots or carried by its enemies (`POT_KEYS`), are its targets, and are chosen only through the dungeon: see [dungeons](#dungeons).
 
 A target is open when:
 - it is not done;
@@ -47,6 +48,25 @@ Three of Kakariko's checks are behind cracked walls, in Blind's hideout, the wel
 At the shop Link stands below the bombs on the counter and presses A (`Buy` in [single actions](interact.md)). The game takes the 50 rupees at once and gives ten bombs, one a frame, with no question asked. It takes the rupees even when Link's bombs are full and gives him none, which buying only when short of bombs keeps clear of. With too few rupees the shopkeeper says so and sells nothing.
 
 The race game's prize, south of the village, behind the quarreling brothers' wall, is not one of these checks: it is never a reason on its own to buy bombs. Once it has been seen to be an item not `MINOR`, Link goes for it when he is near and can get through the wall (he has a bomb, or broke it before), or when nothing else can be done and it opens more of the game. In that second case the shop is a target for it as well.
+
+## Dungeons
+
+A dungeon is one target (issue 61, [the planner](planner.md#1-a-dungeon-is-one-target)). Each place in it is still a target of its own, marked with the dungeon (`Target.dungeon`, the place's area in `DUNGEONS`), and so are the keys under its pots or carried by its enemies. The loop never chooses one of them on its own, from outside:
+
+- The dungeon is open when the logic opens any place in it, and one of its targets can be walked to. Keys alone are no reason to go in.
+- It is worth its open places, and `PRIZE_WORTH` (3) more once its boss is one of them: the prize comes with the boss.
+- Its walk is the walk to the target inside that would be chosen first, and that is what is made first (`Collecting.dungeons`).
+
+Once Link is inside (the game's dungeon number, `memory_map.DUNGEON`, is the dungeon's), the dungeon's own targets come first, one at a time, chosen as any targets are, by their worth and the walk, whatever is worth more outside. That is the solver: its keys, then what they open. It hands back to the loop:
+
+- when none of its targets is left that can be walked to: everything open is had, or the rest needs an item Link does not have (the logic shuts the place) or the walk does (the dark room needs the lamp);
+- when Link is low (`survival.low`) and has nothing to heal him: no fairy in a bottle (`spent`). Then the loop keeps out of dungeons while there is anything else to do.
+
+Then the choice is made among everything again, and the next target outside takes Link out, by the way back or by saving and quitting. A dungeon cleared in part is open again as soon as the logic, or the walk, opens more of it, since its openness is worked out afresh at every choice.
+
+What was done inside is the game's to keep: chests by their flags, doors by the rooms' words ([what Link has](world.md#what-link-has)), the keys Link holds by the dungeon's count, and the big key by its bit. A key under a pot or carried by an enemy marks its room's word too (`ROOM_FLAG_KEY`): each such target has that flag (`Target.taken`) and is done once it is set, so a run resumed in a file saved after the key was taken does not go back for it. Before, it was known only to the run that took it.
+
+On seed 6v1abk3dv7 the cannonball chest holds a glove. From the sanctuary after the escape, with no lamp, the loop chooses the palace, worth its compass, cannonball and map chests, takes all three, hands back, since the big key's chest needs the lamp, and goes on to the dam's chest. The cannonball chest is up the hall the balls roll down, so the way to it goes from nook to nook as the hall's way north does (a `shelter` step before the check). `tests/test_eastern_live.py` plays it ten times with `--reliability`: on the first try 9 of 10 runs went as above. All ten took the glove. In the tenth the loop went to the dam straight after the glove and came back for the other two chests.
 
 ## Choosing
 
@@ -97,9 +117,10 @@ After go-mode it makes only checks in Agahnim's tower and Ganon's tower, then th
 ## What falls short
 
 - **The bar of issue 35 is not met yet.** On a seed, spheres 1 and 2 are about 50 to 90 places across the light world, Death Mountain and the first dungeons. The graph can walk to 29 of them, and to the library to look at a 30th: the castle, the sewers and the sanctuary, the bonk rocks' cave west of it, which waits for the boots, the cave under the lumberjacks' tree, which waits for the boots and Agahnim's defeat, the mushroom and the thieves' hideout in the Lost Woods, which need nothing, and Kakariko's twelve: the tavern, the well, Blind's hideout and the chicken house, three of them behind walls that wait for bombs, the bottle merchant, and south of the village the race game's prize, had only if it is worth it. The loop reads that defeat from the game's story value, as it does Zelda's rescue. Everything else waits on overworld travel (#28), the dungeon solver (#29) and the world content (#36). The loop takes new places as soon as the location table gives them a region.
-- **No dungeon solver.** Dungeon places are targets like any other. Nothing yet plans keys and doors inside a dungeon (#29).
+- **Only the Eastern Palace.** It is the only dungeon with regions in the graph, and the only one whose number has been read from the game. No boss has a region yet (#30), so no prize is worth anything yet.
+- **The palace's graph goes one way.** From its central room there is no edge back to the hall, nor from the compass room back to the room of bones, so the way out of those is to save and quit. A walk is chosen by its frames, so this only makes the loop leave by the menu.
 - **Small keys.** The logic counts the keys found at places. The keys guards drop are not in the logic, and the graph counts only the keys held now. A key spent on one door can leave a route the graph planned without its key, as when the bot reached a sewer door after spending the rats' key elsewhere. The loop gets past it by choosing again.
-- **Worth is flat.** Places are not weighed by what they are likely to hold. [The planner](planner.md) tried other worths on 50 made seeds: a dungeon's prize worth 3 more, with each dungeon one target, reached go-mode soonest, and that comes with the dungeon targets (#61).
+- **Worth is flat.** Places are not weighed by what they are likely to hold, apart from a dungeon's prize ([dungeons](#dungeons)).
 - **Go-mode trusts the finishing dungeons.** It counts their keys as had, which is right on these settings but not with keysanity.
 - **Strands are judged with keys that may be spent.** The graph plans each route with the keys Link holds now, so a way back that needs a key he will have used looks open. `last`, `WAIT` and `UNTIL` cover the escape; the full world will need keys counted as spent. Until then, a secret room left behind in the escape stays behind, even if bombs or the boots turn up later.
 - **The progress file only remembers.** It does not save the game. A crash before the game's own save loses the items, though not what is known of where they are.

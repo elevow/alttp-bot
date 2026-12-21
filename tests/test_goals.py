@@ -33,7 +33,15 @@ from alttp_bot.runlog import Trace
 from alttp_bot.states import StateLibrary
 from alttp_bot.tactics import Battle, Pass
 from alttp_bot.tiles import TileReader
-from alttp_bot.world import Clear, Fighting, Shifting, Waiting, WorldGraph, load_graph
+from alttp_bot.world import (
+    Clear,
+    Fighting,
+    Sheltering,
+    Shifting,
+    Waiting,
+    WorldGraph,
+    load_graph,
+)
 from fightgame import Enemy
 from goalgame import CELLAR, HOUSE, GoalGame, Tiles
 from test_combat import ARENA
@@ -363,6 +371,8 @@ def test_the_steps_the_graph_names_before_a_check_are_tasks() -> None:
     assert (push.doing.far, push.doing.pull) == (48, False)
     fight = goals.step_task(Fighting())
     assert isinstance(fight, Act) and isinstance(fight.doing, Battle)
+    hall = goals.step_task(Sheltering(((4904, 5980), (4848, 5768)), (4872, 4888)))
+    assert isinstance(hall, goals.Shelters) and not hall.yields
     with pytest.raises(ValueError, match="Waiting is not done in a room"):
         goals.step_task(Waiting(10))
 

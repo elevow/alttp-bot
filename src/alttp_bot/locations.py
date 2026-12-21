@@ -88,6 +88,21 @@ class Flag:
         """Whether it is set in the bytes read from `address`."""
         return int.from_bytes(data, "little") & self.bits != 0
 
+    def had(self, emulator: Emulator) -> bool:
+        """Whether the save data in memory has it set.
+
+        A room's word is saved as Link leaves it, so for the room he is in, or
+        was last in, what has been taken there so far counts too.
+        """
+        address, size = self.address()
+        if self.set_in(emulator.read(address, size)):
+            return True
+        if self.kind != "room":
+            return False
+        if mm.ROOM.read(emulator) != self.number:
+            return False
+        return (mm.ROOM_ITEMS_TAKEN.read(emulator) << mm.ROOM_TAKEN_SHIFT) & self.mask != 0
+
 
 @dataclass(frozen=True)
 class Location:
@@ -134,19 +149,8 @@ class Location:
         return None
 
     def collected(self, emulator: Emulator) -> bool:
-        """Whether the save data in memory says it has been had.
-
-        A room's word is saved as Link leaves it, so for the room he is in, or
-        was last in, what has been taken there so far counts too.
-        """
-        address, size = self.flag.address()
-        if self.flag.set_in(emulator.read(address, size)):
-            return True
-        if self.flag.kind != "room":
-            return False
-        if mm.ROOM.read(emulator) != self.flag.number:
-            return False
-        return (mm.ROOM_ITEMS_TAKEN.read(emulator) << mm.ROOM_TAKEN_SHIFT) & self.flag.mask != 0
+        """Whether the save data in memory says it has been had (`Flag.had`)."""
+        return self.flag.had(emulator)
 
 
 def _flag(raw: object, where: str) -> Flag:
