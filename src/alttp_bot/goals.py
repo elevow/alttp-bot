@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from functools import cached_property
 
 from alttp_bot import memory_map as mm
+from alttp_bot.bosses import boss_for
 from alttp_bot.catalogue import Category, sprite_name
 from alttp_bot.combat import Fighter
 from alttp_bot.control import step
@@ -760,6 +761,87 @@ def clear_room(graph: WorldGraph, region: str) -> Goal:
         needs=needs,
         budget=6000,
         tries=3,
+        lasting=True,
+    )
+
+
+class Beat(Task):
+    """Beats the boss of a room, takes what it leaves, and takes the prize.
+
+    The fight is an action of its own (see `bosses`). What the boss leaves, an
+    item standing where its heart container was, is picked up. Then the prize
+    comes down, a pendant or a crystal: taking it plays a scene and takes Link
+    out of the dungeon, which is the end. A boss beaten before leaves nothing
+    to fight, and the rest goes on as after a win.
+    """
+
+    roams = True  # the prize takes Link out of the dungeon
+    yields = False  # nothing is to be gone after in the middle of a boss fight
+
+    def __init__(self, fight: Action, place: str) -> None:
+        super().__init__()
+        self.fight = fight
+        self.place = place
+        self.drops = Drops(wait=_PRIZE_WAIT, ignore=FAIRIES)
+        self._waited = 0
+
+    def update(self, look: Look) -> Button:
+        if look.place != self.place and look.ready:
+            # Out of the boss's room: the prize was taken, and the scene has played.
+            self.done, self.reason = True, f"out of {self.place} with the prize"
+            return Button.NONE
+        if not self.fight.done:
+            buttons = self.fight.update(look.state, look.grid)
+            if getattr(self.fight, "reread", False):
+                look.kit.tiles.invalidate()
+            self.reason = self.fight.reason
+            if self.fight.done and self.fight.problem:
+                return self._fail(self.fight.problem)
+            return buttons
+        if look.state.screen is not Screen.PLAY and look.state.screen is not Screen.DIALOG:
+            self.reason = "watching the prize be won"
+            return Button.NONE
+        if not self.drops.done:
+            buttons = self.drops.update(look.state, look.grid)
+            self.reason = f"taking what the boss left: {self.drops.reason}"
+            if self.drops.reread:
+                look.kit.tiles.invalidate()
+            return buttons
+        # Everything that lies here is taken, and Link is still in the room: the
+        # prize may be yet to come down, so look again.
+        self._waited += 1
+        if self._waited > _PRIZE_WAIT * 4:
+            return self._fail("no prize came after the boss")
+        self.drops = Drops(wait=_PRIZE_WAIT, ignore=FAIRIES)
+        return Button.NONE
+
+
+_PRIZE_WAIT = 120  # frames to wait for something more to come down after the boss
+
+
+def beat_boss(graph: WorldGraph, region: str) -> Goal:
+    """Beat the boss in the room a region is in, take what it leaves, and take
+    the prize, which takes Link out of the dungeon."""
+    place = graph.region(region).place
+
+    def needs(look: Look) -> str | None:
+        if look.place != place:
+            return f"Link is in {look.place}, not {place}"
+        if boss_for(look.state.location.room) is None:
+            return f"the bot does not know how to beat the boss of {place}"
+        return None
+
+    def task(look: Look) -> Task:
+        fight = boss_for(look.state.location.room)
+        assert fight is not None
+        return Beat(fight, place)
+
+    return Goal(
+        f"beat the boss in {graph.region(region).name}",
+        task=task,
+        needs=needs,
+        budget=20000,
+        tries=2,
         lasting=True,
     )
 

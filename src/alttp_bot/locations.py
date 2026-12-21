@@ -41,7 +41,7 @@ HOW: dict[str, str] = {
     "chest": "open it: opening.Check(region, chest=slot), with goals.open_chest",
     "big_chest": "open it with the dungeon's big key: as a chest",
     "npc": "talk to whoever is there: opening.Check(region), with goals.talk_to",
-    "boss": "beat the boss and pick up the heart it leaves: not yet",
+    "boss": "beat it and take what it leaves: opening.Check(region, boss=True), goals.beat_boss",
     "standing": "walk onto it: opening.Check(region, pick=True), with goals.pick_up",
     "dash": "run into it with the boots: not yet",
     "dig": "dig with the shovel: not yet",
@@ -146,6 +146,8 @@ class Location:
             return Check(self.region, person=self.person, stands=self.stands, faces=self.faces)
         if self.kind == "standing":
             return Check(self.region, pick=True)
+        if self.kind == "boss":
+            return Check(self.region, boss=True)
         return None
 
     def collected(self, emulator: Emulator) -> bool:
