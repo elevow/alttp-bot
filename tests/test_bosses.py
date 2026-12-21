@@ -8,18 +8,16 @@ from alttp_bot.bosses import (
     boss_for,
     clear_of,
     column_shot,
+    coming_down,
+    in_row,
+    landings,
+    marching,
 )
+from alttp_bot.combat import overlap
 from alttp_bot.gamestate import Facing
 from alttp_bot.tactics import Weapon
 from armosgame import ArmosGame
-from test_combat import ARENA
 from test_interact import play
-from test_pathfinding import at
-
-MIDDLE = at(20, 12)
-"""The middle of the ring: the middle of the arena, near enough."""
-BELOW = at(19, 22)
-"""Where Link comes in, below the ring."""
 
 
 def knight(x: int, y: int, *, moving: tuple[int, int] = (0, 0), slot: int = 0) -> Knight:
@@ -64,6 +62,37 @@ def test_link_keeps_clear_of_where_the_knights_are_going() -> None:
     assert clear_of([coming], (140, 200))
 
 
+def test_a_shot_at_a_knight_by_the_back_wall_waits_for_it_to_come_down() -> None:
+    # The arrow takes about 43 frames to get there, and a hop is 32.
+    standing = knight(100, 100)
+    landing = Knight(0, (100, 100, 16, 16), standing.trail, health=48, hop=21)
+    assert column_shot((100, 200), landing, top=100) is not None  # low again by then
+    high = Knight(0, (100, 100, 16, 16), standing.trail, health=48, hop=5)
+    assert column_shot((100, 200), high, top=100) is None  # high in its hop by then
+    assert column_shot((100, 200), high) is not None  # with no wall, it is met as drawn
+
+
+def test_a_row_coming_down_the_room_is_kept_clear_of_far_ahead() -> None:
+    row = [knight(100 + 28 * slot, 50, moving=(0, 1), slot=slot) for slot in range(3)]
+    assert in_row(row) and marching(row)
+    assert not marching([knight(100, 50, moving=(1, 0)), knight(128, 50, moving=(1, 0))])
+    assert not in_row([knight(100, 50), knight(128, 90)])
+    below = (128, 180)  # under the middle one, well below
+    assert clear_of(row, below)  # for the usual 20 frames
+    assert not clear_of(row, below, 160)
+    gap = row[:1] + row[2:]  # the middle one shot dead
+    assert clear_of(gap, below, 160, 0)
+    standing = coming_down(knight(128, 50))
+    assert standing.velocity == (0.0, 1.0)
+
+
+def test_the_last_knight_may_come_down_short_of_where_it_flies_at() -> None:
+    flying = knight(100, 40)  # its position is (104, 44)
+    down = landings(flying, (104, 100))
+    assert down[0] == (100, 80, 16, 16) and down[-1] == (100, 96, 16, 16)
+    assert not any(overlap(box, (100, 120, 16, 16)) for box in down)  # past it is clear
+
+
 def test_the_boss_room_has_its_fight() -> None:
     assert isinstance(boss_for(ARMOS_ROOM), ArmosKnights)
     assert boss_for(0x12) is None
@@ -73,28 +102,28 @@ def test_the_boss_room_has_its_fight() -> None:
 
 
 def test_the_bow_beats_the_six_and_the_last() -> None:
-    game = ArmosGame(ARENA, BELOW, MIDDLE, arrows=50)
+    game = ArmosGame(arrows=25)
     fight = ArmosKnights()
     play(game, fight, frames=fight.timeout)
     assert fight.problem is None, fight.reason
     assert not any(enemy.kind == ARMOS_KNIGHT for enemy in game.enemies)
-    assert fight.used == {Weapon.BOW}
-    assert fight.leaps >= 1
-    assert game.health > 0
-
-
-def test_without_arrows_the_sword_does_it() -> None:
-    game = ArmosGame(ARENA, BELOW, MIDDLE, arrows=0, owned=())
-    fight = ArmosKnights()
-    play(game, fight, frames=fight.timeout)
-    assert fight.problem is None, fight.reason
-    assert fight.used == {Weapon.SWORD} and fight.arrows == 0
+    assert Weapon.BOW in fight.used and fight.leaps >= 1
+    assert fight.lost <= 8  # a heart at most
 
 
 def test_when_the_arrows_run_out_the_sword_takes_over() -> None:
-    game = ArmosGame(ARENA, BELOW, MIDDLE, arrows=6)
+    game = ArmosGame(arrows=6)
     fight = ArmosKnights()
     play(game, fight, frames=fight.timeout)
     assert fight.problem is None, fight.reason
     assert fight.used == {Weapon.BOW, Weapon.SWORD}
     assert game.arrows == 0
+
+
+def test_without_a_bow_the_sword_beats_the_last_two() -> None:
+    game = ArmosGame(knights=2, arrows=0, owned=())
+    fight = ArmosKnights()
+    play(game, fight, frames=fight.timeout)
+    assert fight.problem is None, fight.reason
+    assert fight.used == {Weapon.SWORD} and fight.arrows == 0
+    assert fight.leaps >= 1

@@ -1,16 +1,18 @@
 """The made-up Armos Knights fight: the Eastern Palace's boss, simpler than the real one.
 
-It works the way the game's code says the real one does (see `bosses`):
+It works the way the real one was watched to (docs/bosses.md), in a room the
+shape of the real one's floor, `ROOM`, with the knights where the real ones go:
 
 - Six knights stand still, and nothing hurts them, for `SLEEP` frames. Then
   they hop all the time, `HOP` pixels high and back every `HOP_FRAMES`, and
-  walk at a pixel a frame to their places in a ring round the middle of the
-  room, which turns once in 512 frames.
-- Touching a knight on the ground, or low in a hop, takes a heart from Link
-  and throws him back.
-- An arrow meets a knight where it is drawn, that is with its hop: an arrow
-  along a row can pass under one in the air. It takes `ARROW_DAMAGE`; the
-  sword takes `SWORD_DAMAGE`.
+  walk at a pixel a frame to their places: a ring of radius 64 round the
+  middle of the room, which turns once in 512 frames and draws in to 32 and
+  out again; then a row along the back wall, where they stand; then down the
+  room in that row to the front, and back to the ring. `CYCLE` frames in all.
+- Touching a knight low in a hop takes half a heart from Link and throws him
+  back. He starts with four hearts.
+- An arrow meets a knight where it is drawn, that is up by its hop. It takes
+  `ARROW_DAMAGE`; the sword takes `SWORD_DAMAGE`.
 - Once one knight is left, its health is filled. On the ground it waits
   `WAIT` frames, then jumps at where Link stands then, at two pixels a frame,
   hovers `HOVER` frames once within 16 pixels of it, and comes down. It hurts
@@ -24,34 +26,62 @@ from alttp_bot import memory_map as mm
 from alttp_bot.bosses import ARMOS_KNIGHT
 from alttp_bot.emulator import Button
 from alttp_bot.items import ARROW
-from fightgame import SHAPE, Enemy
+from fightgame import Enemy
 from tacticgame import TacticGame
+from test_pathfinding import X0, Y0
 from walkgame import Box
 
+ROOM = "\n".join(["#" * 25, *(["#" + "." * 23 + "#"] * 20), "#" * 25])
+"""The boss's floor: 23 tiles across and 20 down, walled round."""
+REAL = (4392 - X0 - 8, 6456 - Y0 - 8)
+"""What to take from a position in the real room for the same place here."""
+
+
+def here(x: float, y: float) -> tuple[float, float]:
+    """A position in the real room, in this one."""
+    return x - REAL[0], y - REAL[1]
+
+
+START = (round(here(4472, 6592)[0]), round(here(4472, 6592)[1]))
+"""Where Link comes in, at the bottom of the room."""
+MIDDLE = here(4472, 6528)
+"""The middle of the ring, as a knight's position."""
+BACK = [here(4401 + 28 * slot - (2 if slot > 2 else 0), 6448) for slot in range(6)]
+"""Each knight's place along the back wall."""
+FRONT = 6591 - 6448
+"""How far the row goes down the room."""
+
 HEALTH = 48
+TOUCH = 4  # what a knight takes from Link
 ARROW_DAMAGE = 16
-SWORD_DAMAGE = 8
-SLEEP = 120
-HOP, HOP_FRAMES = 16, 24
-RING = 48  # pixels from the middle of the ring to a knight
+SWORD_DAMAGE = 4
+SLEEP = 254
+HOP, HOP_FRAMES = 20, 32
 TURN = 512  # frames for the ring to go round once
-WAIT, HOVER = 32, 16
+RING_ENDS, WALL_ENDS = 534, 794  # frames into a cycle, which starts as they wake
+CYCLE = 930
+WAIT, HOVER = 30, 16
 STEP = 1.0  # pixels a frame a knight walks to its place
 LEAP = 2.0  # pixels a frame the last knight flies at Link
+KNIGHT_SHAPE = 9  # 24 by 24, from 4 up and left of its position
 _AWAY = 10000  # pixels a knight is put aside by, for a frame, where nothing can meet it
+
+
+class Knight(Enemy):
+    @property
+    def box(self) -> Box:
+        return round(self.x) - 4, round(self.y) - 4, 24, 24
 
 
 class ArmosGame(TacticGame):
     def __init__(
         self,
-        picture: str,
-        start: tuple[int, int],
-        middle: tuple[int, int],
         knights: int = 6,
         arrows: int = 30,
         owned: Sequence[str] = ("bow",),
+        start: tuple[int, int] = START,
+        health: int = 32,
     ) -> None:
-        self.middle = middle
         self.clock = 0
         self.heights: dict[int, int] = {}
         self.last: dict[str, float] = {}
@@ -60,17 +90,28 @@ class ArmosGame(TacticGame):
         """Times a knight hurt Link."""
         self._ground: dict[int, tuple[float, float]] = {}
         enemies = [
-            Enemy(slot, *self._place(slot), health=HEALTH, speed=0, kind=ARMOS_KNIGHT)
+            Knight(slot, *self._place(slot), health=HEALTH, speed=0, kind=ARMOS_KNIGHT)
             for slot in range(knights)
         ]
-        super().__init__(picture, start, enemies, owned=owned, arrows=arrows)
+        super().__init__(ROOM, start, enemies, owned=owned, arrows=arrows)
+        self.health = health
         self.equipped = "bow" if "bow" in owned else ""
 
     def _place(self, slot: int) -> tuple[float, float]:
-        """Where a knight's place in the ring is now."""
-        angle = 2 * math.pi * (slot / 6 - max(self.clock - SLEEP, 0) / TURN)
-        x, y = self.middle
-        return x + RING * math.sin(angle) - 8, y + RING * math.cos(angle) - 8
+        """Where a knight is told to be now."""
+        if self.clock < SLEEP:  # two rows of three, as they stand at the start
+            return here(4424 + 48 * (slot % 3), 6488 + 48 * (slot // 3))
+        frame = (self.clock - SLEEP) % CYCLE
+        if frame >= WALL_ENDS:
+            x, y = BACK[slot]
+            return x, y + min(frame - WALL_ENDS, FRONT)
+        if frame >= RING_ENDS:
+            return BACK[slot]
+        drawn_in = max(0.0, min(1.0, (frame - 342) / 32, (470 - frame) / 32))
+        radius = 64 - 32 * drawn_in
+        angle = 2 * math.pi * (slot / 6 - frame / TURN)
+        x, y = MIDDLE
+        return x + radius * math.sin(angle), y + radius * math.cos(angle)
 
     def _air(self, enemy: Enemy) -> Box:
         """Where a knight is drawn, and is met by an arrow: up by its hop."""
@@ -119,6 +160,7 @@ class ArmosGame(TacticGame):
                     )
         self.enemies = [enemy for enemy in self.enemies if enemy.health > 0]
         if self.health < hurt:
+            self.health = hurt - TOUCH  # a knight takes half a heart, not the whole
             self.stomped += 1
 
     def _fly(self) -> None:
@@ -163,4 +205,4 @@ class ArmosGame(TacticGame):
         for enemy in getattr(self, "enemies", ()):
             if enemy.kind == ARMOS_KNIGHT:
                 self.values[mm.SPRITE_Z.at(enemy.slot)] = self.heights.get(enemy.slot, 0)
-                self.values[mm.SPRITE_COLLISION.at(enemy.slot)] = SHAPE
+                self.values[mm.SPRITE_COLLISION.at(enemy.slot)] = KNIGHT_SHAPE

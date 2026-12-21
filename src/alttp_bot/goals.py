@@ -784,6 +784,7 @@ class Beat(Task):
         self.place = place
         self.drops = Drops(wait=_PRIZE_WAIT, ignore=FAIRIES)
         self._waited = 0
+        self._to_prize: Navigator | None = None
 
     def update(self, look: Look) -> Button:
         if look.place != self.place and look.ready:
@@ -807,6 +808,20 @@ class Beat(Task):
             if self.drops.reread:
                 look.kit.tiles.invalidate()
             return buttons
+        prize = next((thing for thing in look.state.ancillae if thing.kind == PRIZE), None)
+        if prize is not None and look.grid is not None:
+            # The pendant or crystal is drawn as an ancilla, not a sprite, so it is
+            # walked onto: its position is its top left, as Link's is.
+            spot = (prize.position.x, prize.position.y - 8)
+            if self._to_prize is None or self._to_prize.goal != spot:
+                self._to_prize = Navigator(spot, look.state.link.layer, tolerance=4)
+            buttons = self._to_prize.update(look.state, look.grid, sprite_boxes(look.state))
+            self.reason = f"going to take the prize: {self._to_prize.reason}"
+            if self._to_prize.reread:
+                look.kit.tiles.invalidate()
+            if self._to_prize.done:
+                self._to_prize = None
+            return buttons
         # Everything that lies here is taken, and Link is still in the room: the
         # prize may be yet to come down, so look again.
         self._waited += 1
@@ -817,6 +832,10 @@ class Beat(Task):
 
 
 _PRIZE_WAIT = 120  # frames to wait for something more to come down after the boss
+PRIZE = 0x29
+"""The ancilla a pendant or a crystal is, lying in the boss's room once what the
+boss left has been taken ("milestone item receipt"). Taking it plays the scene
+of the prize won (`MODE_PENDANT_WON`), and puts Link outside the dungeon."""
 
 
 def beat_boss(graph: WorldGraph, region: str) -> Goal:
