@@ -31,6 +31,7 @@ from alttp_bot.itemlogic import load_logic
 from alttp_bot.locations import by_name, load_locations
 from alttp_bot.rom import inspect_rom
 from alttp_bot.romrules import read_rules
+from alttp_bot.runlog import Trace
 from alttp_bot.states import StateLibrary
 from alttp_bot.tiles import OverworldTables, TileReader
 from alttp_bot.transitions import Entrances
@@ -156,7 +157,13 @@ def test_the_loop_goes_into_the_palace_takes_its_glove_and_carries_on_8_times_in
         step(emulator, frames=1 + 7 * run)  # a little different each time
         chosen: list[Option] = []
         work = _palace_and_on(kit.graph, chosen)
+        work.trace = Trace()
         executor = pursue(emulator, Executor(collect(work), kit))
+        given_up = [
+            f"{event['target']}: {event['problem']}"
+            for event in work.trace.take_events()
+            if event["kind"] == "given up"
+        ]
         order = [option.target.name for option in chosen]
         inside = [option.dungeon for option in chosen]
         had = {name for name, location in work.locations.items() if location.collected(emulator)}
@@ -167,5 +174,7 @@ def test_the_loop_goes_into_the_palace_takes_its_glove_and_carries_on_8_times_in
             and all(dungeon == "Eastern Palace" for dungeon in inside[:-1])
         )
         if not fine:
-            failures.append(f"run {run}: {executor.problem}, had {sorted(had)}, chose {order}")
+            failure = f"run {run}: {executor.problem}, had {sorted(had)}, chose {order}"
+            failures.append(f"{failure}, gave up {given_up}")
+            print(failures[-1])  # the assertion's message is cut short
     assert wanted.runs - len(failures) >= wanted.needed, failures
