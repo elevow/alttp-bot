@@ -66,7 +66,7 @@ Then the choice is made among everything again, and the next target outside take
 
 What was done inside is the game's to keep: chests by their flags, doors by the rooms' words ([what Link has](world.md#what-link-has)), the keys Link holds by the dungeon's count, and the big key by its bit. A key under a pot or carried by an enemy marks its room's word too (`ROOM_FLAG_KEY`): each such target has that flag (`Target.taken`) and is done once it is set, so a run resumed in a file saved after the key was taken does not go back for it. Before, it was known only to the run that took it.
 
-On seed 6v1abk3dv7 the cannonball chest holds a glove. From the sanctuary after the escape, with no lamp, the loop chooses the palace, worth its compass, cannonball and map chests, takes all three, hands back, since the big key's chest needs the lamp, and goes on to the dam's chest. `tests/test_eastern_live.py` plays it ten times with `--reliability`.
+On seed 6v1abk3dv7 the cannonball chest holds a glove. From the sanctuary after the escape, with no lamp, the loop chooses the palace, worth its compass, cannonball and map chests, takes all three, hands back, since the big key's chest needs the lamp, and goes on to the dam's chest. The cannonball chest is up the hall the balls roll down, so the way to it goes from nook to nook as the hall's way north does (a `shelter` step before the check). `tests/test_eastern_live.py` plays it ten times with `--reliability`: on the first try 9 of 10 runs went as above. All ten took the glove. In the tenth the loop went to the dam straight after the glove and came back for the other two chests.
 
 ## Choosing
 
