@@ -832,6 +832,11 @@ name = "the room before the Eastern Palace's boss"
 place = "room 00D8"
 anchor = [4480, 6760]
 
+[regions.palace_boss]
+name = "the Eastern Palace boss's room"
+place = "room 00C8"
+anchor = [4472, 6592]
+
 [regions.house_south]
 name = "the field south of Link's house"
 place = "overworld 34"
@@ -2413,6 +2418,16 @@ slot = 0
 first = [{push = [4720, 6984], to = "left", far = 32, rest = false}, {charge = []}]
 note = "The shutter opens with the switch in the upper west of the room. Link charges the sword on the way through, for a spin attack in the next room."
 checked = true
+
+[[edges]]
+from = "palace_boss_door"
+to = "palace_boss"
+by = "door"
+side = "up"
+first = [{fight = []}]
+needs = ["bow"]
+note = "Through the shutter in the north wall, which opens once the room's two red eyegores and six popos are dead: only an arrow kills a red eyegore. It needs no key. In the boss's room the shutter shuts behind Link, and the way out is the prize."
+checked = false
 
 [[edges]]
 from = "sewer_levers"

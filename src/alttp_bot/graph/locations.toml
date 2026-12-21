@@ -380,6 +380,7 @@ address = 0xE9F5
 name = "Eastern Palace - Boss"
 area = "Eastern Palace"
 kind = "boss"
+region = "palace_boss"
 room = 0xC8
 flag = ["room", 0xC8, 0x800]
 address = 0x180150

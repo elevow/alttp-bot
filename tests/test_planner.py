@@ -99,9 +99,9 @@ def test_with_dungeons_as_targets_each_visit_clears_what_it_can() -> None:
 
 def test_the_bot_now_checks_the_escape_and_kakariko() -> None:
     assert {"Sanctuary", "Zelda", "Kakariko Well - Top", "Link's House"} <= BUILT
-    assert "Eastern Palace - Boss" not in BUILT
+    assert "Eastern Palace - Boss" in BUILT  # issue 30
+    assert "Desert Palace - Boss" not in BUILT
     assert places_of(LOGIC, set(), BUILT) == BUILT
-    assert "Eastern Palace - Boss" in places_of(LOGIC, {29}, BUILT)
 
 
 def test_dark_world_skills_need_its_travel() -> None:
