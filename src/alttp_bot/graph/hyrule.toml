@@ -603,6 +603,11 @@ name = "the tavern's back room"
 place = "room 0103"
 anchor = [1656, 8256]
 
+[regions.sick_kid]
+name = "the sick kid's house, beside his bed"
+place = "room 0102"
+anchor = [1112, 8576]
+
 [regions.kakariko_shop]
 name = "Kakariko's shop, before the counter"
 place = "room 011F"
@@ -1488,6 +1493,24 @@ slot = 0
 frames = 300
 checked = false
 
+# The sick kid's house, north of the tavern (issue 88). He lies in bed at the west
+# wall, and gives what he has to Link holding a bottle.
+[[edges]]
+from = "kakariko"
+to = "sick_kid"
+by = "entrance"
+at = [624, 2176]
+frames = 600
+checked = false
+
+[[edges]]
+from = "sick_kid"
+to = "kakariko"
+by = "door"
+slot = 0
+frames = 400
+checked = false
+
 # The shop: its room is shared with another shop, whose door is slot 0.
 [[edges]]
 from = "kakariko"
@@ -2062,8 +2085,10 @@ checked = false
 from = "moldorm_top"
 to = "moldorm_pit"
 by = "walk"
+first = [{shelter = [[1656, 9460]]}]
 frames = 300
 checked = false
+note = "The shutter down to the pits reads shut from the room of chests and opens as Link comes up to it, so he walks up to it first (issue 88). Before, the way read as shut and he saved and quit."
 
 [[edges]]
 from = "lake_shore"

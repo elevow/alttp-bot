@@ -34,6 +34,7 @@ from alttp_bot.collect import (
     options,
     place_targets,
     simulate,
+    together,
 )
 from alttp_bot.config import load_config
 from alttp_bot.emulator import WRAM_START, Emulator
@@ -743,13 +744,30 @@ def test_a_dungeons_places_and_keys_are_its_targets() -> None:
 
 
 def test_from_outside_a_dungeon_is_chosen_as_one_target_worth_its_open_places() -> None:
-    """Issue 61: the palace is one choice, worth the two chests the logic opens
-    without the lamp, against a lone check by its door."""
+    """Issue 61: the palace is one choice, worth its open chests, against a lone
+    check by its door. With the bow and the lamp its boss is open, so it can be
+    finished in one visit (issue 88), and the lamp opens the big key's chest too."""
     work = palace(FAR_AWAY)
+    work.start = (*START, "Bow", "Lamp")
     best = work.next(at("palace_grounds"))
     assert best is not None and best.dungeon == EASTERN
-    assert best.worth == 2.0
+    assert best.worth == 3.0
     assert best.target.dungeon == EASTERN and best.target.place in EASTERN_OPEN
+
+
+def test_a_dungeon_that_cannot_be_finished_waits_while_anything_else_can_be_done() -> None:
+    """Issue 88: without the bow and the lamp the palace's boss is shut, and going
+    in now means going in again. So the lone check by its door, worth less than
+    the palace's open chests, comes first; with nothing else left, Link goes in."""
+    work = palace(FAR_AWAY)
+    best = work.next(at("palace_grounds"))
+    assert best is not None and best.target is FAR_AWAY
+    work.start = (*START, "Bow")
+    best = work.next(at("palace_grounds"))
+    assert best is not None and best.target is FAR_AWAY  # the lamp too
+    alone = palace()
+    best = alone.next(at("palace_grounds"))
+    assert best is not None and best.dungeon == EASTERN
 
 
 def test_a_dungeon_with_only_keys_left_is_no_target() -> None:
@@ -822,3 +840,27 @@ def test_a_key_the_game_says_was_taken_is_not_gone_for_again() -> None:
     look.emulator = cast(Emulator, Ram(values))
     open_, _ = work.open_targets(look)
     assert open_ == [dark_key]
+
+
+BLINDS_FOUR = tuple(
+    f"Blind's Hideout - {side}" for side in ("Left", "Right", "Far Left", "Far Right")
+)
+
+
+def test_the_four_chests_behind_blinds_blocks_come_before_a_single_check_outside() -> None:
+    """Issue 88: from the room behind the cracked wall, the four chests below
+    take seven block pushes to reach, and the bottle merchant is a short walk
+    out. Weighed one at a time, each chest carried all the pushes, so Link
+    left for the merchant and came back. The four are worth the walk together."""
+    work = shopping(places=(*BLINDS_FOUR, "Bottle Merchant"))
+    best = work.next(at("blinds_top"))
+    assert best is not None and best.target.place in BLINDS_FOUR, best
+    assert best.worth == 4.0
+
+
+def test_options_in_one_region_are_each_worth_all_of_it() -> None:
+    near = Target("near", Check("kakariko", go=True))
+    far = [Target(f"far {n}", Check("blinds_chests", go=True)) for n in range(3)]
+    found = together([Option(near, 100), *(Option(target, 1000) for target in far)])
+    assert [option.worth for option in found] == [1.0, 3.0, 3.0, 3.0]
+    assert choose(found).target is far[0]  # type: ignore[union-attr]

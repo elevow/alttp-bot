@@ -103,8 +103,8 @@ PALACE = tuple(location for location in load_locations() if location.area == "Ea
 CANNONBALL = "Eastern Palace - Cannonball Chest"
 """On seed 6v1abk3dv7 it holds a glove, which opens the heavy rocks: a progress item."""
 FLOODGATE = "Floodgate Chest"
-"""Something to carry on with once the palace is done: the dam's chest, south of
-Link's house."""
+"""Something to do before the palace, which cannot be finished yet: the dam's
+chest, south of Link's house."""
 OPEN_WITHOUT_THE_LAMP = (
     "Eastern Palace - Compass Chest",
     CANNONBALL,
@@ -141,9 +141,10 @@ def test_the_loop_goes_into_the_palace_takes_its_glove_and_carries_on_8_times_in
     tmp_path: Path,
 ) -> None:
     """Issue 61: from the sanctuary after the escape, with no lamp, the loop
-    chooses the palace as one target, goes in, takes the three chests the logic
-    opens without the lamp, the glove among them, hands back since the rest
-    needs the lamp, comes out and makes the dam's chest."""
+    makes the dam's chest first, since the palace cannot be finished without the
+    bow and the lamp (issue 88). With nothing else left it chooses the palace as
+    one target, goes in, takes the three chests the logic opens without the
+    lamp, the glove among them, and hands back since the rest needs the lamp."""
     assert SEED is not None
     emulator = escaped(SEED)
     start = tmp_path / "escaped.State"
@@ -170,8 +171,8 @@ def test_the_loop_goes_into_the_palace_takes_its_glove_and_carries_on_8_times_in
         fine = (
             executor.problem is None
             and set(OPEN_WITHOUT_THE_LAMP) | {FLOODGATE} <= had
-            and order[-1:] == [FLOODGATE]
-            and all(dungeon == "Eastern Palace" for dungeon in inside[:-1])
+            and order[:1] == [FLOODGATE]
+            and all(dungeon == "Eastern Palace" for dungeon in inside[1:])
         )
         if not fine:
             failure = f"run {run}: {executor.problem}, had {sorted(had)}, chose {order}"

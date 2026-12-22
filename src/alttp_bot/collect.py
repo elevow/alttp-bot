@@ -82,6 +82,10 @@ in, with the game's number for each (`memory_map.DUNGEON`), which says Link is
 inside. Hyrule Castle is not one: the escape has its own targets. Only the
 Eastern Palace's number has been read from the game so far."""
 
+DUNGEON_KEYS = 8
+"""More small keys than any dungeon holds: counted as had when asking whether a
+dungeon could be finished with the keys inside it (`Collecting.finishable`)."""
+
 PRIZE_WORTH = 3.0
 """What a dungeon's prize is worth beyond its places, once its boss is open:
 pendants and crystals are always progress (docs/planner.md, decision 2)."""
@@ -171,17 +175,44 @@ class Option:
 
     @property
     def rate(self) -> float:
-        worth = self.target.worth if self.worth is None else self.worth
-        return worth / (self.frames + CHECK_FRAMES)
+        return _worth(self) / (self.frames + CHECK_FRAMES)
 
 
 def choose(options: Sequence[Option]) -> Option | None:
     """The next thing to do: one not marked `last` if there is one; of those, one that
     strands nothing if there is one; and of those, the most worth for the time.
-    Ties go to the first."""
+    Within a region, where `together` makes them all worth the same, the target
+    worth most on its own goes first: Zelda is freed before her cell's chest is
+    opened, as the escape was played before issue 88. Other ties go to the first."""
     if not options:
         return None
-    return min(options, key=lambda option: (option.target.last, option.strands, -option.rate))
+    return min(
+        options,
+        key=lambda option: (
+            option.target.last,
+            option.strands,
+            -option.rate,
+            -option.target.worth,
+        ),
+    )
+
+
+def together(found: Sequence[Option]) -> list[Option]:
+    """Each option worth everything open in its region, not itself alone (issue 88).
+
+    The walk into a region is paid once for all that is there: the seven block
+    pushes in Blind's hideout clear the way to four chests. Weighed alone, each
+    chest carried the whole walk, and a single check outside looked better, so
+    Link left the room and came back for the four later."""
+    worth: dict[str, float] = {}
+    for option in found:
+        region = option.target.check.region
+        worth[region] = worth.get(region, 0.0) + _worth(option)
+    return [replace(option, worth=worth[option.target.check.region]) for option in found]
+
+
+def _worth(option: Option) -> float:
+    return option.target.worth if option.worth is None else option.worth
 
 
 def options(
@@ -753,7 +784,9 @@ class Collecting:
     def next(self, look: Look) -> Option | None:
         """The next thing to do.
 
-        A dungeon is one target (`dungeons`). Once Link is inside one, its own
+        A dungeon is one target (`dungeons`). While anything else can be done,
+        only one that can be finished is gone into (`finishable`), so that a
+        dungeon is not gone into twice. Once Link is inside one, its own
         targets come first, one by one, until none can be walked to, or he is low
         on health with nothing to heal him (`spent`): then it hands back, and the
         choice is made among everything again.
@@ -774,7 +807,7 @@ class Collecting:
         inside = self.inside(look)
         if inside is not None and not spent:
             within = [target for target in open_ if target.dungeon == inside]
-            best = choose(options(self.graph, here, within, holding, keys))
+            best = choose(together(options(self.graph, here, within, holding, keys)))
             if best is not None:
                 return replace(best, dungeon=inside)
         race = [target for target in open_ if target.place in ONLY_UNIQUE]
@@ -784,17 +817,36 @@ class Collecting:
         found = options(
             self.graph, here, [*rest, *nearby, *self._bombs(look, village)], holding, keys
         )
-        outside = [option for option in found if option.target.dungeon is None]
+        outside = together([option for option in found if option.target.dungeon is None])
         dungeons = self.dungeons(found, open_)
-        # Low with nothing to heal him, Link keeps out of dungeons while there is
-        # anything else to do.
-        best = choose(outside if spent else [*outside, *dungeons]) or choose(dungeons)
+        # A dungeon is gone into while there is anything else to do only if it can
+        # be finished; low with nothing to heal him, Link keeps out of them all.
+        ready = [] if spent else [option for option in dungeons if self.finishable(option, have)]
+        best = choose([*outside, *ready]) or choose(dungeons)
         if best is not None:
             return best
         needed = [target for target in race if self.needed_now(target.place or "", have)]
         return choose(
             options(self.graph, here, [*needed, *self._bombs(look, needed)], holding, keys)
         )
+
+    def finishable(self, option: Option, have: Inventory) -> bool:
+        """Whether a dungeon can be finished in one visit: the logic opens its boss
+        (issue 88). One that cannot waits while anything else can be done, so that
+        it is gone into once and not twice: the Eastern Palace waits for the bow
+        and the lamp. Its own keys are counted as had, since on these settings
+        they are in it. A dungeon with no boss in the logic counts as one that can."""
+        boss = f"{option.dungeon} - Boss"
+        code = DUNGEON.get(option.dungeon or "")
+        if boss not in self.logic.region_of or code is None:
+            return True
+        keyed = have.copy()
+        for _ in range(DUNGEON_KEYS - keyed.counts[f"Key{code}"]):
+            keyed.add(f"Key{code}")
+        if not keyed.has(f"BigKey{code}"):
+            keyed.add(f"BigKey{code}")
+        known = dict(self.progress.seen) | dict(self.logic.events)
+        return self.logic.can_have(boss, keyed, known)
 
     @staticmethod
     def inside(look: Look) -> str | None:
