@@ -1157,6 +1157,7 @@ note = "Of the two levers, the right one opens the shutter. The game names its s
 [[edges]]
 from = "sanctuary"
 to = "sanctuary_yard"
+frames = 380
 by = "door"
 side = "down"
 
@@ -1227,7 +1228,7 @@ to = "mountain_foot"
 by = "edge"
 side = "up"
 at = [1304, 1016]
-frames = 700
+frames = 300
 checked = false
 
 [[edges]]
@@ -1235,7 +1236,7 @@ from = "mountain_foot"
 to = "west_pond"
 by = "edge"
 side = "down"
-frames = 700
+frames = 300
 checked = false
 
 [[edges]]
@@ -1244,7 +1245,7 @@ to = "lumberjacks"
 by = "edge"
 side = "up"
 at = [1232, 504]
-frames = 700
+frames = 480
 checked = false
 
 [[edges]]
@@ -1252,7 +1253,7 @@ from = "lumberjacks"
 to = "mountain_foot"
 by = "edge"
 side = "down"
-frames = 700
+frames = 480
 checked = false
 
 [[edges]]
@@ -1284,7 +1285,7 @@ from = "lumberjacks"
 to = "lumberjack_cave_foot"
 by = "entrance"
 at = [1344, 112]
-frames = 800
+frames = 500
 checked = false
 note = "Walked by the collect journeys on the seeds, to see the tree's item (issue 49)."
 
@@ -1404,7 +1405,7 @@ to = "west_pond"
 by = "edge"
 side = "right"
 at = [1008, 1136]
-frames = 600
+frames = 450
 checked = false
 
 [[edges]]
