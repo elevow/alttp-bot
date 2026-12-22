@@ -28,6 +28,7 @@ from alttp_bot.goals import (
     Kit,
     Look,
     Task,
+    beat_boss,
     buy_bombs,
     clear_room,
     go_to,
@@ -173,6 +174,8 @@ class Check:
     """For a chest, what to do in the room before it shows (see `open_chest`)."""
     buy: bool = False
     """Buy bombs at the shop's counter in the room (#62)."""
+    boss: bool = False
+    """Beat the boss in the room, and take what it leaves and the prize (#30)."""
 
     def goal(self, graph: WorldGraph) -> Goal:
         if self.chest is not None:
@@ -189,6 +192,8 @@ class Check:
             return pull_switch(graph, self.region)
         if self.buy:
             return buy_bombs(graph, self.region)
+        if self.boss:
+            return beat_boss(graph, self.region)
         if self.go:
             region = self.region
             return Goal(
