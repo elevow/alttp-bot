@@ -175,17 +175,44 @@ class Option:
 
     @property
     def rate(self) -> float:
-        worth = self.target.worth if self.worth is None else self.worth
-        return worth / (self.frames + CHECK_FRAMES)
+        return _worth(self) / (self.frames + CHECK_FRAMES)
 
 
 def choose(options: Sequence[Option]) -> Option | None:
     """The next thing to do: one not marked `last` if there is one; of those, one that
     strands nothing if there is one; and of those, the most worth for the time.
-    Ties go to the first."""
+    Within a region, where `together` makes them all worth the same, the target
+    worth most on its own goes first: Zelda is freed before her cell's chest is
+    opened, as the escape was played before issue 88. Other ties go to the first."""
     if not options:
         return None
-    return min(options, key=lambda option: (option.target.last, option.strands, -option.rate))
+    return min(
+        options,
+        key=lambda option: (
+            option.target.last,
+            option.strands,
+            -option.rate,
+            -option.target.worth,
+        ),
+    )
+
+
+def together(found: Sequence[Option]) -> list[Option]:
+    """Each option worth everything open in its region, not itself alone (issue 88).
+
+    The walk into a region is paid once for all that is there: the seven block
+    pushes in Blind's hideout clear the way to four chests. Weighed alone, each
+    chest carried the whole walk, and a single check outside looked better, so
+    Link left the room and came back for the four later."""
+    worth: dict[str, float] = {}
+    for option in found:
+        region = option.target.check.region
+        worth[region] = worth.get(region, 0.0) + _worth(option)
+    return [replace(option, worth=worth[option.target.check.region]) for option in found]
+
+
+def _worth(option: Option) -> float:
+    return option.target.worth if option.worth is None else option.worth
 
 
 def options(
@@ -780,7 +807,7 @@ class Collecting:
         inside = self.inside(look)
         if inside is not None and not spent:
             within = [target for target in open_ if target.dungeon == inside]
-            best = choose(options(self.graph, here, within, holding, keys))
+            best = choose(together(options(self.graph, here, within, holding, keys)))
             if best is not None:
                 return replace(best, dungeon=inside)
         race = [target for target in open_ if target.place in ONLY_UNIQUE]
@@ -790,7 +817,7 @@ class Collecting:
         found = options(
             self.graph, here, [*rest, *nearby, *self._bombs(look, village)], holding, keys
         )
-        outside = [option for option in found if option.target.dungeon is None]
+        outside = together([option for option in found if option.target.dungeon is None])
         dungeons = self.dungeons(found, open_)
         # A dungeon is gone into while there is anything else to do only if it can
         # be finished; low with nothing to heal him, Link keeps out of them all.
