@@ -1187,6 +1187,10 @@ address = 0x180015
 name = "Sick Kid"
 area = "Light World"
 kind = "npc"
+region = "sick_kid"
+person = 0x1F
+faces = "left"
+room = 0x102
 flag = ["npc", 4]
 address = 0x339CF
 
