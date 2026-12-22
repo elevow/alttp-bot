@@ -2318,6 +2318,23 @@ checked = true
 
 [[edges]]
 from = "palace_compass"
+to = "palace_bones"
+by = "walk"
+first = [{push = [4216, 5336], to = "down", far = 80, rest = false}]
+frames = 300
+note = "Back down into the room of bones. Its shutter reads shut from the compass room, and opens as Link walks through it: so he is walked straight down from in front of it, not planned through it (issue 88)."
+checked = false
+
+[[edges]]
+from = "palace_bones"
+to = "palace_west"
+by = "walk"
+frames = 300
+note = "Back east past the block pushed out of the way on the way in, which stays where it was pushed while Link is in the room (issue 88)."
+checked = false
+
+[[edges]]
+from = "palace_compass"
 to = "palace_west_below"
 by = "walk"
 note = "Down the compass room's stairs to the sunken floor, and east along it."
@@ -2330,6 +2347,18 @@ by = "door"
 side = "right"
 slot = 4
 checked = true
+
+# The way back from the central room (issue 88). Without it, and the two from the
+# compass room, the only way out was to save and quit and walk back from Link's
+# house. From the north room there is still none: the block between the alcove
+# and the sunken floor, pushed up on the way in, is not walked back past.
+[[edges]]
+from = "palace_centre"
+to = "palace_hall"
+by = "door"
+side = "down"
+note = "Down into the hall the balls roll down, which roll the same way Link goes. Walked from the compass room out to the entrance, about 2,200 frames."
+checked = false
 
 [[edges]]
 from = "palace_corridor"
