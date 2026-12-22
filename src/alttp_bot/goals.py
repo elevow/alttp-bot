@@ -39,7 +39,14 @@ from alttp_bot.journey import Traveller
 from alttp_bot.movement import BUTTON
 from alttp_bot.pathfinding import Navigator, sprite_boxes
 from alttp_bot.recovery import Watchdog
-from alttp_bot.rooms import Chest, ObjectKind, RoomObject, RoomObjects, read_room
+from alttp_bot.rooms import (
+    Chest,
+    ObjectKind,
+    RoomObject,
+    RoomObjects,
+    read_dungeon_items,
+    read_room,
+)
 from alttp_bot.runlog import Trace
 from alttp_bot.screens import SANCTUARY, Reload
 from alttp_bot.states import StateLibrary
@@ -147,6 +154,25 @@ class Look:
         one to each locked door still shut."""
         return self.state.inventory.keys or 0
 
+    def toward(self, goal: str) -> tuple[frozenset[str], int]:
+        """What a route to the region `goal` can count on, and the small keys it
+        counts. Outside every dungeon the game shows no keys, so a route into one
+        counts that dungeon's keys and big key from the save data (issue 88): out
+        of the Eastern Palace's north room by save and quit, Link still held the
+        key he took there, and the walk back to its dark room needed it."""
+        held, keys = self.held, self.keys
+        graph = self.kit.graph
+        if graph is None or self.state.location.dungeon is not None:
+            return held, keys
+        dungeon = graph.region(goal).dungeon
+        if dungeon is None:
+            return held, keys
+        items = read_dungeon_items(self.emulator, dungeon)
+        held = held - {"small_key", "big_key"}
+        held |= {"small_key"} if items.small_keys else frozenset()
+        held |= {"big_key"} if items.big_key else frozenset()
+        return held, items.small_keys
+
     @cached_property
     def region(self) -> str | None:
         """The region of the world graph Link is in, if there is a graph and he is in one."""
@@ -253,9 +279,8 @@ class Go(Task):
                 return Button.NONE
             if look.region is None:
                 return self._fail(f"{look.place} is in no region of the graph")
-            plan = graph.route(
-                look.region, self.region, look.held, vanilla=look.kit.vanilla, keys=look.keys
-            )
+            held, keys = look.toward(self.region)
+            plan = graph.route(look.region, self.region, held, vanilla=look.kit.vanilla, keys=keys)
             if isinstance(plan, Blocked):
                 return self._fail(str(plan))
             self.traveller = Traveller(

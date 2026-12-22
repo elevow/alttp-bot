@@ -714,85 +714,101 @@ place = "overworld 1E"
 [regions.palace_lobby]
 name = "the Eastern Palace's entrance"
 place = "room 00C9"
+dungeon = 4
 anchor = [4856, 6600]
 
 [regions.palace_walkway]
 name = "the walkway above the palace's entrance"
 place = "room 00C9"
+dungeon = 4
 anchor = [4864, 6232]
 
 [regions.palace_hall]
 name = "the palace's cannonball hall"
 place = "room 00B9"
+dungeon = 4
 anchor = [4904, 5980]
 layer = 1
 
 [regions.palace_corridor]
 name = "the corridor above the palace's cannonball hall"
 place = "room 00B9"
+dungeon = 4
 anchor = [5060, 5784]
 
 [regions.palace_centre]
 name = "the palace's central room"
 place = "room 00A9"
+dungeon = 4
 anchor = [4856, 5560]
 
 [regions.palace_east]
 name = "the palace's north-east room"
 place = "room 00AA"
+dungeon = 4
 anchor = [5176, 5400]
 
 [regions.palace_east_pots]
 name = "the room of pots in the palace's north-east room"
 place = "room 00AA"
+dungeon = 4
 anchor = [5496, 5304]
 
 [regions.palace_east_chest]
 name = "the corner of the palace's north-east room with the map chest"
 place = "room 00AA"
+dungeon = 4
 anchor = [5560, 5520]
 
 [regions.palace_east_below]
 name = "the sunken floor of the palace's north-east room"
 place = "room 00AA"
+dungeon = 4
 anchor = [5232, 5320]
 layer = 1
 
 [regions.palace_dark_east]
 name = "the palace's dark east room"
 place = "room 00BA"
+dungeon = 4
 anchor = [5216, 5688]
 
 [regions.palace_dark_pots]
 name = "the pots of the palace's dark east room"
 place = "room 00BA"
+dungeon = 4
 anchor = [5488, 5744]
 vanilla = ["small_key"]
 
 [regions.palace_west]
 name = "the palace's north-west room"
 place = "room 00A8"
+dungeon = 4
 anchor = [4520, 5400]
 
 [regions.palace_bones]
 name = "the palace's room of bones"
 place = "room 00A8"
+dungeon = 4
 anchor = [4208, 5560]
 
 [regions.palace_compass]
 name = "the palace's compass room"
 place = "room 00A8"
+dungeon = 4
 anchor = [4224, 5288]
 
 [regions.palace_west_below]
 name = "the sunken floor of the palace's north-west room"
 place = "room 00A8"
+dungeon = 4
 anchor = [4472, 5264]
 layer = 1
 
 [regions.palace_below]
 name = "the sunken floor of the palace's central room, with the big chest"
 place = "room 00A9"
+dungeon = 4
 anchor = [4720, 5256]
 layer = 1
 vanilla = ["bow"]  # in the big chest, which takes the big key; every way on to where the bow is needed goes through the big key door
@@ -800,46 +816,55 @@ vanilla = ["bow"]  # in the big chest, which takes the big key; every way on to 
 [regions.palace_alcove]
 name = "the alcove before the palace's big key door"
 place = "room 00A9"
+dungeon = 4
 anchor = [4856, 5184]
 
 [regions.palace_big_key]
 name = "the palace's big key room"
 place = "room 00B8"
+dungeon = 4
 anchor = [4548, 5784]
 vanilla = ["big_key"]
 
 [regions.palace_north]
 name = "the palace's north room"
 place = "room 0099"
+dungeon = 4
 vanilla = ["small_key"]
 
 [regions.palace_upper_east]
 name = "the palace's upper floor, east"
 place = "room 00DA"
+dungeon = 4
 
 [regions.palace_upper_dark]
 name = "the palace's upper floor, room of eyegores"
 place = "room 00D9"
+dungeon = 4
 anchor = [5064, 7032]
 
 [regions.palace_upper_west]
 name = "the palace's upper floor, room west of the eyegores"
 place = "room 00D9"
+dungeon = 4
 anchor = [4720, 7032]
 
 [regions.palace_upper_south]
 name = "the palace's upper floor, room of stalfos below the boss's"
 place = "room 00D8"
+dungeon = 4
 anchor = [4544, 7032]
 
 [regions.palace_boss_door]
 name = "the room before the Eastern Palace's boss"
 place = "room 00D8"
+dungeon = 4
 anchor = [4480, 6760]
 
 [regions.palace_boss]
 name = "the Eastern Palace boss's room"
 place = "room 00C8"
+dungeon = 4
 anchor = [4472, 6592]
 
 [regions.house_south]

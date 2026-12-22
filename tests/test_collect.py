@@ -864,3 +864,20 @@ def test_options_in_one_region_are_each_worth_all_of_it() -> None:
     found = together([Option(near, 100), *(Option(target, 1000) for target in far)])
     assert [option.worth for option in found] == [1.0, 3.0, 3.0, 3.0]
     assert choose(found).target is far[0]  # type: ignore[union-attr]
+
+
+def test_from_outside_the_palace_its_saved_keys_are_counted() -> None:
+    """Issue 88: out of the palace's north room by save and quit, Link still held
+    the key taken there, but outside every dungeon the game shows no keys, and the
+    walk back to the dark room's pots, through a locked door, was given up."""
+    graph = load_graph()
+    kit = Kit(TileReader(), graph)
+    values = {**HOUSE_VALUES, mm.DUNGEON_KEYS.at(mm.DUNGEON_EASTERN_PALACE // 2): 1}
+    look = Look(cast(Emulator, Ram(values)), state(progress=2), None, kit)
+    held, keys = look.toward("palace_dark_pots")
+    assert "small_key" in held and keys == 1
+    assert look.toward("house_yard") == (look.held, look.keys)
+    pots = [POT_KEYS[0]]
+    assert options(graph, "house_east", pots, look.held, look.keys) == []
+    (found,) = options(graph, "house_east", pots, look.held, look.keys, look.toward)
+    assert found.target is POT_KEYS[0]
