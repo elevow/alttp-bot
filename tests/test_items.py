@@ -407,6 +407,10 @@ def cracked(side: Side, x: int, y: int) -> Door:
     return Door(0, 0x2E, side, 0, Position(Plane.UNDERWORLD, X0 + x, Y0 + y), False)
 
 
+def dash_wall(side: Side, x: int, y: int) -> Door:
+    return Door(0, 0x28, side, 0, Position(Plane.UNDERWORLD, X0 + x, Y0 + y), False)
+
+
 def test_a_bomb_is_put_down_as_near_the_middle_of_the_wall_as_link_fits() -> None:
     # Kakariko's well: below the wall there is room for Link only close up to it.
     wall = BreakWall(cracked(Side.NORTH, 64, 32))
@@ -414,18 +418,30 @@ def test_a_bomb_is_put_down_as_near_the_middle_of_the_wall_as_link_fits() -> Non
     assert wall._bomb_spot(link, room(SHORT_FLOOR)) == (X0 + 64, Y0 + 40)
 
 
-def test_with_the_boots_the_wall_is_bombed_where_there_is_no_room_to_run_up() -> None:
-    # Kakariko's well, once Link has the boots: the floor below the wall is too short.
+def test_with_the_boots_a_dash_wall_is_bombed_where_there_is_no_room_to_run_up() -> None:
+    # A short floor below the wall, as below the cracked wall in Kakariko's well.
     link = state(link_x=X0 + 16, link_y=Y0 + 48, boots=1, bombs=5)
-    short = BreakWall(cracked(Side.NORTH, 64, 32))
+    short = BreakWall(dash_wall(Side.NORTH, 64, 32))
     short._act(link, room(SHORT_FLOOR))
     assert short.dash is False
-    tall = BreakWall(cracked(Side.NORTH, 64, 32))
+    tall = BreakWall(dash_wall(Side.NORTH, 64, 32))
     tall._act(link, room(SHORT_FLOOR.replace("#.............##\n", "#.............##\n" * 3)))
     assert tall.dash is True
-    without = BreakWall(cracked(Side.NORTH, 64, 32))
+    without = BreakWall(dash_wall(Side.NORTH, 64, 32))
     without._act(state(link_x=X0 + 16, link_y=Y0 + 48, boots=1, bombs=0), room(SHORT_FLOOR))
     assert without.dash is True  # with nothing else, he tries
+
+
+def test_a_bombable_wall_is_bombed_even_with_the_boots() -> None:
+    """Issue 88: in Blind's hideout Link ran into the cracked wall with the boots,
+    over and over, and it held. Only a bomb opens a bombable wall."""
+    tall = room(SHORT_FLOOR.replace("#.............##\n", "#.............##\n" * 3))
+    wall = BreakWall(cracked(Side.NORTH, 64, 32))
+    wall._act(state(link_x=X0 + 16, link_y=Y0 + 48, boots=1, bombs=5), tall)
+    assert wall.dash is False
+    none = BreakWall(cracked(Side.NORTH, 64, 32))
+    none._act(state(link_x=X0 + 16, link_y=Y0 + 48, boots=1, bombs=0), tall)
+    assert none.done and "needs bombs" in str(none.problem)
 
 
 def test_a_wall_between_two_rooms_is_bombed_from_the_side_link_is_on() -> None:

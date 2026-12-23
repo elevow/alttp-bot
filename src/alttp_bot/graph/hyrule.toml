@@ -714,85 +714,101 @@ place = "overworld 1E"
 [regions.palace_lobby]
 name = "the Eastern Palace's entrance"
 place = "room 00C9"
+dungeon = 4
 anchor = [4856, 6600]
 
 [regions.palace_walkway]
 name = "the walkway above the palace's entrance"
 place = "room 00C9"
+dungeon = 4
 anchor = [4864, 6232]
 
 [regions.palace_hall]
 name = "the palace's cannonball hall"
 place = "room 00B9"
+dungeon = 4
 anchor = [4904, 5980]
 layer = 1
 
 [regions.palace_corridor]
 name = "the corridor above the palace's cannonball hall"
 place = "room 00B9"
+dungeon = 4
 anchor = [5060, 5784]
 
 [regions.palace_centre]
 name = "the palace's central room"
 place = "room 00A9"
+dungeon = 4
 anchor = [4856, 5560]
 
 [regions.palace_east]
 name = "the palace's north-east room"
 place = "room 00AA"
+dungeon = 4
 anchor = [5176, 5400]
 
 [regions.palace_east_pots]
 name = "the room of pots in the palace's north-east room"
 place = "room 00AA"
+dungeon = 4
 anchor = [5496, 5304]
 
 [regions.palace_east_chest]
 name = "the corner of the palace's north-east room with the map chest"
 place = "room 00AA"
+dungeon = 4
 anchor = [5560, 5520]
 
 [regions.palace_east_below]
 name = "the sunken floor of the palace's north-east room"
 place = "room 00AA"
+dungeon = 4
 anchor = [5232, 5320]
 layer = 1
 
 [regions.palace_dark_east]
 name = "the palace's dark east room"
 place = "room 00BA"
+dungeon = 4
 anchor = [5216, 5688]
 
 [regions.palace_dark_pots]
 name = "the pots of the palace's dark east room"
 place = "room 00BA"
+dungeon = 4
 anchor = [5488, 5744]
 vanilla = ["small_key"]
 
 [regions.palace_west]
 name = "the palace's north-west room"
 place = "room 00A8"
+dungeon = 4
 anchor = [4520, 5400]
 
 [regions.palace_bones]
 name = "the palace's room of bones"
 place = "room 00A8"
+dungeon = 4
 anchor = [4208, 5560]
 
 [regions.palace_compass]
 name = "the palace's compass room"
 place = "room 00A8"
+dungeon = 4
 anchor = [4224, 5288]
 
 [regions.palace_west_below]
 name = "the sunken floor of the palace's north-west room"
 place = "room 00A8"
+dungeon = 4
 anchor = [4472, 5264]
 layer = 1
 
 [regions.palace_below]
 name = "the sunken floor of the palace's central room, with the big chest"
 place = "room 00A9"
+dungeon = 4
 anchor = [4720, 5256]
 layer = 1
 vanilla = ["bow"]  # in the big chest, which takes the big key; every way on to where the bow is needed goes through the big key door
@@ -800,46 +816,55 @@ vanilla = ["bow"]  # in the big chest, which takes the big key; every way on to 
 [regions.palace_alcove]
 name = "the alcove before the palace's big key door"
 place = "room 00A9"
+dungeon = 4
 anchor = [4856, 5184]
 
 [regions.palace_big_key]
 name = "the palace's big key room"
 place = "room 00B8"
+dungeon = 4
 anchor = [4548, 5784]
 vanilla = ["big_key"]
 
 [regions.palace_north]
 name = "the palace's north room"
 place = "room 0099"
+dungeon = 4
 vanilla = ["small_key"]
 
 [regions.palace_upper_east]
 name = "the palace's upper floor, east"
 place = "room 00DA"
+dungeon = 4
 
 [regions.palace_upper_dark]
 name = "the palace's upper floor, room of eyegores"
 place = "room 00D9"
+dungeon = 4
 anchor = [5064, 7032]
 
 [regions.palace_upper_west]
 name = "the palace's upper floor, room west of the eyegores"
 place = "room 00D9"
+dungeon = 4
 anchor = [4720, 7032]
 
 [regions.palace_upper_south]
 name = "the palace's upper floor, room of stalfos below the boss's"
 place = "room 00D8"
+dungeon = 4
 anchor = [4544, 7032]
 
 [regions.palace_boss_door]
 name = "the room before the Eastern Palace's boss"
 place = "room 00D8"
+dungeon = 4
 anchor = [4480, 6760]
 
 [regions.palace_boss]
 name = "the Eastern Palace boss's room"
 place = "room 00C8"
+dungeon = 4
 anchor = [4472, 6592]
 
 [regions.house_south]
@@ -1157,6 +1182,7 @@ note = "Of the two levers, the right one opens the shutter. The game names its s
 [[edges]]
 from = "sanctuary"
 to = "sanctuary_yard"
+frames = 380
 by = "door"
 side = "down"
 
@@ -1227,7 +1253,7 @@ to = "mountain_foot"
 by = "edge"
 side = "up"
 at = [1304, 1016]
-frames = 700
+frames = 300
 checked = false
 
 [[edges]]
@@ -1235,7 +1261,7 @@ from = "mountain_foot"
 to = "west_pond"
 by = "edge"
 side = "down"
-frames = 700
+frames = 300
 checked = false
 
 [[edges]]
@@ -1244,7 +1270,7 @@ to = "lumberjacks"
 by = "edge"
 side = "up"
 at = [1232, 504]
-frames = 700
+frames = 480
 checked = false
 
 [[edges]]
@@ -1252,7 +1278,7 @@ from = "lumberjacks"
 to = "mountain_foot"
 by = "edge"
 side = "down"
-frames = 700
+frames = 480
 checked = false
 
 [[edges]]
@@ -1284,7 +1310,7 @@ from = "lumberjacks"
 to = "lumberjack_cave_foot"
 by = "entrance"
 at = [1344, 112]
-frames = 800
+frames = 500
 checked = false
 note = "Walked by the collect journeys on the seeds, to see the tree's item (issue 49)."
 
@@ -1404,7 +1430,7 @@ to = "west_pond"
 by = "edge"
 side = "right"
 at = [1008, 1136]
-frames = 600
+frames = 450
 checked = false
 
 [[edges]]
@@ -2318,6 +2344,23 @@ checked = true
 
 [[edges]]
 from = "palace_compass"
+to = "palace_bones"
+by = "walk"
+first = [{push = [4216, 5336], to = "down", far = 80, rest = false}]
+frames = 300
+note = "Back down into the room of bones. Its shutter reads shut from the compass room, and opens as Link walks through it: so he is walked straight down from in front of it, not planned through it (issue 88)."
+checked = false
+
+[[edges]]
+from = "palace_bones"
+to = "palace_west"
+by = "walk"
+frames = 300
+note = "Back east through the passage to the raised floor (issue 88). It is open from this side only while Link has not left the room since he came in by it: come back to the room another way, and Link is stopped at its west end."
+checked = false
+
+[[edges]]
+from = "palace_compass"
 to = "palace_west_below"
 by = "walk"
 note = "Down the compass room's stairs to the sunken floor, and east along it."
@@ -2330,6 +2373,18 @@ by = "door"
 side = "right"
 slot = 4
 checked = true
+
+# The way back from the central room (issue 88). Without it, and the two from the
+# compass room, the only way out was to save and quit and walk back from Link's
+# house. From the north room there is still none: the block between the alcove
+# and the sunken floor, pushed up on the way in, is not walked back past.
+[[edges]]
+from = "palace_centre"
+to = "palace_hall"
+by = "door"
+side = "down"
+note = "Down into the hall the balls roll down, which roll the same way Link goes. Walked from the compass room out to the entrance, about 2,200 frames."
+checked = false
 
 [[edges]]
 from = "palace_corridor"
@@ -2387,7 +2442,15 @@ checked = true
 from = "palace_alcove"
 to = "palace_below"
 by = "walk"
-first = [{push = [4856, 5192], to = "down", far = 48}]
+note = "Down the stairs onto the sunken floor (issue 88). Before hops over a pit were ruled out, Link hopped off the side of the stairs into one, and fell to the floor below."
+frames = 200
+
+[[edges]]
+from = "palace_north"
+to = "palace_alcove"
+by = "door"
+side = "down"
+note = "Back through the big key door, open once it has been gone through (issue 88)."
 
 [[edges]]
 from = "palace_alcove"

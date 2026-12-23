@@ -441,6 +441,9 @@ class NavGrid:
 
         None if Link would come down in deep water first: off a ledge above a
         river he falls in, and without flippers is put back where he started.
+        None too if a pit lies on the way down: off the sides of the stairs below
+        the Eastern Palace's big key door he dropped into one, to the floor
+        below, and not onto the floor past it (issue 88).
         """
         nodes, raw, width = self._nodes[layer], self.grid.layers[layer], self.width
         column, row = index % width, index // width
@@ -451,7 +454,9 @@ class NavGrid:
             if nodes[r * width + c]:
                 return layer * self._size + r * width + c
             under = ((c, r), (c + 1, r)) if step[1] else ((c, r), (c, r + 1))
-            if any(terrain(raw[y * width + x]) is Terrain.DEEP_WATER for x, y in under):
+            if any(
+                terrain(raw[y * width + x]) in (Terrain.DEEP_WATER, Terrain.PIT) for x, y in under
+            ):
                 return None
         return None
 

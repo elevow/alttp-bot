@@ -221,15 +221,18 @@ def options(
     open_: Sequence[Target],
     have: frozenset[str],
     keys: int | None = None,
+    toward: Callable[[str], tuple[frozenset[str], int]] | None = None,
 ) -> list[Option]:
     """The open targets that can be walked to from `here`, each with its walk and
     how many of the others it would leave out of reach. With `keys`, the small
     keys Link holds are counted, and a walk that spends the last one strands
-    what lies behind another locked door."""
+    what lies behind another locked door. `toward`, given, says what a route to
+    a region counts on instead (`Look.toward`): from outside a dungeon, its keys."""
     routes: dict[str, Plan] = {}
     for target in open_:
         if target.check.region not in routes:
-            route = graph.route(here, target.check.region, have, keys=keys)
+            held, counted = (have, keys) if toward is None else toward(target.check.region)
+            route = graph.route(here, target.check.region, held, keys=counted)
             if isinstance(route, Plan):
                 routes[target.check.region] = route
     found = []
@@ -807,7 +810,7 @@ class Collecting:
         inside = self.inside(look)
         if inside is not None and not spent:
             within = [target for target in open_ if target.dungeon == inside]
-            best = choose(together(options(self.graph, here, within, holding, keys)))
+            best = choose(together(options(self.graph, here, within, holding, keys, look.toward)))
             if best is not None:
                 return replace(best, dungeon=inside)
         race = [target for target in open_ if target.place in ONLY_UNIQUE]
@@ -815,7 +818,12 @@ class Collecting:
         village = [target for target in rest if target.check.region in KAKARIKO]
         nearby = race if here in RACE_AREA else []
         found = options(
-            self.graph, here, [*rest, *nearby, *self._bombs(look, village)], holding, keys
+            self.graph,
+            here,
+            [*rest, *nearby, *self._bombs(look, village)],
+            holding,
+            keys,
+            look.toward,
         )
         outside = together([option for option in found if option.target.dungeon is None])
         dungeons = self.dungeons(found, open_)
@@ -827,7 +835,9 @@ class Collecting:
             return best
         needed = [target for target in race if self.needed_now(target.place or "", have)]
         return choose(
-            options(self.graph, here, [*needed, *self._bombs(look, needed)], holding, keys)
+            options(
+                self.graph, here, [*needed, *self._bombs(look, needed)], holding, keys, look.toward
+            )
         )
 
     def finishable(self, option: Option, have: Inventory) -> bool:

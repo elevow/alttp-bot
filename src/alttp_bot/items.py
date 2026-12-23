@@ -735,8 +735,9 @@ def can_dash(state: GameState) -> bool:
 
 class BreakWall(Action):
     """Opens a wall that gives way to a bomb or a dash: a door of the room that
-    is a bombable or a dash wall. With the boots Link runs into it; without
-    them, with bombs, he bombs it from the room's side. `opened` says whether
+    is a bombable or a dash wall. A dash wall he runs into with the boots;
+    without them, with bombs, he bombs it from the room's side. A bombable wall
+    only a bomb opens. `opened` says whether
     the game shows the door open at the end.
 
     A dash is lined up so that his body meets the doorway: he stands `_RUNWAY`
@@ -825,10 +826,13 @@ class BreakWall(Action):
                 return self._fail(f"a {self.door.kind.value} door does not give way")
             self._doors = state.room.doors_opened
             bombs = state.inventory.level("bombs") > 0
-            if can_dash(state) and bombs and grid is None:
+            # A bombable wall gives way only to a bomb: in Blind's hideout Link ran
+            # into one with the boots again and again, and it held (issue 88).
+            runs = can_dash(state) and self.door.kind is DoorKind.DASH
+            if runs and bombs and grid is None:
                 self.reason = "waiting to look round"
                 return Button.NONE
-            if can_dash(state) and not (bombs and self._no_runway(state, grid)):
+            if runs and not (bombs and self._no_runway(state, grid)):
                 self.dash = True
             elif bombs:
                 if grid is None:
@@ -836,6 +840,8 @@ class BreakWall(Action):
                     return Button.NONE
                 self.dash = False
                 self._bomb = Bomb(at=self._bomb_spot(state, grid))
+            elif self.door.kind is DoorKind.BOMBABLE:
+                return self._fail(f"{self.what} needs bombs, and Link has none")
             else:
                 return self._fail(f"{self.what} needs bombs or the boots, and Link has neither")
         done = self._opened(state)

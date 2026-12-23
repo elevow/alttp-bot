@@ -252,6 +252,10 @@ class Region:
     vanilla: tuple[str, ...] = ()
     """What Link is given here in the unrandomized game. A route counts on it
     only when asked to; a randomized game may give something else."""
+    dungeon: int | None = None
+    """The game's number for the dungeon it is in, if any. Outside every dungeon
+    the game shows no small keys; a route into one counts that dungeon's, which
+    the save data keeps (`Look.toward`)."""
 
 
 @dataclass(frozen=True)
@@ -701,7 +705,16 @@ def _needs(value: object, where: str) -> tuple[Need, ...]:
 
 def _region(key: str, raw: Mapping[str, Any]) -> Region:
     where = f"region {key}"
-    unknown = set(raw) - {"name", "place", "anchor", "layer", "states", "sets", "vanilla"}
+    unknown = set(raw) - {
+        "name",
+        "place",
+        "anchor",
+        "layer",
+        "states",
+        "sets",
+        "vanilla",
+        "dungeon",
+    }
     if unknown:
         raise GraphError(f"{where} has fields that are not known: {', '.join(sorted(unknown))}")
     if not isinstance(raw.get("place"), str):
@@ -715,6 +728,7 @@ def _region(key: str, raw: Mapping[str, Any]) -> Region:
         states=_names(raw.get("states", []), f"{where}'s states"),
         sets=_names(raw.get("sets", []), f"{where}'s sets"),
         vanilla=_names(raw.get("vanilla", []), f"{where}'s vanilla"),
+        dungeon=int(raw["dungeon"]) if "dungeon" in raw else None,
     )
 
 
