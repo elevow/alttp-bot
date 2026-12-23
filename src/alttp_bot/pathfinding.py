@@ -52,6 +52,11 @@ _STAIR_RIDE = 60 * _UNIT
 _HOP = 60 * _UNIT  # about 20 frames of leaning on the ledge, then 40 in the air
 _HOP_REACH = 24  # tiles: how far below a ledge to look for the landing
 _AVOID = 240  # a node under a box to avoid
+_OFF = 8
+"""What each pixel costs from somewhere the search would not go: four times a walk's.
+The nearest way back is best, because the others can lead over what kept the search
+off. In Zora's Domain Link was a pixel off the shallows, made for a place further
+along, and swam into the deep water in the corner between, some forty times."""
 _DOORWAY = 32  # doorways are walked through, inside a room too, but are no short cut
 _PIT_EDGES = frozenset(
     {(True, False, False, False), (False, True, False, False), (True, True, False, False)}
@@ -594,7 +599,8 @@ class NavGrid:
                 for c in (column,) if aligned_x else (column, column + 1):
                     if 0 <= c < self.width and 0 <= r < self.height and nodes[r * self.width + c]:
                         found.append(r * self.width + c)
-        if not found:
+        off = not found
+        if off:
             # Standing somewhere the search would not go, such as a doorway's far
             # edge or the top of a staircase: take the nearest nodes around.
             for reach in range(1, 5):
@@ -613,7 +619,7 @@ class NavGrid:
         for index in found:
             px, py = self._point(index)
             distance = max(abs(px - x), abs(py - y)) + 0.5 * min(abs(px - x), abs(py - y))
-            out.append((base + index, round(2 * distance)))
+            out.append((base + index, round((_OFF if off else 2) * distance)))
         return out
 
     # --- searching ---
@@ -951,6 +957,9 @@ class Reach:
         )
 
 
+_BARRIER = 0x40  # the lightning across Agahnim's tower's door, which lets the cape by
+
+
 def sprite_boxes(state: GameState, margin: int = 2) -> tuple[Box, ...]:
     """The hitboxes of the sprites to keep away from, grown by `margin` pixels.
 
@@ -960,6 +969,8 @@ def sprite_boxes(state: GameState, margin: int = 2) -> tuple[Box, ...]:
     """
     boxes = []
     for sprite in state.sprites:
+        if state.cloaked and sprite.kind == _BARRIER:
+            continue
         if sprite.alive and not sprite.pickup and not sprite.probe:
             for x, y, width, height in filter(None, (sprite.box, sprite.barrier)):
                 boxes.append((x - margin, y - margin, width + 2 * margin, height + 2 * margin))

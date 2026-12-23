@@ -1033,3 +1033,25 @@ def test_where_a_hit_left_link_over_a_pits_edge_is_near_what_he_can_reach() -> N
     assert not nav.standable(x, y)
     reach = nav.reach(place(1, 7))
     assert not reach.can_reach(x, y) and reach.comes_near(x, y)
+
+
+def test_the_lightning_at_the_towers_door_is_walked_through_in_the_cape() -> None:
+    lightning = sprite(0, 0x40, 2040, 1628)
+    assert len(sprite_boxes(state({**HOUSE_VALUES, **lightning}))) == 1
+    assert sprite_boxes(state({**HOUSE_VALUES, **lightning}, cloaked=1)) == ()
+
+
+def test_from_where_he_cannot_stand_link_goes_to_the_nearest_ground() -> None:
+    """Thrown part way over deep water, he is out of it by the shortest way, not
+    by the one that is a little shorter in all and falls in."""
+    nav = NavGrid(room(HAZARDS))
+    x, y = at(3, 1)[0] + 4, at(3, 1)[1]
+    assert not nav.standable(x, y)
+    apart = []
+    for node, cost in nav._near(x, y, 0):
+        px, py = nav._point(node)
+        apart.append((cost, max(abs(px - x), abs(py - y))))
+    assert min(apart)[1] == min(far for _, far in apart)  # the nearest is the cheapest
+    assert all(cost >= 8 * far for cost, far in apart)  # and going further costs dear
+    route = nav.plan((x, y, 0), at(11, 7))
+    assert route is not None

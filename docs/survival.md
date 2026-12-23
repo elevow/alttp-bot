@@ -41,7 +41,7 @@ A plan is too slow for something about to touch Link. `dodge(state, grid, threat
 
 ## Fight, or go round
 
-`blocker(grid, link, goal, goal_layer, threats)` plans the way twice: as if no enemy were there, and with each enemy solid and 6 pixels bigger all round. If the second way does not exist, or takes over half as long again and 150 frames more, the first enemy on the first way is in the way.
+`blocker(grid, link, goal, goal_layer, threats)` plans the way twice: as if no enemy were there, and with each enemy solid and 6 pixels bigger all round. If the second way does not exist, or takes over half as long again and 150 frames more, the first enemy on the first way is in the way. The hoarders (`HOARDERS`), which hide under a bush or a rock and come out only when it is lifted, are in nobody's way: Link stood still for one west of the dam.
 
 `choose` is the policy:
 

@@ -46,7 +46,7 @@ Each place has:
 | `boss` | beat the boss and pick up the heart it leaves | the Armos Knights only ([bosses](bosses.md)) |
 | `standing` | walk onto it: `Check(region, pick=True)`, with `pick_up` | yes |
 | `dash` | run into it with the boots | not yet |
-| `dig` | dig with the shovel | not yet |
+| `dig` | dig with the shovel, standing at `stands` and facing `faces` | yes |
 | `tablet` | read it with the book and a raised sword | not yet |
 | `pedestal` | pull the sword with the three pendants | not yet |
 | `game` | play the chest game and win | not yet |

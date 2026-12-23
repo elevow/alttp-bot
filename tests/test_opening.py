@@ -307,7 +307,7 @@ def test_the_whole_errand_fails_when_no_file_is_free() -> None:
 
 def looking(region: str | None, *owned: str, health: int = 24) -> Look:
     state = SimpleNamespace(
-        inventory=SimpleNamespace(owned=dict.fromkeys(owned, 1), keys=0, big_key=False),
+        inventory=SimpleNamespace(owned=dict.fromkeys(owned, 1), keys=0, big_key=False, magic=0),
         follower=0,
         progress=1,
         link=SimpleNamespace(health=health),

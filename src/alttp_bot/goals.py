@@ -35,6 +35,7 @@ from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import Facing, GameState, Screen, Sprite
 from alttp_bot.interact import Action, Approach, Buy, Drops, Lift, OpenChest, Pull, Shift, Talk
+from alttp_bot.items import Dig
 from alttp_bot.journey import Traveller
 from alttp_bot.movement import BUTTON
 from alttp_bot.pathfinding import Navigator, sprite_boxes
@@ -677,7 +678,7 @@ class Meet(Task):
         if self.talk is None:
             found = [each for each in _people(look) if each.kind == self.person]
             if found:
-                self.talk = Act(Talk(found[0].slot, facing=self.faces))
+                self.talk = Act(Talk(found[0].slot, facing=self.faces, near=self.stands))
             elif self.stands is None:
                 return self._fail(f"{self.who} is not here")
             elif look.grid is None or not look.state.can_act:
@@ -736,7 +737,7 @@ def talk_to(
         f"talk to {who} in {graph.region(region).name}",
         task=task,
         needs=needs,
-        budget=2400,
+        budget=2400 if stands is None else 6000,  # King Zora is a long wade away
         tries=3,
         lasting=True,
     )
@@ -972,6 +973,26 @@ def pick_up(graph: WorldGraph, region: str) -> Goal:
     return Goal(
         f"pick up what lies in {graph.region(region).name}",
         task=lambda look: Act(Drops(strict=True, ignore=FAIRIES)),
+        needs=needs,
+        budget=3000,
+        tries=2,
+        lasting=True,
+    )
+
+
+def dig_up(graph: WorldGraph, region: str, stands: Point, faces: str) -> Goal:
+    """Dig with the shovel where something is buried, and pick up what comes up.
+
+    `stands` and `faces` say where Link stands to dig, and which way he faces.
+    """
+    place = graph.region(region).place
+
+    def needs(look: Look) -> str | None:
+        return None if look.place == place else f"Link is in {look.place}, not {place}"
+
+    return Goal(
+        f"dig in {graph.region(region).name}",
+        task=lambda look: Act(Dig(stands, Facing[faces.upper()])),
         needs=needs,
         budget=3000,
         tries=2,

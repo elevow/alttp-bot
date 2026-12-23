@@ -62,6 +62,10 @@ def step_text(step: "Step") -> str:
         return f"hop {_SIDE_NAMES[step.way]} off the ledge from ({step.at[0]},{step.at[1]})"
     if isinstance(step, Bombing):
         return f"bomb the cracked wall from ({step.at[0]},{step.at[1]})"
+    if isinstance(step, Cloaking):
+        return f"put the cape on at ({step.at[0]},{step.at[1]})"
+    if isinstance(step, Casting):
+        return f"use the {step.medallion} medallion, if there is magic for it"
     if isinstance(step, Fighting):
         return "fight what is in the room"
     if isinstance(step, Sheltering):
@@ -160,6 +164,22 @@ class Bombing:
 
 
 @dataclass(frozen=True)
+class Cloaking:
+    """Putting the magic cape on at `at`, to take the edge in it: through the
+    lightning across the door of Agahnim's tower. It comes off once Link is there."""
+
+    at: Point
+
+
+@dataclass(frozen=True)
+class Casting:
+    """Using a medallion before a fight, to spare Link's health. Without it, the
+    sword or the magic it is passed over, and the fight that follows is had in full."""
+
+    medallion: str
+
+
+@dataclass(frozen=True)
 class Fighting:
     """The enemies of the room to fight before an edge can be taken, as a shutter
     that opens only once they are dead. With `areas`, Link stands only in those
@@ -223,6 +243,8 @@ type Step = (
     | Bonking
     | Hopping
     | Bombing
+    | Cloaking
+    | Casting
     | Fighting
     | Sheltering
     | Waiting
@@ -640,7 +662,9 @@ def having(state: GameState) -> frozenset[str]:
     `small_key` is any small key of the dungeon he is in, `big_key` its big key.
     `zelda_following` is read too, from who follows him, and `no_follower` when
     nobody does; and `zelda_rescued` and `agahnim_defeated` from how far the
-    story has gone. Other events are not read: pass those to `route` yourself.
+    story has gone. `cape_magic` is magic enough to go through the lightning at
+    Agahnim's tower in the cape. Other events are not read: pass those to
+    `route` yourself.
     """
     names = set(state.inventory.owned)
     if state.inventory.keys:
@@ -651,6 +675,8 @@ def having(state: GameState) -> frozenset[str]:
         names.add("zelda_following")
     if not state.follower:
         names.add("no_follower")
+    if state.inventory.magic >= mm.CAPE_MAGIC:
+        names.add("cape_magic")
     if state.progress >= mm.PROGRESS_ZELDA_RESCUED:
         names.add("zelda_rescued")
     if state.progress >= mm.PROGRESS_AGAHNIM_DEFEATED:
@@ -752,6 +778,16 @@ def parse_steps(raw: object, where: str) -> tuple[Step, ...]:
                 raise GraphError(f"{where}: bomb takes only where Link puts the bomb down")
             first.append(Bombing(_point(clear["bomb"], f"{where}'s bomb")))
             continue
+        if isinstance(clear, dict) and "cape" in clear:
+            if set(clear) != {"cape"}:
+                raise GraphError(f"{where}: cape takes only where Link puts the cape on")
+            first.append(Cloaking(_point(clear["cape"], f"{where}'s cape")))
+            continue
+        if isinstance(clear, dict) and "cast" in clear:
+            if clear != {"cast": "bombos"}:
+                raise GraphError(f'{where}: the medallion to cast is "bombos"')
+            first.append(Casting(clear["cast"]))
+            continue
         if isinstance(clear, dict) and "fight" in clear:
             first.append(_fighting(clear, where))
             continue
@@ -803,6 +839,7 @@ def parse_steps(raw: object, where: str) -> tuple[Step, ...]:
                 "{unlock = door number}, {gate = [x, y]}, {blast = door number}, "
                 '{push = [x, y], to = "up"} or {pull = ...}, with far = pixels if need be, '
                 '{bonk = [x, y], to = "up"} or {hop = [x, y], to = "up"}, {bomb = [x, y]}, '
+                '{cape = [x, y]}, {cast = "bombos"}, '
                 "{fight = [[x, y, width, height], ...]}, {shelter = [[x, y], ...]} "
                 "or {wait = frames}"
             )

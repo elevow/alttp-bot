@@ -36,7 +36,7 @@ A randomizer puts any item in any chest, under any pot and in any guard's pocket
 | `StepOn` | A floor switch, or a tile | Walks onto it and stands there | |
 | `Collect` | A pickup's sprite slot | Waits for it to land if it is falling, walks onto it, and presses past a text box that comes with it, as a heart piece's does. It stands where Link's feet are clear of anyone standing by, and its walk keeps off them: the race game's man stands beside its prize | `taken` |
 | `Drops` | Nothing | Picks up everything lying on Link's layer, nearest first, and presses past a text box whenever one shows: one that comes with a pickup, as the big key's does, or one someone says as Link goes by, as the race game's man does at the finish. With `strict` it fails if anything is left; kinds in `ignore` are let be | `taken`, `left` |
-| `Talk` | A person's sprite slot | Stands beside them, presses A, and presses past the text to the end. A scene with no words after A counts as an answer: on a randomizer seed the uncle hands his item over that way. With `facing`, stands only on the side that faces them that way, for someone who answers from one side only | `spoke`, `times` |
+| `Talk` | A person's sprite slot | Stands beside them, presses A, and presses past the text to the end. A scene with no words after A counts as an answer: on a randomizer seed the uncle hands his item over that way. An item held up over Link counts with no A at all: on a seed King Zora sells as Link walks up. With `facing`, stands only on the side that faces them that way, for someone who answers from one side only. With `near`, a spot to talk from if there is nowhere to stand beside them, as before King Zora in his pool | `spoke`, `times` |
 
 `liftables(grid)` lists the bushes, rocks and signs in a grid; `signs=True` gives the signs only. Pots indoors come from the room's list. `pickups(state)` lists what is lying on Link's layer, nearest first. `Collect` stands where Link touches a pickup, his head included, as it is for the game: a key that fell against a wall is taken from below it.
 
@@ -45,6 +45,8 @@ Every action ends with a `problem` if there is no way to the spot, if Link dies,
 ## What was learnt from the game
 
 **A sign comes up only when Link touches it.** One pixel away, A does nothing. A walk ends within a pixel of where it was sent, so `Lift` walks into the thing for 6 frames before it presses A. Bushes and pots are less strict, and the lean does them no harm.
+
+**A big rock is slow.** Link strains at it for a while before it is over his head, and A pressed before then does not throw it, so `Lift` waits, and presses A until it is gone.
 
 **From below, A reads a sign.** `Lift` never picks that side for a sign. If it is told to use it, the text is pressed past and the action ends with "did not come up".
 

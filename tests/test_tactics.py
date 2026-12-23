@@ -1,5 +1,6 @@
 """The tactics table, and fighting and passing by it, on the made-up game."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -38,6 +39,7 @@ X, Y = START
 LISTED = {
     "green soldier": (0x42, 0x4B),
     "blue soldier": (0x41,),
+    "charging blue soldier": (0x44,),
     "archer": (0x46,),
     "ball-and-chain trooper": (0x6A,),
     "rat": (0x6D,),
@@ -139,7 +141,7 @@ def archer_state(step: int, timer: int, facing: int = 2, dx: int = 0) -> GameSta
     values = {**sprite(0, ARCHER, X + dx, Y - 60, shape=0x12)}
     values[mm.SPRITE_STEP.at(0)], values[mm.SPRITE_TIMER.at(0)] = step, timer
     values[mm.SPRITE_FACING.at(0)] = facing
-    return seen(values, link_x=X, link_y=Y, sword=1)
+    return seen(values, link_x=X, link_y=Y, sword=1, shield=1)
 
 
 def test_an_archer_drawing_down_the_line_link_is_in_is_faced() -> None:
@@ -179,7 +181,7 @@ def test_an_arrow_in_flight_at_link_is_faced(
         **sprite(0, 0x42, X + 200, Y, shape=0x12),
         **sprite(1, ARROW, X + offset[0], Y + offset[1], speed=speed),
     }
-    now = seen(values, link_x=X, link_y=Y, sword=1)
+    now = seen(values, link_x=X, link_y=Y, sword=1, shield=1)
     guard = now.sprite(0)
     assert guard is not None and behind_shield(now, guard) is facing
 
@@ -448,3 +450,12 @@ def test_a_spin_attack_is_left_out_with_nothing_here_for_the_sword() -> None:
     spinner = Spinner(Spinning((X + 16, Y)))
     play(game, spinner, 10)  # type: ignore[arg-type]
     assert not spinner.done and not spinner.released
+
+
+def test_with_no_shield_there_is_no_standing_behind_it() -> None:
+    """On seed mykaDkx8MQ Link had none, and stood still for every arrow by the
+    river until he died."""
+    drawing = archer_state(mm.ARCHER_DRAWING, 20)
+    bare = replace(drawing, inventory=state(sword=1, shield=0).inventory)
+    assert behind_shield(drawing, drawing.enemies[0]) is Facing.UP
+    assert behind_shield(bare, bare.enemies[0]) is None

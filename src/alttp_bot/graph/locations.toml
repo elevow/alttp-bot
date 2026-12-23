@@ -734,9 +734,12 @@ address = 0xE971
 [[locations]]
 name = "Castle Tower - Room 03"
 area = "Castle Tower"
+region = "tower_chest"
 kind = "chest"
 room = 0xE0
 chest = 0
+# The chest shows once both soldiers are dead.
+first = [{fight = []}]
 flag = ["room", 0xE0, 0x10]
 address = 0xEAB5
 
@@ -948,6 +951,7 @@ address = 0x180140
 [[locations]]
 name = "Sahasrahla's Hut - Left"
 area = "Light World"
+region = "sahasrahla_back"
 kind = "chest"
 room = 0x105
 chest = 0
@@ -957,6 +961,7 @@ address = 0xEA82
 [[locations]]
 name = "Sahasrahla's Hut - Middle"
 area = "Light World"
+region = "sahasrahla_back"
 kind = "chest"
 room = 0x105
 chest = 1
@@ -966,6 +971,7 @@ address = 0xEA85
 [[locations]]
 name = "Sahasrahla's Hut - Right"
 area = "Light World"
+region = "sahasrahla_back"
 kind = "chest"
 room = 0x105
 chest = 2
@@ -982,6 +988,11 @@ address = 0x2F1FC
 [[locations]]
 name = "King Zora"
 area = "Light World"
+region = "zoras_domain"
+person = 0x52
+stands = [1448, 104]  # where Link stands: the king is in deep water, and rises when he is there
+faces = "up"
+price = 500
 kind = "npc"
 flag = ["npc", 2]
 address = 0xEE1C3
@@ -1252,6 +1263,7 @@ address = 0xE9BC
 [[locations]]
 name = "Aginah's Cave"
 area = "Light World"
+region = "aginah_back"
 kind = "chest"
 room = 0x10A
 chest = 0
@@ -1393,6 +1405,9 @@ address = 0x180145
 [[locations]]
 name = "Flute Spot"
 area = "Light World"
+region = "flute_grove"
+stands = [1177, 2690]  # the shovel turns over the block at (1168, 2704)
+faces = "left"
 kind = "dig"
 screen = 0x2A
 flag = ["overworld", 0x2A]

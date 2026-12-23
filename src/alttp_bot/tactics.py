@@ -74,6 +74,15 @@ TACTICS: tuple[Tactic, ...] = (
         "Three hits. Its sword turns a swing aside as the green guard's does.",
     ),
     Tactic(
+        "charging blue soldier",
+        (0x44,),
+        _SWORD,
+        Angle.ANY,
+        "Three hits. It runs at Link, as the pair before the chest of Agahnim's tower do. "
+        "Killing both took 290 to 490 frames and up to a heart and a half; in one try "
+        "of five they were not dead in 900.",
+    ),
+    Tactic(
         "archer",
         (0x46,),
         _SWORD,
@@ -207,8 +216,11 @@ def behind_shield(state: GameState, enemy: Sprite) -> Facing | None:
     """The way Link must face, standing with his sword away, to block what is coming.
 
     That is an arrow or a stone already flying at him, or an archer about to
-    loose one down the line he stands in. None if nothing is.
+    loose one down the line he stands in. None if nothing is, or if Link has no
+    shield: standing still for the arrow is then only being shot.
     """
+    if not state.inventory.has("shield"):
+        return None
     mine = _body(state)
     for shot in state.sprites:
         if shot.kind not in _SHOT_KINDS or not shot.alive:

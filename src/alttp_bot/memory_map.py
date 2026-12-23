@@ -199,6 +199,10 @@ A_ACTION = _add(
     "a_action", 0x7E0308, 1, "ACTA", "What A has Link doing; bit 80 while he carries something"
 )
 A_CARRYING = 0x80
+CLOAKED = _add(
+    "cloaked", 0x7E0055, 1, "CAPEFLAG", "Not 0 while Link wears the magic cape", verified=True
+)
+CAPE_MAGIC = 24  # the cape takes 1 every 4 frames; through the tower's lightning took 13
 MENU_OPEN = 4  # `MENU_STEP` while the item menu is up and listening
 
 MODE_TITLE = 0x00
@@ -363,7 +367,7 @@ LINK_MIRROR = 0x14  # crossing between the worlds
 LINK_ITEM_HELD_UP = 0x15
 LINK_ASLEEP = 0x16
 LINK_BUNNY = 0x17
-LINK_BIG_ROCK = 0x18  # stuck under a rock too heavy to lift
+LINK_BIG_ROCK = 0x18  # held still by a big rock over his head, until he throws it
 LINK_GETTING_ETHER = 0x19
 LINK_GETTING_BOMBOS = 0x1A
 LINK_READING_TABLET = 0x1B

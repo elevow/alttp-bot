@@ -19,7 +19,7 @@ from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import GameState, Screen, Sprite
 from alttp_bot.interact import Action, Gate, Shift, Unlock
-from alttp_bot.items import Bomb, Bonk, BreakWall, Hop
+from alttp_bot.items import Bomb, Bonk, BreakWall, Cast, Cloak, Hop, cannot_use
 from alttp_bot.movement import BUTTON, VECTOR, Outcome, Point, Turner
 from alttp_bot.pathfinding import Costs, NavGrid, Navigator, Reach, plain_grid, sprite_boxes
 from alttp_bot.recovery import Recovery, Watchdog
@@ -36,8 +36,10 @@ from alttp_bot.world import (
     Bombing,
     Bonking,
     Breaking,
+    Casting,
     Charging,
     Clear,
+    Cloaking,
     Edge,
     Fighting,
     Hopping,
@@ -57,6 +59,7 @@ from alttp_bot.world import (
     unlocking_text,
 )
 
+_UNCLOAK = 300  # frames given to take the cape off, before going on in it
 _LIFT = ((Button.A, 2), (Button.NONE, 40), (Button.A, 2), (Button.NONE, 40))  # lift, then throw
 _CUT = ((Button.B, 2), (Button.NONE, 40))
 _LEAN = 6  # frames of walking into a bush before lifting it: Link may stop a pixel short
@@ -321,6 +324,35 @@ class Bomber:
         return buttons
 
 
+class Conjurer:
+    """Puts the cape on, or uses a medallion, before an edge."""
+
+    def __init__(self, step: Cloaking | Casting, state: GameState) -> None:
+        self.problem: str | None = None
+        self.reason = step_text(step)
+        self.reread = False
+        self.action: Action | None
+        if isinstance(step, Cloaking):
+            self.action = Cloak(step.at)
+        elif cannot_use(state, step.medallion) or not state.inventory.has("sword"):
+            self.action = None  # the fight that comes after does without
+        else:
+            self.action = Cast(step.medallion)
+
+    @property
+    def done(self) -> bool:
+        return self.action is None or self.action.done
+
+    def update(self, state: GameState, grid: TileGrid | None) -> Button:
+        if self.action is None:
+            return Button.NONE
+        buttons = self.action.update(state, grid)
+        self.reread, self.reason = self.action.reread, self.action.reason
+        if self.action.done:
+            self.problem = self.action.problem
+        return buttons
+
+
 class Brawler:
     """Fights what is in the room before an edge, as a shutter asks. What is
     dead already needs nothing more: the fight is over at once."""
@@ -570,6 +602,7 @@ class Traveller:
             | Basher
             | Hopper
             | Bomber
+            | Conjurer
             | Brawler
             | Shelterer
             | Waiter
@@ -579,6 +612,11 @@ class Traveller:
         self._crossing: Crosser | None = None
         self._navigator: Navigator | None = None
         self._waited = 0
+        self._uncloak = 0
+        self._carried = False
+        """Link was carried through a door while going up to it."""
+        self._onward = Button.NONE
+        """The way the crossing last walked him, to keep to in the cape."""
         self._talked = 0
         self._told = 0
         self._stuck: tuple[str, bool] | None = None
@@ -619,7 +657,7 @@ class Traveller:
     def _drop(self) -> None:
         """Forget everything about the try at the edge in hand."""
         self._clears = self._clearing = self._crossing = self._navigator = self._approach = None
-        self.passing = False
+        self.passing = self._carried = False
         self._quitting = None
         self._talked = self._told = self._approached = self._standing = 0
         self.watchdog = None
@@ -827,6 +865,8 @@ class Traveller:
         grid = self.tiles.update(emulator, state)
         if state.screen in (Screen.DYING, Screen.GAME_OVER):
             return self._fail("Link died")
+        if state.screen is Screen.TRANSITION and isinstance(self._clearing, Shelterer):
+            self._carried = True
         if self.watchdog is not None and self.watchdog.tick():
             late = str(self.watchdog)
             self._note("watchdog", late, goal=self.watchdog.goal, budget=self.watchdog.budget)
@@ -835,7 +875,13 @@ class Traveller:
             return self._restart(emulator, state, grid)
 
         if self._crossing is not None:
+            if state.cloaked and state.screen is Screen.PLAY and not state.can_act:
+                # The lightning marks him as struck and does nothing to him in the
+                # cape: he walks on through it. Let go, he stands in it till it is out.
+                self.reason = "walking on through the lightning"
+                return self._onward
             buttons = self._crossing.update(state, grid, sprite_boxes(state) if grid else ())
+            self._onward = buttons or self._onward
             if self._crossing.reread:
                 self.tiles.invalidate()
             self._tell(self._crossing.recoveries)
@@ -846,11 +892,18 @@ class Traveller:
                 if self._cut_way(state, grid):
                     return Button.NONE
                 return self._give_up(self._crossing.problem)
+            if state.cloaked and self._uncloak < _UNCLOAK:
+                # Through, so the cape comes off: it drains his magic.
+                self._uncloak += 1
+                self.reason = "taking the cape off"
+                press = state.can_act and self._uncloak % 45 in (1, 2)
+                return Button.Y if press else Button.NONE
+            self._uncloak = 0
             assert grid is not None
             return self._arrived(state, grid)
 
         if (
-            isinstance(self._clearing, Breaker | Basher | Hopper | Bomber | Brawler)
+            isinstance(self._clearing, Breaker | Basher | Hopper | Bomber | Conjurer | Brawler)
             and not self._clearing.done
         ):
             # A bomb is equipped through the item menu, and a run with the boots or a hop
@@ -867,6 +920,12 @@ class Traveller:
                 return self._fail("a text box kept coming back: someone will not let Link by")
             self.reason = "pressing past a text box"
             return Button.A if (self._talked - 1) % sum(_TAP) < _TAP[0] else Button.NONE
+        if state.link.action == mm.LINK_BIG_ROCK and state.carrying and self._waited < _LOOK:
+            # A big rock holds him still over his head until he throws it, and the
+            # press that throws a bush came too soon for it: press again until it goes.
+            self._waited += 1
+            self.reason = "throwing the big rock"
+            return Button.A if (self._waited - 1) % sum(_TAP) < _TAP[0] else Button.NONE
         if grid is None or not state.can_act:
             # Nothing can be decided until the place can be read and Link moved.
             self._waited += 1
@@ -918,6 +977,22 @@ class Traveller:
                     way = edge.choose(find_exits(reach, state, here, self.entrances))
                     if way is not None and not _in_doorway(way, standing):
                         self._clears = []
+        if (
+            isinstance(self._clearing, Shelterer)
+            and edge.kind is None
+            and self._carried
+            and state.can_act
+        ):
+            # Going up to a shutter can carry Link through it, as in Agahnim's tower.
+            # Then the way is open, and the spot behind him is not to be gone back to.
+            self._carried = False
+            self.tiles.invalidate()
+            grid = self.tiles.update(emulator, state) or grid
+            assert target.anchor is not None
+            reach = plain_grid(grid).reach((link.x, link.y, link.layer))
+            if reach.can_reach(*target.anchor, target.layer):
+                self._clearing, self._clears = None, []
+                return Button.NONE
         if self._clearing is not None:
             buttons = self._clearing.update(state, grid)
             if self._clearing.reread:
@@ -968,6 +1043,9 @@ class Traveller:
                 )
                 self._clearing = Bomber(first, opened)
                 self.target = first.at
+                return Button.NONE
+            if isinstance(first, Cloaking | Casting):
+                self._clearing = Conjurer(first, state)
                 return Button.NONE
             if isinstance(first, Fighting):
                 self._clearing = Brawler(first)

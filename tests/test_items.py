@@ -4,13 +4,17 @@ import pytest
 
 from alttp_bot import memory_map as mm
 from alttp_bot.emulator import Button
-from alttp_bot.gamestate import Facing, GameState, Plane, Position
+from alttp_bot.gamestate import Facing, GameState, Plane, Position, Screen
+from alttp_bot.interact import Action
 from alttp_bot.items import (
     DASH_ITEM,
     ITEMS,
     Bomb,
     Bonk,
     BreakWall,
+    Cast,
+    Cloak,
+    Dig,
     Equip,
     Item,
     LightTorch,
@@ -450,3 +454,86 @@ def test_a_wall_between_two_rooms_is_bombed_from_the_side_link_is_on() -> None:
     wall = BreakWall(cracked(Side.WEST, 96, 16))
     link = state(link_x=X0 + 16, link_y=Y0 + 16)
     assert wall._bomb_spot(link, room(THICK_WALL)) == (X0 + 40, Y0 + 16)
+
+
+# --- the cape, the medallions and the shovel ---
+
+
+def told(action: Action, *steps: GameState) -> list[Button]:
+    """What an action presses, shown one state after another."""
+    grid = room(ARENA)
+    return [action.update(each, grid) for each in steps]
+
+
+def ready_number(item: str) -> int:
+    return mm.EQUIP_NUMBERS[item]
+
+
+def standing(item: str, **changes: int) -> GameState:
+    """Link at START in the room, with the item on Y and magic to spare."""
+    owned = {item: 1, "magic": 128, "sword": 1, "equipped": mm.EQUIP_NUMBERS[item]}
+    values: dict[str, int] = {"link_x": X, "link_y": Y, **owned, **changes}
+    return state(HOUSE_VALUES, **values)
+
+
+def test_the_cape_is_put_on_and_y_pressed_again_until_it_is() -> None:
+    action = Cloak(START)
+    off, on = standing("cape", facing=0), standing("cape", cloaked=1)
+    pressed = told(action, *[off] * 100)
+    presses_ = [i for i, each in enumerate(pressed) if Button.Y in each]
+    assert presses_ and presses_[-1] - presses_[0] >= 60  # a second try, once the smoke clears
+    told(action, on)
+    assert action.done and action.problem is None
+
+
+def test_the_cape_needs_magic() -> None:
+    action = Cloak(START)
+    told(action, standing("cape", magic=mm.CAPE_MAGIC - 1))
+    assert action.problem is not None and "magic" in action.problem
+
+
+def test_a_medallion_is_waited_for_until_what_it_hit_is_gone() -> None:
+    action = Cast("bombos")
+    ready = standing("bombos")
+    assert any(Button.Y in each for each in told(action, *[ready] * 5))
+    scene = standing("bombos", cutscene=1)
+    assert scene.screen is Screen.CUTSCENE
+    told(action, *[scene] * 200)
+    assert not action.done
+    dying = {**HOUSE_VALUES, **sprite(0, 0x6A, X, Y - 96, state=mm.SPRITE_DYING)}
+    after = state(dying, link_x=X, link_y=Y, bombos=1, magic=96, equipped=ready_number("bombos"))
+    told(action, *[after] * 200)
+    assert not action.done
+    told(action, *[ready] * 100)
+    assert action.done and action.problem is None
+
+
+def test_a_medallion_that_does_nothing_is_a_problem() -> None:
+    action = Cast("bombos")
+    told(action, *[standing("bombos")] * 120)
+    assert action.problem == "the bombos did nothing"
+
+
+def test_the_shovel_is_the_first_of_two_things_in_the_flutes_place() -> None:
+    assert cannot_use(standing("flute", flute=1), "flute") is None
+    assert cannot_use(standing("flute", flute=2), "flute") is not None
+
+
+def test_digging_that_brings_nothing_up_is_a_problem() -> None:
+    action = Dig(START, Facing.LEFT)
+    told(action, *[standing("flute", facing=4)] * 200)
+    assert action.problem == "dug, and nothing came up"
+
+
+def test_on_a_seed_what_is_dug_up_is_a_pickup_that_comes_to_link() -> None:
+    """Seen on seed mykaDkx8MQ: it flew off and back into his hands, and the dig
+    was called a failure with the item had."""
+    action = Dig(START, Facing.LEFT)
+    here = standing("flute", facing=4)
+    told(action, *[here] * 10)
+    up = {**HOUSE_VALUES, **sprite(3, 0xEB, X - 10, Y + 14)}
+    lying = state(up, link_x=X, link_y=Y, flute=1, equipped=ready_number("flute"), facing=4)
+    told(action, lying, lying)
+    assert action.up and not action.done
+    told(action, *[here] * 60)
+    assert action.done and action.problem is None

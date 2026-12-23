@@ -18,6 +18,7 @@ print(battle.report)  # {'swings': 3, 'arrows': 0, 'lost': 0, 'used': ['sword'],
 |---|---|---|---|---|
 | green soldier | sword | any side | no | Two hits with the first sword. A swing that meets the green guard's sword before its body does no harm, and throws them both back. The knife guard has no such sword. |
 | blue soldier | sword | any side | no | Three hits. Its sword turns a swing aside as the green guard's does. |
+| charging blue soldier | sword | any side | no | Three hits. It runs at Link, as the pair before the chest of Agahnim's tower do. Killing both took 290 to 490 frames and up to a heart and a half; in one try of five they were not dead in 900. |
 | archer | sword | head on, behind the shield | no | Its arrows stop on the shield if Link faces it with his sword away. It shoots every 72 frames; he strikes in between. |
 | ball-and-chain trooper | sword | any side | no | Eight hits. Link strikes while it walks or makes ready, and stands 64 pixels off while it spins and throws the ball. |
 | rat | sword | any side | no | One hit. |
@@ -44,7 +45,7 @@ Each of these was watched in the real game before the table said it.
 
 **The archer.** It aims for 60 frames, draws for 24 and looses the arrow half way through the draw, the way it faces. An arrow that reaches Link while he swings, or from the side or behind, takes half a heart. One that reaches him as he stands facing it with his sword away stops on his shield: 19 arrows of 19 did.
 
-So `behind_shield(state, enemy)` gives the way to face when Link is in an archer's line and it is drawing, or will be before a swing begun now could finish. It does the same for any arrow or stone already flying at him. The [fighter](combat.md#what-the-fighter-does-each-frame) then turns, stands and keeps the sword away until it has passed, and strikes in the 160 frames the archer rests for after a shot. He also goes in from the front and no other side, so that he is already facing it.
+So `behind_shield(state, enemy)` gives the way to face when Link is in an archer's line and it is drawing, or will be before a swing begun now could finish. It does the same for any arrow or stone already flying at him. The [fighter](combat.md#what-the-fighter-does-each-frame) then turns, stands and keeps the sword away until it has passed, and strikes in the 160 frames the archer rests for after a shot. With no shield it gives nothing, and he goes straight for the archer: on seed mykaDkx8MQ, where Link had none, he stood still for every arrow by the river until he died. He also goes in from the front and no other side, so that he is already facing it.
 
 Coming at the archer from the side was tried first and did not help: it turns to face him.
 

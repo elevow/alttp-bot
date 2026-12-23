@@ -81,6 +81,12 @@ def _on_way(start: Point, points: Sequence[Point], box: Box) -> bool:
     return False
 
 
+HOARDERS = frozenset({0x17, 0x3E})
+"""Enemies hidden under a bush or a rock. They run off as Link comes near, so one
+sitting in the only way does not shut it: west of the dam one sits between two
+rows of rocks, and Link kept back from it until the way was given up."""
+
+
 def blocker(
     grid: TileGrid,
     link: Link,
@@ -679,8 +685,11 @@ class Careful:
     ) -> tuple[Choice, Threat | None]:
         link = state.link
         in_way = None
-        if self.wary.threats:
-            in_way = blocker(grid, link, self.exit.spot, self.exit.layer, self.wary.threats)
+        standing = [
+            threat for threat in self.wary.threats if self._kinds.get(threat.slot) not in HOARDERS
+        ]
+        if standing:
+            in_way = blocker(grid, link, self.exit.spot, self.exit.layer, standing)
         fightable = (
             self.fight and in_way is not None and self._kinds.get(in_way.slot) in self.fightable
         )

@@ -65,6 +65,7 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `sword_offset_x` | `$7E0045` | 1 | Where the sword is, right of Link; 80 for none | `OAMOFFAX` | yes |
 | `hurt_timer` | `$7E0046` | 1 | Counts down while Link reels from damage | `INPAIN` | no |
 | `recoil` | `$7E004D` | 1 | 0 none; 1 knocked back, hurt, or entering or leaving water; 2 hopping a ledge | `JUMPING` | yes |
+| `cloaked` | `$7E0055` | 1 | Not 0 while Link wears the magic cape | `CAPEFLAG` | yes |
 | `stair_drag` | `$7E0057` | 1 | Not 0 while stairs inside a room slow Link down | `STAIRDRAG` | no |
 | `pit_fall` | `$7E005B` | 1 | 0 none; 1 at the edge of a pit; 2 or 3 falling into it | `SLIP` | no |
 | `link_state` | `$7E005D` | 1 | Which of Link's state handlers is running; 0 is standing or walking. See LINK_ values | `LINKDO` | yes |
