@@ -98,6 +98,7 @@ register(Item("bow", _no_arrows))
 register(Item("flute", _no_shovel))  # one place in the menu: the shovel, or else the flute
 register(Item("cape", _low_magic(mm.CAPE_MAGIC, "cape")))
 register(Item("bombos", _low_magic(MEDALLION_MAGIC, "Bombos medallion")))
+register(Item("quake", _low_magic(MEDALLION_MAGIC, "Quake medallion")))
 register(Item("bombs"))  # the slot is the count, so owning one is having one
 
 
@@ -740,7 +741,8 @@ _CAST = 60  # frames after Y for a medallion to show it is being used
 class Cast(Use):
     """Uses a medallion where Link stands, and waits for it to be over. Bombos
     kills what is in the picture: both ball-and-chain troopers at once in the
-    first room of Agahnim's tower, where the sword took five hearts to do it."""
+    first room of Agahnim's tower, where the sword took five hearts to do it.
+    Quake makes blobs of them, which are still to be killed."""
 
     timeout = 1500
 

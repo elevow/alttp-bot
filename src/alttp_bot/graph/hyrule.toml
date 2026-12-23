@@ -286,7 +286,7 @@ frames = 250
 from = "tower_guards"
 to = "tower_entry"
 by = "walk"
-first = [{ cast = "bombos" }, { fight = [] }]
+first = [{ cast = ["bombos", "quake"] }, { fight = [] }]
 needs = ["sword"]
 frames = 900
 
@@ -294,7 +294,7 @@ frames = 900
 from = "tower_guards"
 to = "tower_chest"
 by = "walk"
-first = [{ cast = "bombos" }, { fight = [] }]
+first = [{ cast = ["bombos", "quake"] }, { fight = [] }]
 needs = ["sword"]
 frames = 1000
 

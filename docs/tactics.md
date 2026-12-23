@@ -25,6 +25,7 @@ print(battle.report)  # {'swings': 3, 'arrows': 0, 'lost': 0, 'used': ['sword'],
 | bat | sword | any side | no | One hit, when it comes down to him. |
 | snake | sword | any side | no | Two hits. |
 | stalfos | sword | any side | no | It jumps back from a swing. Two hits. |
+| blob | sword | any side | no | What Quake makes of an enemy. One hit. |
 | popo | sword | any side | no | One hit. |
 | anti-fairy | none | keep away | yes | Eight swings of the sword did nothing to it. |
 | green eyegore | bow, then sword | in line along a row or column, from a distance | no | Two arrows. The sword works only while its eye is open, and takes about 25 swings. |

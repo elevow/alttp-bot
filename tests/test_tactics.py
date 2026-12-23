@@ -46,6 +46,7 @@ LISTED = {
     "bat": (0x6F,),
     "snake": (0x6E,),
     "stalfos": (0xA7,),
+    "blob": (0x8F,),
     "popo": (0x4E, 0x4F),
     "anti-fairy": (0x15,),
     "green eyegore": (0x83,),

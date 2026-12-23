@@ -1044,6 +1044,28 @@ def plain_grid(grid: TileGrid) -> NavGrid:
     return nav
 
 
+_WAYS = {way: step for step, way in _BUTTONS.items()}
+
+
+def _off_ledges(grid: TileGrid, link: Link, buttons: Button) -> Button:
+    """The buttons for a slanting walk, less the one that presses Link into a ledge
+    beside him. A slant along a ledge can catch on it a pixel or two off its line, and
+    leant on for about 20 frames a ledge is hopped off."""
+    pressed = [way for way in _WAYS if way & buttons]
+    if len(pressed) != 2:
+        return buttons
+    layer = min(link.layer, len(grid.layers) - 1)
+
+    def against(way: Button) -> bool:
+        dx, dy = _WAYS[way]
+        x, y = link.x + 8 + 8 * dx - (dx < 0), link.y + _OFF + 8 + 8 * dy - (dy < 0)
+        beside = [(x, link.y + _OFF + n) if dx else (link.x + n, y) for n in (0, 8, 15)]
+        return any(grid.terrain_at(px, py, layer) is Terrain.LEDGE for px, py in beside)
+
+    held = [way for way in pressed if against(way)]
+    return buttons & ~held[0] if len(held) == 1 else buttons
+
+
 class Navigator:
     """Takes Link to a position by the quickest way, one frame at a time.
 
@@ -1450,7 +1472,7 @@ class Navigator:
             buttons = self._mover.update(state)
             if not self._mover.done:
                 self.reason = self._mover.reason
-                return buttons
+                return _off_ledges(grid, state.link, buttons)
             outcome, reason = self._mover.outcome, self._mover.reason
             target = self._mover.target
             self._mover = None

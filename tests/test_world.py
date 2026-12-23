@@ -928,11 +928,13 @@ def test_the_cape_and_a_medallion_are_things_to_do_first() -> None:
     caped = parse_graph(LOCKED.replace("{ unlock = 2 }", "{ cape = [2040, 1664] }"))
     assert any(edge.first == (Cloaking((2040, 1664)),) for edge in caped.edges)
     cast = parse_graph(LOCKED.replace("{ unlock = 2 }", '{ cast = "bombos" }'))
-    assert any(edge.first == (Casting("bombos"),) for edge in cast.edges)
+    assert any(edge.first == (Casting(("bombos",)),) for edge in cast.edges)
+    either = parse_graph(LOCKED.replace("{ unlock = 2 }", '{ cast = ["bombos", "quake"] }'))
+    assert any(edge.first == (Casting(("bombos", "quake")),) for edge in either.edges)
     with pytest.raises(GraphError, match="cape takes only"):
         parse_graph(LOCKED.replace("{ unlock = 2 }", '{ cape = [1, 2], to = "up" }'))
-    with pytest.raises(GraphError, match="the medallion to cast"):
-        parse_graph(LOCKED.replace("{ unlock = 2 }", '{ cast = "quake" }'))
+    with pytest.raises(GraphError, match="the medallions to cast"):
+        parse_graph(LOCKED.replace("{ unlock = 2 }", '{ cast = "ether" }'))
 
 
 def test_agahnims_tower_wants_the_cape_and_the_magic_to_wear_it() -> None:

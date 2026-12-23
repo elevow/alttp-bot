@@ -65,7 +65,7 @@ def step_text(step: "Step") -> str:
     if isinstance(step, Cloaking):
         return f"put the cape on at ({step.at[0]},{step.at[1]})"
     if isinstance(step, Casting):
-        return f"use the {step.medallion} medallion, if there is magic for it"
+        return f"use the {' or '.join(step.medallions)} medallion, if there is magic for it"
     if isinstance(step, Fighting):
         return "fight what is in the room"
     if isinstance(step, Sheltering):
@@ -173,10 +173,11 @@ class Cloaking:
 
 @dataclass(frozen=True)
 class Casting:
-    """Using a medallion before a fight, to spare Link's health. Without it, the
-    sword or the magic it is passed over, and the fight that follows is had in full."""
+    """Using a medallion before a fight, to spare Link's health: the first of these
+    he can use. Without one, the sword or the magic it is passed over, and the fight
+    that follows is had in full."""
 
-    medallion: str
+    medallions: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -784,9 +785,11 @@ def parse_steps(raw: object, where: str) -> tuple[Step, ...]:
             first.append(Cloaking(_point(clear["cape"], f"{where}'s cape")))
             continue
         if isinstance(clear, dict) and "cast" in clear:
-            if clear != {"cast": "bombos"}:
-                raise GraphError(f'{where}: the medallion to cast is "bombos"')
-            first.append(Casting(clear["cast"]))
+            cast = clear["cast"]
+            medallions = tuple(cast) if isinstance(cast, list) else (cast,)
+            if len(clear) > 1 or not medallions or not set(medallions) <= {"bombos", "quake"}:
+                raise GraphError(f'{where}: the medallions to cast are "bombos" and "quake"')
+            first.append(Casting(medallions))
             continue
         if isinstance(clear, dict) and "fight" in clear:
             first.append(_fighting(clear, where))
@@ -839,7 +842,7 @@ def parse_steps(raw: object, where: str) -> tuple[Step, ...]:
                 "{unlock = door number}, {gate = [x, y]}, {blast = door number}, "
                 '{push = [x, y], to = "up"} or {pull = ...}, with far = pixels if need be, '
                 '{bonk = [x, y], to = "up"} or {hop = [x, y], to = "up"}, {bomb = [x, y]}, '
-                '{cape = [x, y]}, {cast = "bombos"}, '
+                '{cape = [x, y]}, {cast = ["bombos", "quake"]}, '
                 "{fight = [[x, y, width, height], ...]}, {shelter = [[x, y], ...]} "
                 "or {wait = frames}"
             )

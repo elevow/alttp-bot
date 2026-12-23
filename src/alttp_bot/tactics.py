@@ -102,6 +102,7 @@ TACTICS: tuple[Tactic, ...] = (
     Tactic("bat", (0x6F,), _SWORD, Angle.ANY, "One hit, when it comes down to him."),
     Tactic("snake", (0x6E,), _SWORD, Angle.ANY, "Two hits."),
     Tactic("stalfos", (0xA7,), _SWORD, Angle.ANY, "It jumps back from a swing. Two hits."),
+    Tactic("blob", (0x8F,), _SWORD, Angle.ANY, "What Quake makes of an enemy. One hit."),
     Tactic("popo", (0x4E, 0x4F), _SWORD, Angle.ANY, "One hit."),
     Tactic("anti-fairy", (0x15,), (), None, "Eight swings of the sword did nothing to it."),
     Tactic(

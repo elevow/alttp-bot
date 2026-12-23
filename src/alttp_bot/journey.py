@@ -334,10 +334,12 @@ class Conjurer:
         self.action: Action | None
         if isinstance(step, Cloaking):
             self.action = Cloak(step.at)
-        elif cannot_use(state, step.medallion) or not state.inventory.has("sword"):
-            self.action = None  # the fight that comes after does without
         else:
-            self.action = Cast(step.medallion)
+            usable = [each for each in step.medallions if cannot_use(state, each) is None]
+            if usable and state.inventory.has("sword"):
+                self.action = Cast(usable[0])
+            else:
+                self.action = None  # the fight that comes after does without
 
     @property
     def done(self) -> bool:

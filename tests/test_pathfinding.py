@@ -14,6 +14,7 @@ from alttp_bot.pathfinding import (
     NavGrid,
     Navigator,
     Route,
+    _off_ledges,
     go_to,
     sprite_boxes,
 )
@@ -919,6 +920,19 @@ def test_link_walks_to_the_exact_pixel_he_hops_from(nudge: int) -> None:
     else:
         raise AssertionError(f"never came to the ledge: {navigator.reason}")
     assert (game.px, game.py) == at(1, 1)
+
+
+def test_a_slant_along_a_ledge_does_not_lean_into_it() -> None:
+    """By the ice rod's cave Link was two pixels off a slanting way beside a ledge. He
+    leant into it until he hopped off, onto ground with no way back to the cave."""
+    grid = outdoors("....\n....\nv...\nv...\n....\n....\n")
+    x, y = X0 + 8, Y0 + 16 - 8  # his body is beside the ledge on his left
+    link = state(HOUSE_VALUES, link_x=x, link_y=y).link
+    assert _off_ledges(grid, link, Button.UP | Button.LEFT) == Button.UP
+    assert _off_ledges(grid, link, Button.UP | Button.RIGHT) == Button.UP | Button.RIGHT
+    assert _off_ledges(grid, link, Button.LEFT) == Button.LEFT  # a hop, or not his to say
+    clear = state(HOUSE_VALUES, link_x=x + 1, link_y=y).link
+    assert _off_ledges(grid, clear, Button.UP | Button.LEFT) == Button.UP | Button.LEFT
 
 
 def test_the_navigator_waits_when_there_is_no_grid() -> None:
