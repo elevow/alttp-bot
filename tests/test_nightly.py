@@ -44,7 +44,8 @@ def run_sample(
     (folder / "test_sample.py").write_text(sample, encoding="utf-8")
     ids = [f"test_sample.py::{name}" for name in known]
     (folder / "conftest.py").write_text(f"KNOWN = {ids}\nLIMIT = {limit}\n{PLUGIN}")
-    (folder / "pytest.ini").write_text(f"[pytest]\npythonpath = {TESTS.as_posix()}\n")
+    # Quoted: the path may have a space in it, and pytest splits this setting at spaces.
+    (folder / "pytest.ini").write_text(f'[pytest]\npythonpath = "{TESTS.as_posix()}"\n')
     done = subprocess.run(
         [sys.executable, "-m", "pytest", "-v"], cwd=folder, capture_output=True, text=True
     )
