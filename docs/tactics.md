@@ -31,6 +31,7 @@ print(battle.report)  # {'swings': 3, 'arrows': 0, 'lost': 0, 'used': ['sword'],
 | red eyegore | bow | in line along a row or column, from a distance | no | Three arrows. Seventeen swings of the sword did nothing. |
 | rolling cannonball | none | keep away | yes | It cannot be hurt. Keep out of its lane. |
 | octorok | sword | any side | no | One hit. |
+| crab | sword | any side | no | One hit, but a touch costs up to two hearts. Those on the shore by the ice rod's cave killed Link in 3 walks of 14 past them, and in none once he fought. |
 | mini moldorm | sword | any side | no | One hit each, but a touch costs a heart. In the cave on the lake's south shore, fight from the middle strip, then the left, then the right. |
 | armos statue | sword | any side | no | Four hits with the first sword, each knocking it back. The statues on the path to the Eastern Palace stand where Link has to pass. |
 | buzzblob | bow | in line along a row or column, from a distance | no | One arrow. A sword hit shocks Link and does it no harm: never the sword. |

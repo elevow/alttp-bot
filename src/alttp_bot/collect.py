@@ -872,7 +872,10 @@ class Collecting:
         ready = [] if spent else [option for option in dungeons if self.finishable(option, have)]
         best = choose([*outside, *ready]) or choose(dungeons)
         if best is not None:
-            if best.target.last:
+            if best.target.last or "zelda_rescued" not in holding:
+                # In the escape each key opens one door, and the order matters: on the
+                # way to the boomerang chest Link went on to the cells instead, spent
+                # the key there, and had none for the sewers.
                 return best
             near = on_the_way(self.graph, best, outside, holding, keys, look.toward)
             return near or best

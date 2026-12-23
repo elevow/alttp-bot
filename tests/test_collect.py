@@ -942,6 +942,22 @@ def test_what_is_far_off_the_way_or_takes_link_back_is_not_on_it() -> None:
     assert way(palace_, replace(HUT, last=True)) is None
 
 
+def test_in_the_escape_nothing_is_made_on_the_way() -> None:
+    """On seed mykaDkx8MQ the cells, past the boomerang chest in the castle, were
+    taken for a stop on the way to it. The key went on their door, and Link had
+    none left for the sewers."""
+    graph = load_graph()
+    chest = named("the boomerang", "castle_cells_4")
+    cells = named("the cells", "castle_cells_6", worth=0.5)
+    work = Collecting(LOGIC, graph, (chest, cells), {}, Progress("x"))
+    values = {**HOUSE_VALUES, mm.KEYS: 2}
+    look = Look(cast(Emulator, Ram(values)), state(values), None, Kit(TileReader(), graph))
+    look.region = "castle_cells_1"
+    assert "zelda_rescued" not in look.held and "small_key" in look.held
+    best = work.next(look)
+    assert best is not None and best.target is chest
+
+
 def test_agahnims_tower_waits_for_the_lamp_while_anything_else_can_be_done() -> None:
     """It is finished with Agahnim, past a dark maze: gone into without the lamp,
     it would have to be gone into twice (issue 88)."""

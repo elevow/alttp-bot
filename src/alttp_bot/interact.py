@@ -684,6 +684,7 @@ class Shift(Action):
 # --- locked doors ---
 
 _LEAN = 90  # frames of walking into a locked door before it is given up
+_OTHER_FACE = 128  # pixels from a door to the far face of its wall, at most
 _LOOK_AGAIN = 8  # frames between reading the tiles again while walking into a gate
 
 
@@ -820,7 +821,13 @@ def _shut(grid: TileGrid, door: Door) -> list[Box]:
         high = max(r for _, r in run) - top + 1
         box = (grid.x + left * TILE, grid.y + top * TILE, wide * TILE, high * TILE)
         middle = box[0] + box[2] // 2 if upright else box[1] + box[3] // 2
-        line = door.position.x if upright else door.position.y
+        along = box[1] + box[3] // 2 if upright else box[0] + box[2] // 2
+        line, deep = door.position.x, door.position.y
+        if not upright:
+            line, deep = deep, line
+        # Another door in line with it, further off, is not its other face.
+        if abs(along - deep) > _OTHER_FACE:
+            continue
         if abs(middle - line) <= TILE and min(box[2], box[3]) >= 16:
             boxes.append(box)
     return boxes

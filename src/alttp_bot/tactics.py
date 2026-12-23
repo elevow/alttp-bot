@@ -121,6 +121,14 @@ TACTICS: tuple[Tactic, ...] = (
     Tactic("rolling cannonball", (0x50,), (), None, "It cannot be hurt. Keep out of its lane."),
     Tactic("octorok", (0x08, 0x0A), _SWORD, Angle.ANY, "One hit."),
     Tactic(
+        "crab",
+        (0x58,),
+        _SWORD,
+        Angle.ANY,
+        "One hit, but a touch costs up to two hearts. Those on the shore by the ice "
+        "rod's cave killed Link in 3 walks of 14 past them, and in none once he fought.",
+    ),
+    Tactic(
         "mini moldorm",
         (0x18,),
         _SWORD,

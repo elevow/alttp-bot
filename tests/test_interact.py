@@ -371,6 +371,19 @@ def test_a_locked_door_is_opened_with_a_key_and_the_key_is_spent() -> None:
     assert GameState.read(game).can_act
 
 
+def test_another_door_across_the_room_is_not_the_locked_one() -> None:
+    """In the Eastern Palace's dark room a shutter stands in line with the locked
+    door, 160 pixels off. Link was nearer the shutter, walked through that, and
+    said that the lock was stuck."""
+    game = ThingGame(ARENA, at(24, 10), keys=1)
+    locked = game.put("door", 2, 10)
+    game.put("door", 28, 10)
+    action = Unlock(game.door(locked, Side.WEST))
+    play(game, action)
+    assert action.problem is None and action.opened
+    assert tile(game, 2, 10) == DOORWAY and game.px < X0 + 8 * 8
+
+
 def test_a_door_is_opened_from_its_other_face() -> None:
     # The room's list has the door from the far room's side. Link is on this side of it.
     game = ThingGame(HALVES, at(10, 5), keys=2)
