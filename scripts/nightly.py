@@ -3,9 +3,11 @@
 It runs everything the gate before each commit leaves out: every journey on
 every seed, and the reference tests, with the everyday tier as well. Before
 them it keeps each seed's save data, and afterwards puts back any that a test
-left changed, so a run cut short does not spoil the next. What it found goes in
-runs/nightly/<date>/: the tests' output, the 40 slowest tests, and report.txt,
-which says first of all whether everything passed.
+left changed, so a run cut short does not spoil the next. It stops after three
+new failures; those listed in tests/known_failures.txt do not count. What it
+found goes in runs/nightly/<date>/: the tests' output, failures.txt, with each
+failure's reason written as it happens, and report.txt, which says first of all
+whether everything passed, and has the failures and the 40 slowest tests.
 
 Run it as .venv/Scripts/python scripts/nightly.py; with pytest arguments after
 it, it runs only those, to try it out. It is started each night by a Windows
@@ -37,6 +39,8 @@ from alttp_bot.emulator import BizHawkEmulator
 ROOT = Path(__file__).resolve().parent.parent
 # Each test on a line of its own, so a run cut short shows how far it got.
 TESTS = ["--emulator", "--journeys", "--reference", "--durations=40", "-v", "-rfE"]
+# Enough to tell separate bugs apart, without playing on all night on a broken build.
+NEW_FAILURES = 3
 # The tests are stopped after this, so the saves are still put back and the
 # report written: the scheduled task's own limit is an hour longer.
 LIMIT = timedelta(hours=10)
@@ -64,6 +68,29 @@ def git(*args: str) -> str:
     return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True).stdout.strip()
 
 
+def describe(
+    lines: list[str], failures: list[str], returncode: int, cut_short: bool
+) -> tuple[str, list[str]]:
+    """The report's first line and its failures, from pytest's output and failures.txt."""
+    # The reasons are indented below each failure: the report names only the tests.
+    noted = [line for line in failures if line and not line.startswith(" ")]
+    ran = [line for line in lines if re.search(r" (PASSED|FAILED|SKIPPED|ERROR)\b", line)]
+    counted = [line for line in lines if re.search(r"\d+ (passed|failed|error)", line)]
+    if cut_short or not counted:
+        why = f"after {LIMIT}" if cut_short else f"by pytest ending with code {returncode}"
+        last = f"last: {ran[-1]}" if ran else "no test finished"
+        return f"CUT SHORT {why}, {len(ran)} tests run  {last}", noted
+    if returncode == 0:
+        verdict = "PASSED"
+    elif any(line.startswith("STOPPED") for line in noted):
+        verdict = f"STOPPED EARLY after {NEW_FAILURES} new failures"
+    elif returncode == 1 and not any(line.startswith("NEW") for line in noted):
+        verdict = "FAILED, known failures only"
+    else:
+        verdict = "FAILED"
+    return f"{verdict}  {counted[-1].strip('= ')}", noted
+
+
 def main(args: list[str]) -> int:
     """Run the tests, or with `args` only those pytest arguments: to try the script out."""
     os.chdir(ROOT)  # the config file's paths, and the tests', are from the repository
@@ -76,9 +103,12 @@ def main(args: list[str]) -> int:
 
     started = datetime.now()
     output = folder / "pytest.txt"
+    failed = folder / "failures.txt"
+    failed.unlink(missing_ok=True)
+    stop = [f"--stop-after-new={NEW_FAILURES}", f"--failures-to={failed}"]
     with output.open("w", encoding="utf-8") as out:
         tests = subprocess.Popen(
-            [sys.executable, "-m", "pytest", *(args or TESTS)],
+            [sys.executable, "-m", "pytest", *(args or TESTS), *stop],
             cwd=ROOT,
             stdout=out,
             stderr=subprocess.STDOUT,
@@ -104,19 +134,11 @@ def main(args: list[str]) -> int:
     if not unchanged:
         saves += "; STILL CHANGED after putting back"
     lines = output.read_text(encoding="utf-8").splitlines()
-    counted = [line for line in lines if re.search(r"\d+ (passed|failed)", line)]
-    summary = counted[-1] if counted else "no tests counted"
-    failures = [line for line in lines if line.startswith(("FAILED", "ERROR"))]
+    noted = failed.read_text(encoding="utf-8").splitlines() if failed.exists() else []
+    verdict, failures = describe(lines, noted, returncode, cut_short)
     slowest = [line for line in lines if re.match(r"\d+\.\d+s ", line) and "::" in line]
-    if cut_short:
-        ran = [line for line in lines if re.search(r" (PASSED|FAILED|SKIPPED|ERROR)\b", line)]
-        verdict = f"CUT SHORT after {LIMIT}, {len(ran)} tests run"
-        failures = [line for line in ran if re.search(r" (FAILED|ERROR)\b", line)]
-        summary = f"last: {ran[-1]}" if ran else "no test finished"
-    else:
-        verdict = "PASSED" if returncode == 0 else "FAILED"
     report = [
-        f"{verdict}  {summary.strip('= ')}",
+        verdict,
         f"commit   {git('log', '-1', '--format=%h %s')}",
         f"changes  {git('status', '--short') or 'none'}",
         f"took     {str(took).split('.')[0]}",

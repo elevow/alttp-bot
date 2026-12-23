@@ -14,6 +14,7 @@ from alttp_bot.newgame import LINKS_HOUSE, LINKS_HOUSE_DESCRIPTION, start_new_ga
 from alttp_bot.rom import verify_rom
 from alttp_bot.states import StateLibrary
 from foes import build_foes
+from newfailures import NewFailures, read_known
 from tiers import set_reliability
 
 
@@ -42,10 +43,26 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=False,
         help="with --emulator, also check the fixed facts read from the game and the plumbing",
     )
+    parser.addoption(
+        "--stop-after-new",
+        type=int,
+        default=0,
+        metavar="N",
+        help="stop after N failed tests that are not in tests/known_failures.txt",
+    )
+    parser.addoption(
+        "--failures-to",
+        type=Path,
+        metavar="FILE",
+        help="write each failure and its reason to FILE as it happens",
+    )
 
 
 def pytest_configure(config: pytest.Config) -> None:
     set_reliability(config.getoption("--reliability"))
+    limit, path = config.getoption("--stop-after-new"), config.getoption("--failures-to")
+    if limit or path:
+        config.pluginmanager.register(NewFailures(read_known(), limit, path))
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
