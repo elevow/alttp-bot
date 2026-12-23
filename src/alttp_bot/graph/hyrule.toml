@@ -2356,7 +2356,7 @@ from = "palace_bones"
 to = "palace_west"
 by = "walk"
 frames = 300
-note = "Back east past the block pushed out of the way on the way in, which stays where it was pushed while Link is in the room (issue 88)."
+note = "Back east through the passage to the raised floor (issue 88). It is open from this side only while Link has not left the room since he came in by it: come back to the room another way, and Link is stopped at its west end."
 checked = false
 
 [[edges]]
@@ -2442,7 +2442,15 @@ checked = true
 from = "palace_alcove"
 to = "palace_below"
 by = "walk"
-first = [{push = [4856, 5192], to = "down", far = 48}]
+note = "Down the stairs onto the sunken floor (issue 88). Before hops over a pit were ruled out, Link hopped off the side of the stairs into one, and fell to the floor below."
+frames = 200
+
+[[edges]]
+from = "palace_north"
+to = "palace_alcove"
+by = "door"
+side = "down"
+note = "Back through the big key door, open once it has been gone through (issue 88)."
 
 [[edges]]
 from = "palace_alcove"

@@ -430,6 +430,15 @@ def test_a_ledge_above_deep_water_is_not_hopped() -> None:
     assert down is not None and down.frames > 60
 
 
+def test_a_ledge_above_a_pit_is_not_hopped() -> None:
+    # Issue 88: off the side of the stairs below the Eastern Palace's big key door,
+    # Link dropped into a pit on the way down, and fell to the floor below.
+    nav = NavGrid(outdoors(RIVER.replace("~", "O")))
+    down = nav.plan(place(2, 1), at(2, 7))
+    assert kinds(down) == [LegKind.WALK]
+    assert down is not None and down.frames > 60
+
+
 def test_an_indoor_ledge_with_a_wall_past_it_is_hopped_from_its_side() -> None:
     # Indoors the tile says only that the edge runs east to west, so either type
     # is jumped off southward; the wall past it says which side is the high one.
