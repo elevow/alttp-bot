@@ -1,0 +1,6 @@
+# Tests already known to fail, one id to a line. The nightly run still runs and reports
+# them, but they do not count towards the new failures it stops after. Take a test off
+# the list once it is fixed: the report says when one passes.
+
+# Failing every night since at least 2026-12-18.
+tests/test_memory_live.py::test_memory_map_holds_on_the_real_game
