@@ -31,6 +31,7 @@ from alttp_bot.collect import (
     go_mode,
     inventory,
     item_found,
+    on_the_way,
     options,
     place_targets,
     simulate,
@@ -521,6 +522,25 @@ def test_a_check_whose_way_there_keeps_failing_is_given_up() -> None:
     assert work.progress.gave_up("chest in c")
 
 
+def test_a_check_that_failed_with_its_place_had_is_not_given_up() -> None:
+    """On seed mykaDkx8MQ the dig in the haunted grove was called a failure with
+    the item in Link's hands, and was tried again and given up."""
+    work = Collecting(LOGIC, GRAPH, (target("c"),), {}, Progress("x"))
+    look = Look(cast(Emulator, Blank()), state(), None, Kit(TileReader(), GRAPH))
+    look.region = "a"
+    best = work.next(look)
+    assert best is not None
+    known = replace(best, target=replace(best.target, place="Link's House"))
+    work.next = lambda look: known  # type: ignore[method-assign]
+    loop = collect(work)
+    assert callable(loop.parts)
+    there = loop.parts(look)[0]
+    assert there.on_fail is not None
+    work.had = lambda look: {"Link's House"}  # type: ignore[method-assign]
+    assert there.on_fail(look, "dug, and nothing came up", 1) is Handling.SKIP
+    assert not work.progress.gave_up("chest in c")
+
+
 def test_every_place_the_graph_reaches_is_a_target() -> None:
     named = {target.name: target for target in place_targets(LOCATIONS.values())}
     assert {"Link's House", "Link's Uncle", "Secret Passage", "Sanctuary"} <= set(named)
@@ -881,3 +901,68 @@ def test_from_outside_the_palace_its_saved_keys_are_counted() -> None:
     assert options(graph, "house_east", pots, look.held, look.keys) == []
     (found,) = options(graph, "house_east", pots, look.held, look.keys, look.toward)
     assert found.target is POT_KEYS[0]
+
+
+# --- on the way ---
+
+
+def named(name: str, region: str, **more: object) -> Target:
+    return Target(name, Check(region, go=True), **more)  # type: ignore[arg-type]
+
+
+HUT = named("hut", "sahasrahla_hut", worth=0.1)
+OPEN_WORLD = frozenset({"gloves", "boots", "bombs", "sword", "zelda_rescued", "no_follower"})
+
+
+def way(target: Target, *others: Target, here: str = "links_house") -> Option | None:
+    graph = load_graph()
+    best, *found = options(graph, here, [target, *others], OPEN_WORLD)
+    assert best.target is target
+    return on_the_way(graph, best, found, OPEN_WORLD)
+
+
+def test_a_check_near_the_way_to_the_next_target_is_made_on_the_way() -> None:
+    """Sahasrahla's hut belongs to the walk to the Eastern Palace, and Aginah's
+    cave to the walk to the desert: neither is a trip of its own, and neither is
+    made for the other's sake."""
+    palace_, desert = named("palace", "palace_lobby"), named("desert", "desert")
+    aginah = named("aginah", "aginah_back")
+    near = way(palace_, HUT, aginah)
+    assert near is not None and near.target is HUT
+    near = way(desert, HUT, aginah)
+    assert near is not None and near.target is aginah
+
+
+def test_what_is_far_off_the_way_or_takes_link_back_is_not_on_it() -> None:
+    palace_ = named("palace", "palace_lobby")
+    assert way(palace_, named("the king", "zoras_domain")) is None
+    # Kakariko is the other way: the palace is further off from there.
+    assert way(palace_, named("village", "kakariko")) is None
+    # What ends a part of the game is never made in passing.
+    assert way(palace_, replace(HUT, last=True)) is None
+
+
+def test_in_the_escape_nothing_is_made_on_the_way() -> None:
+    """On seed mykaDkx8MQ the cells, past the boomerang chest in the castle, were
+    taken for a stop on the way to it. The key went on their door, and Link had
+    none left for the sewers."""
+    graph = load_graph()
+    chest = named("the boomerang", "castle_cells_4")
+    cells = named("the cells", "castle_cells_6", worth=0.5)
+    work = Collecting(LOGIC, graph, (chest, cells), {}, Progress("x"))
+    values = {**HOUSE_VALUES, mm.KEYS: 2}
+    look = Look(cast(Emulator, Ram(values)), state(values), None, Kit(TileReader(), graph))
+    look.region = "castle_cells_1"
+    assert "zelda_rescued" not in look.held and "small_key" in look.held
+    best = work.next(look)
+    assert best is not None and best.target is chest
+
+
+def test_agahnims_tower_waits_for_the_lamp_while_anything_else_can_be_done() -> None:
+    """It is finished with Agahnim, past a dark maze: gone into without the lamp,
+    it would have to be gone into twice (issue 88)."""
+    work = palace()
+    tower = Option(named("chest", "tower_chest"), 100, dungeon="Castle Tower")
+    cape = (*START, "Cape", "ProgressiveSword")
+    assert not work.finishable(tower, inventory({"Zelda"}, LOGIC.events, cape))
+    assert work.finishable(tower, inventory({"Zelda"}, LOGIC.events, (*cape, "Lamp")))

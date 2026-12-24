@@ -66,6 +66,9 @@ class Grapple(Use):
 | `LightTorch(torch)` | Stands against a [torch](rooms.md) facing it and presses Y | `lit`: the room's count of burning torches went up |
 | `Throw(slot)` | Throws the boomerang at a sprite and waits for it to come back | `stunned` for an enemy; `caught` for a pickup, with `got` |
 | `Shoot(slot)` | Shoots an arrow at a sprite along a row or column | `hit`, `killed`, and the arrows spent in `got` |
+| `Dig(at, facing)` | Digs with the shovel, waits for what comes up to land, and walks onto it. On a seed what comes up is a pickup, and is collected as one | `up` |
+| `Cloak(at)` | Puts the magic cape on. It stays on, and drains magic, until the traveller takes it off past the door it was for | |
+| `Cast(medallion)` | Uses a medallion, and waits until what it hit is gone | |
 | `Bomb(at, throw)` | Puts a bomb down, gets clear, and waits for it to go off | `placed`, `thrown`, `hurt` |
 
 **Aiming.** `aim(reach, box, layer, near, far)` finds where to stand: in line with the target on a row or column, `near` to `far` pixels away, with no wall on the line (`clear_line`), on whichever side is quickest to walk to. A narrow passage may not let Link stand dead in line, so up to 8 pixels to one side is allowed. If he is already in line, he fires from where he stands. If the target has moved across the line in the last 8 frames he holds fire for up to a second and a half, because it will have gone by the time the shot arrives.
@@ -79,6 +82,11 @@ class Grapple(Use):
 - **A bomb goes off 160 frames after it is put down**, and takes a heart from Link if he is beside it. `Bomb` walks to the nearest place 56 pixels clear.
 - **A picks a bomb up, and A throws it** about 80 pixels the way Link faces. Straight after turning, A is not taken, so there is a short pause before the throw and a second try.
 - **Against a chest or a wall, A does not pick the bomb up.** `Bomb` checks `state.carrying`; if he is not carrying it, the bomb is left where it lies and he gets clear all the same.
+
+- **The shovel shares the flute's place in the menu**, and the game's `flute` is 1 for the shovel and 2 or 3 for the flute. On a seed Link can have both, with one or the other in that place: swapping them is not handled, so with the flute out `Dig` says there is no shovel.
+- **What is dug up can land against a wall**, where Link cannot stand right on it. He takes it from 7 pixels to either side, 11 above and 3 below.
+- **The cape does nothing for about 30 frames after the menu shuts**, while the last smoke clears, so Y is pressed again every 60 frames. It takes 1 magic every 4 frames; getting through the tower's door took 13 of 128. The lightning marks Link as struck though it does nothing to him, so the traveller keeps walking.
+- **Bombos kills both troopers of the tower's first room at once**, for 32 magic and no health. The sword killed them for five hearts.
 
 ## Walls that give way
 

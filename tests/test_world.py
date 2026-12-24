@@ -21,7 +21,9 @@ from alttp_bot.world import (
     Bombing,
     Bonking,
     Breaking,
+    Casting,
     Clear,
+    Cloaking,
     Edge,
     Fighting,
     GraphError,
@@ -869,7 +871,7 @@ def test_the_command_line_lists_the_graph_and_plans_across_it(
     assert "links_house          room 0104     Link's house" in listing
     assert "    ok -> house_yard           by door 0" in listing
     assert "       -> house_east           by edge right  needs zelda_rescued" in listing
-    assert "113 regions, 215 edges, 80 of them checked" in listing and "problem" not in listing
+    assert "131 regions, 251 edges, 80 of them checked" in listing and "problem" not in listing
 
     assert main(["graph", "route", "links_house", "throne_room", "--have", "sword, lamp"]) == 0
     steps = capsys.readouterr().out
@@ -920,6 +922,30 @@ def test_an_edge_can_bomb_a_cracked_wall_outdoors_or_fight_first() -> None:
     )
     with pytest.raises(GraphError, match="bomb takes only"):
         parse_graph(LOCKED.replace("{ unlock = 2 }", '{ bomb = [1, 2], to = "up" }'))
+
+
+def test_the_cape_and_a_medallion_are_things_to_do_first() -> None:
+    caped = parse_graph(LOCKED.replace("{ unlock = 2 }", "{ cape = [2040, 1664] }"))
+    assert any(edge.first == (Cloaking((2040, 1664)),) for edge in caped.edges)
+    cast = parse_graph(LOCKED.replace("{ unlock = 2 }", '{ cast = "bombos" }'))
+    assert any(edge.first == (Casting(("bombos",)),) for edge in cast.edges)
+    either = parse_graph(LOCKED.replace("{ unlock = 2 }", '{ cast = ["bombos", "quake"] }'))
+    assert any(edge.first == (Casting(("bombos", "quake")),) for edge in either.edges)
+    with pytest.raises(GraphError, match="cape takes only"):
+        parse_graph(LOCKED.replace("{ unlock = 2 }", '{ cape = [1, 2], to = "up" }'))
+    with pytest.raises(GraphError, match="the medallions to cast"):
+        parse_graph(LOCKED.replace("{ unlock = 2 }", '{ cast = "ether" }'))
+
+
+def test_agahnims_tower_wants_the_cape_and_the_magic_to_wear_it() -> None:
+    """The lightning across its door lets the cape by, which drains magic while worn."""
+    graph = load_graph()
+    tower = "tower_entry"
+    assert isinstance(graph.route("castle_wall_west", tower, frozenset({"cape"})), Blocked)
+    have = frozenset({"cape", "cape_magic"})
+    assert isinstance(graph.route("castle_wall_west", tower, have), Plan)
+    assert "cape_magic" in having(state(cape=1, magic=mm.CAPE_MAGIC))
+    assert "cape_magic" not in having(state(cape=1, magic=mm.CAPE_MAGIC - 1))
     with pytest.raises(GraphError, match="fight takes a list"):
         parse_graph(LOCKED.replace("{ unlock = 2 }", "{ fight = [[1, 2, 3]] }"))
 

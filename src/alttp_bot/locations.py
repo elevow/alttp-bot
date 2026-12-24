@@ -44,7 +44,7 @@ HOW: dict[str, str] = {
     "boss": "beat it and take what it leaves: opening.Check(region, boss=True), goals.beat_boss",
     "standing": "walk onto it: opening.Check(region, pick=True), with goals.pick_up",
     "dash": "run into it with the boots: not yet",
-    "dig": "dig with the shovel: not yet",
+    "dig": "dig with the shovel: opening.Check(region, dig=True, stands, faces), with goals.dig_up",
     "tablet": "read it with the book and a raised sword: not yet",
     "pedestal": "pull the sword with the three pendants: not yet",
     "game": "play the game there and win: not yet",
@@ -148,6 +148,8 @@ class Location:
             return Check(self.region, pick=True)
         if self.kind == "boss":
             return Check(self.region, boss=True)
+        if self.kind == "dig":
+            return Check(self.region, dig=True, stands=self.stands, faces=self.faces)
         return None
 
     def collected(self, emulator: Emulator) -> bool:
@@ -226,13 +228,21 @@ def parse_locations(text: str) -> tuple[Location, ...]:
             price=entry.get("price", 0),
             first=first,
         )
-        if location.faces is not None and (location.kind != "npc" or location.faces not in _FACES):
+        digs = location.kind == "dig"
+        if location.faces is not None and (
+            location.kind not in ("npc", "dig") or location.faces not in _FACES
+        ):
             raise LocationError(
-                f"{where}: faces is for someone to talk to, one of {', '.join(_FACES)}"
+                f"{where}: faces is for someone to talk to or somewhere to dig, "
+                f"one of {', '.join(_FACES)}"
             )
+        if digs and location.region and None in (location.stands, location.faces):
+            raise LocationError(f"{where}: somewhere to dig needs where Link stands and faces")
         if location.person is not None and location.kind != "npc":
             raise LocationError(f"{where}: only someone to talk to has a person")
-        if location.stands is not None and (location.person is None or len(location.stands) != 2):
+        if location.stands is not None and (
+            (location.person is None and not digs) or len(location.stands) != 2
+        ):
             raise LocationError(f"{where}: where a person stands is an x and a y, with the person")
         if chest is not None and location.flag != Flag(
             "room", location.room or 0, mm.chest_bit(chest)

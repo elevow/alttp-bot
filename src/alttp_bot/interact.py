@@ -385,6 +385,7 @@ class OpenChest(Action):
 
 _LEAN_IN = 6  # frames of walking into the thing first: a sign comes up only when he touches it
 _LIFT = 40  # frames from pressing A until the thing is over Link's head
+_HEAVY = 60  # frames more that a big rock may take: by the witch's hut it took 31 from A
 _THROW = 40  # frames from pressing A again until it has landed and Link can go on
 _CUT = 30
 _SHOW = 20  # frames for what was underneath to show
@@ -511,6 +512,9 @@ class Lift(Action):
                 return Button.NONE
             now = self._tile_at(grid)
             if now == self._tile:
+                if state.carrying and self._count <= _HEAVY:
+                    self.reread = True  # a big rock is still on its way up
+                    return Button.NONE
                 return self._fail(f"{self.what} did not come up")
             self.lifted = True
             self._phase, self._count = 3, 0
@@ -520,6 +524,11 @@ class Lift(Action):
                 self._phase, self._count = 4, 0
             else:
                 self.reason = f"throwing {self.what}"
+                if self._count == 1 and not state.can_act and state.carrying:
+                    # A big rock holds him still until it is thrown, and it is a while
+                    # before A throws it: press until it does.
+                    self._count = 0
+                    return self._tap()
                 if self._count <= 2:
                     return Button.A
                 if self._count < _THROW:
@@ -675,6 +684,7 @@ class Shift(Action):
 # --- locked doors ---
 
 _LEAN = 90  # frames of walking into a locked door before it is given up
+_OTHER_FACE = 128  # pixels from a door to the far face of its wall, at most
 _LOOK_AGAIN = 8  # frames between reading the tiles again while walking into a gate
 
 
@@ -811,7 +821,13 @@ def _shut(grid: TileGrid, door: Door) -> list[Box]:
         high = max(r for _, r in run) - top + 1
         box = (grid.x + left * TILE, grid.y + top * TILE, wide * TILE, high * TILE)
         middle = box[0] + box[2] // 2 if upright else box[1] + box[3] // 2
-        line = door.position.x if upright else door.position.y
+        along = box[1] + box[3] // 2 if upright else box[0] + box[2] // 2
+        line, deep = door.position.x, door.position.y
+        if not upright:
+            line, deep = deep, line
+        # Another door in line with it, further off, is not its other face.
+        if abs(along - deep) > _OTHER_FACE:
+            continue
         if abs(middle - line) <= TILE and min(box[2], box[3]) >= 16:
             boxes.append(box)
     return boxes
@@ -1240,11 +1256,22 @@ class Talk(Action):
     only when touched.
     """
 
-    def __init__(self, slot: int, tries: int = 3, facing: Facing | None = None) -> None:
+    timeout = 1800  # King Zora takes some 1000 frames to rise, sell and throw what he sells
+
+    def __init__(
+        self,
+        slot: int,
+        tries: int = 3,
+        facing: Facing | None = None,
+        near: Point | None = None,
+    ) -> None:
         super().__init__()
         self.slot = slot
         self.facing = facing
         """The only way to face them from, for someone who speaks only from one side."""
+        self.near = near
+        """Where to stand, facing `facing`, if Link cannot stand beside them: King
+        Zora is out in deep water, and rises once Link is near."""
         self.what = "them"
         self.spoke = False
         self.times = 0
@@ -1269,6 +1296,8 @@ class Talk(Action):
                     frames = reach.frames_to(px, py, min(person.layer, 1))
                     if frames is not None:
                         found.append(Spot((px, py), reach.nav._layer(person.layer), facing, frames))
+        if not found and self.near is not None and self.facing is not None:
+            return reach.spot_at(self.near, state.link.layer, self.facing)
         return min(found, key=lambda spot: spot.frames) if found else None
 
     def _act(self, state: GameState, grid: TileGrid | None) -> Button:
@@ -1279,7 +1308,9 @@ class Talk(Action):
             self._quiet = 0
             self.reason = f"listening to {self.what}"
             return self._tap()
-        if state.screen is Screen.CUTSCENE and self._asked:
+        # On a seed King Zora sells as Link walks up, before A is pressed.
+        handed = any(thing.kind == mm.ITEM_RECEIPT for thing in state.ancillae)
+        if state.screen is Screen.CUTSCENE and (self._asked or handed):
             if not self.spoke or self._quiet:
                 self.times += 1
             self.spoke = True

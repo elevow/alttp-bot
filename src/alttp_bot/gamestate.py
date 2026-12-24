@@ -609,6 +609,8 @@ class GameState:
     """The item menu is up and taking input, which is later than its screen first showing."""
     carrying: bool = False
     """Link holds something over his head: a pot, a bush, a bomb."""
+    cloaked: bool = False
+    """Link wears the magic cape: nothing sees or hurts him, and his magic drains."""
     torches_lit: int = 0
     """How many torches burn in the room, as the game counts them."""
     received: int = 0
@@ -694,6 +696,7 @@ class GameState:
             follower=value(mm.FOLLOWER),
             equipped=_EQUIPPED.get(value(mm.EQUIPPED)),
             carrying=value(mm.A_ACTION) & mm.A_CARRYING != 0,
+            cloaked=value(mm.CLOAKED) != 0,
             torches_lit=value(mm.TORCHES_LIT),
             received=value(mm.RECEIVED_ITEM),
             menu_cursor=(

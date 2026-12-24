@@ -1,5 +1,6 @@
 """The single actions on the made-up game: open, lift, cut, push, unlock, pull, collect, talk."""
 
+from dataclasses import replace
 from typing import cast
 
 import pytest
@@ -370,6 +371,19 @@ def test_a_locked_door_is_opened_with_a_key_and_the_key_is_spent() -> None:
     assert GameState.read(game).can_act
 
 
+def test_another_door_across_the_room_is_not_the_locked_one() -> None:
+    """In the Eastern Palace's dark room a shutter stands in line with the locked
+    door, 160 pixels off. Link was nearer the shutter, walked through that, and
+    said that the lock was stuck."""
+    game = ThingGame(ARENA, at(24, 10), keys=1)
+    locked = game.put("door", 2, 10)
+    game.put("door", 28, 10)
+    action = Unlock(game.door(locked, Side.WEST))
+    play(game, action)
+    assert action.problem is None and action.opened
+    assert tile(game, 2, 10) == DOORWAY and game.px < X0 + 8 * 8
+
+
 def test_a_door_is_opened_from_its_other_face() -> None:
     # The room's list has the door from the far room's side. Link is on this side of it.
     game = ThingGame(HALVES, at(10, 5), keys=2)
@@ -629,6 +643,23 @@ def test_someone_who_hands_something_over_without_a_word_has_answered() -> None:
     reasons = play(game, action)
     assert action.problem is None and action.spoke and action.times == 1 and person.spoken == 1
     assert any(reason.startswith("watching") for reason in reasons)
+
+
+def test_what_is_handed_over_before_a_word_is_asked_counts() -> None:
+    """King Zora on a seed sells as Link walks up: he is held in a scene with the
+    item over his head, and A is never pressed."""
+    game = ThingGame(ARENA, START)
+    person = game.person(40, 10, boxes=0)
+    action = Talk(person.slot)
+    action.update(GameState.read(game), None)
+    here = GameState.read(game)
+    held = replace(
+        state({**HOUSE_VALUES, mm.ANCILLA_KIND.at(0): mm.ITEM_RECEIPT}, cutscene=1),
+        sprites=here.sprites,
+    )
+    assert held.screen is Screen.CUTSCENE
+    action.update(held, None)
+    assert action.spoke and action.times == 1
 
 
 def test_someone_with_nothing_to_say_and_nobody_at_all() -> None:

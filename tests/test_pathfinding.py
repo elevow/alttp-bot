@@ -14,6 +14,7 @@ from alttp_bot.pathfinding import (
     NavGrid,
     Navigator,
     Route,
+    _off_ledges,
     go_to,
     sprite_boxes,
 )
@@ -921,6 +922,19 @@ def test_link_walks_to_the_exact_pixel_he_hops_from(nudge: int) -> None:
     assert (game.px, game.py) == at(1, 1)
 
 
+def test_a_slant_along_a_ledge_does_not_lean_into_it() -> None:
+    """By the ice rod's cave Link was two pixels off a slanting way beside a ledge. He
+    leant into it until he hopped off, onto ground with no way back to the cave."""
+    grid = outdoors("....\n....\nv...\nv...\n....\n....\n")
+    x, y = X0 + 8, Y0 + 16 - 8  # his body is beside the ledge on his left
+    link = state(HOUSE_VALUES, link_x=x, link_y=y).link
+    assert _off_ledges(grid, link, Button.UP | Button.LEFT) == Button.UP
+    assert _off_ledges(grid, link, Button.UP | Button.RIGHT) == Button.UP | Button.RIGHT
+    assert _off_ledges(grid, link, Button.LEFT) == Button.LEFT  # a hop, or not his to say
+    clear = state(HOUSE_VALUES, link_x=x + 1, link_y=y).link
+    assert _off_ledges(grid, clear, Button.UP | Button.LEFT) == Button.UP | Button.LEFT
+
+
 def test_the_navigator_waits_when_there_is_no_grid() -> None:
     grid = room(OPEN)
     game = WalkGame(walls_of(grid, NavGrid(grid)), start=at(1, 1))
@@ -1033,3 +1047,25 @@ def test_where_a_hit_left_link_over_a_pits_edge_is_near_what_he_can_reach() -> N
     assert not nav.standable(x, y)
     reach = nav.reach(place(1, 7))
     assert not reach.can_reach(x, y) and reach.comes_near(x, y)
+
+
+def test_the_lightning_at_the_towers_door_is_walked_through_in_the_cape() -> None:
+    lightning = sprite(0, 0x40, 2040, 1628)
+    assert len(sprite_boxes(state({**HOUSE_VALUES, **lightning}))) == 1
+    assert sprite_boxes(state({**HOUSE_VALUES, **lightning}, cloaked=1)) == ()
+
+
+def test_from_where_he_cannot_stand_link_goes_to_the_nearest_ground() -> None:
+    """Thrown part way over deep water, he is out of it by the shortest way, not
+    by the one that is a little shorter in all and falls in."""
+    nav = NavGrid(room(HAZARDS))
+    x, y = at(3, 1)[0] + 4, at(3, 1)[1]
+    assert not nav.standable(x, y)
+    apart = []
+    for node, cost in nav._near(x, y, 0):
+        px, py = nav._point(node)
+        apart.append((cost, max(abs(px - x), abs(py - y))))
+    assert min(apart)[1] == min(far for _, far in apart)  # the nearest is the cheapest
+    assert all(cost >= 8 * far for cost, far in apart)  # and going further costs dear
+    route = nav.plan((x, y, 0), at(11, 7))
+    assert route is not None

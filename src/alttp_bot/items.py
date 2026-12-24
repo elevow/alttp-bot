@@ -3,7 +3,7 @@
 `Equip` opens the item menu, moves the cursor to an item, shuts the menu, and
 checks the game now has that item on Y. The rest are things done with an
 item, each of which equips it first: `LightTorch` with the lamp, `Throw` with
-the boomerang, `Shoot` with the bow, `Bomb` with a bomb.
+the boomerang, `Shoot` with the bow, `Bomb` with a bomb, `Dig` with the shovel.
 
 They are actions like those in `interact`: call `update(state, grid)` once a
 frame and hold what it gives until `done`, then look at `problem`.
@@ -20,14 +20,17 @@ from dataclasses import dataclass
 from alttp_bot import memory_map as mm
 from alttp_bot.emulator import Button
 from alttp_bot.gamestate import Ancilla, Facing, GameState, Screen, Sprite
-from alttp_bot.interact import Action, Box, _sides
+from alttp_bot.interact import Action, Box, Collect, _sides
 from alttp_bot.movement import BUTTON, VECTOR, Outcome, Point, Turner
 from alttp_bot.pathfinding import Navigator, Reach, Spot, plain_grid
 from alttp_bot.rooms import Door, DoorKind, Side, Torch
 from alttp_bot.tiles import TILE, Terrain, TileGrid, terrain
 
 BOOMERANG, BOMB, ARROW = 0x05, 0x07, 0x09  # the ancillae the items make
+DUG_UP = 0x36  # what the shovel brings up in the haunted grove, whatever it is on a seed
 LAMP_MAGIC = 4  # what lighting costs, of 128
+MEDALLION_MAGIC = 32
+SHOVEL = 1  # what the menu's flute place holds when it is the shovel
 
 # --- the registry ---
 
@@ -75,9 +78,27 @@ def _no_magic(state: GameState) -> str | None:
     return f"Link has {state.inventory.magic} magic, and the lamp needs {LAMP_MAGIC}"
 
 
+def _low_magic(cost: int, what: str) -> Callable[[GameState], str | None]:
+    def lacks(state: GameState) -> str | None:
+        magic = state.inventory.magic
+        return None if magic >= cost else f"Link has {magic} magic, and the {what} needs {cost}"
+
+    return lacks
+
+
+def _no_shovel(state: GameState) -> str | None:
+    if state.inventory.level("flute") == SHOVEL:
+        return None
+    return "the flute is in the shovel's place in the menu"
+
+
 register(Item("lamp", _no_magic))
 register(Item("boomerang"))
 register(Item("bow", _no_arrows))
+register(Item("flute", _no_shovel))  # one place in the menu: the shovel, or else the flute
+register(Item("cape", _low_magic(mm.CAPE_MAGIC, "cape")))
+register(Item("bombos", _low_magic(MEDALLION_MAGIC, "Bombos medallion")))
+register(Item("quake", _low_magic(MEDALLION_MAGIC, "Quake medallion")))
 register(Item("bombs"))  # the slot is the count, so owning one is having one
 
 
@@ -679,6 +700,171 @@ class Bomb(Use):
         return self._finish(state, "the bomb went off" + (" and hurt Link" if self.hurt else ""))
 
 
+_CAPE_TRY = 60  # frames between presses of Y: it does nothing while the smoke clears
+_CAPE_TRIES = 4
+
+
+class Cloak(Use):
+    """Puts the magic cape on, standing at `at`: to go through the lightning across
+    the door of Agahnim's tower. It stays on, and drains magic, until Y is pressed
+    again, which `journey.Traveller` sees to once Link is through."""
+
+    item = "cape"
+
+    def __init__(self, at: Point, facing: Facing = Facing.UP) -> None:
+        super().__init__()
+        self.at = at
+        self.facing = facing
+        self.what = "the place to put the cape on"
+        self._pressed = 0
+
+    def _choose(self, reach: Reach, state: GameState) -> Spot | None:
+        return reach.spot_at(self.at, state.link.layer, self.facing)
+
+    def _use(self, state: GameState, grid: TileGrid | None) -> Button:
+        if state.cloaked:
+            return self._finish(state, "put the cape on")
+        if not self._pressed:
+            walking = self._arrive(state, grid)
+            if walking is not None or self.done:
+                return walking or Button.NONE
+        self._pressed += 1
+        if self._pressed > _CAPE_TRY * _CAPE_TRIES:
+            return self._fail("the cape did not go on")
+        self.reason = "putting the cape on"
+        return Button.Y if (self._pressed - 1) % _CAPE_TRY < 2 else Button.NONE
+
+
+_CAST = 60  # frames after Y for a medallion to show it is being used
+
+
+class Cast(Use):
+    """Uses a medallion where Link stands, and waits for it to be over. Bombos
+    kills what is in the picture: both ball-and-chain troopers at once in the
+    first room of Agahnim's tower, where the sword took five hearts to do it.
+    Quake makes blobs of them, which are still to be killed."""
+
+    timeout = 1500
+
+    def __init__(self, medallion: str = "bombos") -> None:
+        self.item = medallion
+        super().__init__()
+        self.what = f"the {medallion}"
+        self._cast = False
+        self._over = 0
+
+    def _use(self, state: GameState, grid: TileGrid | None) -> Button:
+        if state.screen is Screen.CUTSCENE:
+            self._cast = True
+            self.reason = f"using {self.what}"
+            return Button.NONE
+        if self._cast:
+            # What it killed is still falling for a while after.
+            self.reason = f"waiting for what {self.what} hit"
+            self._over = 0 if any(sprite.dying for sprite in state.sprites) else self._over + 1
+            if self._over >= _CAST and self._let_go(state):
+                return self._finish(state, f"used {self.what}")
+            return Button.NONE
+        if self._y > _CAST:
+            return self._fail(f"{self.what} did nothing")
+        if self._y == 0 and not state.can_act:
+            return Button.NONE
+        return self._press_y()
+
+
+_COMES_UP = 90  # frames after Y for what was buried to show
+_LIES = 8  # frames it has kept still once it has landed
+
+
+class Dig(Use):
+    """Digs something up with the shovel, and walks onto it.
+
+    Link stands at `at` facing `facing`, which has to be worked out in the game:
+    the shovel turns over one 16-pixel block a little ahead of him. What comes
+    up flies out and lands beside him. `up` says whether anything did.
+    """
+
+    item = "flute"  # the shovel shares the flute's place in the menu
+    timeout = 1500
+
+    def __init__(self, at: Point, facing: Facing) -> None:
+        super().__init__()
+        self.at = at
+        self.facing = facing
+        self.what = "the place to dig"
+        self.up = False
+        self._waited = 0
+        self._still = 0
+        self._seen: Point | None = None
+        self._walk: Navigator | None = None
+        self._there: set[int] = set()
+        self._pick: Collect | None = None
+
+    def _choose(self, reach: Reach, state: GameState) -> Spot | None:
+        return reach.spot_at(self.at, state.link.layer, self.facing)
+
+    def _use(self, state: GameState, grid: TileGrid | None) -> Button:
+        if self._y == 0:
+            self._there = {one.slot for one in state.pickups}
+        # On a seed what comes up is a pickup, which flies into Link's hands or lands.
+        loose = next((one for one in state.pickups if one.slot not in self._there), None)
+        if loose is not None and self._pick is None:
+            self.up = True
+            self._pick = Collect(loose.slot)
+        if self._pick is not None:
+            buttons = self._pick.update(state, grid)
+            self.reread, self.reason = self._pick.reread, self._pick.reason
+            if self._pick.problem:
+                return self._fail(self._pick.problem, state)
+            return self._finish(state, "dug it up") if self._pick.done else buttons
+        thing = next((one for one in state.ancillae if one.kind == DUG_UP), None)
+        if thing is None and self.up:
+            if state.screen is Screen.DIALOG:
+                self.reason = "pressing past a text box"
+                return self._tap()
+            self.reason = "taking what was dug up"
+            return self._finish(state, "dug it up") if self._let_go(state) else Button.NONE
+        if thing is None:
+            if self._y == 0:
+                walking = self._arrive(state, grid)
+                if walking is not None or self.done:
+                    return walking or Button.NONE
+            self.reason = "digging"
+            if self._y > _COMES_UP:
+                return self._fail("dug, and nothing came up", state)
+            return self._press_y()
+        self.up = True
+        at = (thing.position.x, thing.position.y)
+        self._still = self._still + 1 if at == self._seen else 0
+        self._seen = at
+        if self._walk is None and (self._still < _LIES or not state.can_act or grid is None):
+            self.reason = "waiting for what was dug up to land"
+            return Button.NONE
+        if self._walk is None:
+            if grid is None:
+                return Button.NONE
+            # It can land against a wall, where Link cannot stand right on it. He
+            # takes it from 7 pixels to either side, 11 above and 3 below: measured.
+            link = state.link
+            reach = plain_grid(grid).reach((link.x, link.y, link.layer))
+            near = sorted(
+                ((dx, dy) for dx in range(-5, 6) for dy in range(-9, 2)),
+                key=lambda by: abs(by[0]) + abs(by[1] + 4),
+            )
+            spots = ((at[0] + dx, at[1] + dy) for dx, dy in near)
+            layer = min(link.layer, 1)
+            spot = next((one for one in spots if reach.frames_to(*one, layer) is not None), None)
+            if spot is None:
+                return self._fail("no way to what was dug up", state)
+            self._walk = Navigator(spot, tolerance=2)
+        self.reason = "going to what was dug up"
+        buttons = self._walk.update(state, grid)
+        if self._walk.done and self._waited > _COMES_UP:
+            return self._fail("could not pick up what was dug up", state)
+        self._waited += self._walk.done
+        return buttons
+
+
 def _clear_of(grid: TileGrid, state: GameState, bomb: Point) -> Point | None:
     """The quickest place to walk to that is out of a bomb's blast."""
     link = state.link
@@ -700,6 +886,9 @@ def _clear_of(grid: TileGrid, state: GameState, bomb: Point) -> Point | None:
 __all__ = [
     "ITEMS",
     "Bomb",
+    "Cast",
+    "Cloak",
+    "Dig",
     "Equip",
     "Item",
     "LightTorch",

@@ -42,6 +42,8 @@ Costs are frames of walking, so the cheapest route is the quickest, and `route.f
 
 `Costs` holds these choices and is passed to `NavGrid`.
 
+Link can stand where no route may pass, as thrown back over the edge of deep water. The step from there to ground he may walk on costs 8 frames a pixel, so he takes the shortest way off it. At the cost of floor he took whichever way was shorter in all, and fell into the river about 40 times on the way to King Zora.
+
 ## Stairs, layers and ledges
 
 Three things join places that are not side by side. Each becomes its own leg of a route.

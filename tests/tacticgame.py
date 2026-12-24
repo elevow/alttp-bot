@@ -177,6 +177,7 @@ class TacticGame(ItemGame):
     def _report(self) -> None:
         super()._report()
         values = self.values
+        values[mm.SHIELD] = 1
         for enemy in self.enemies:
             if enemy.kind == SOLDIER and enemy.slot in self.faces:
                 facing = self.faces[enemy.slot]

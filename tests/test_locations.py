@@ -148,6 +148,7 @@ def test_a_chest_is_marked_by_its_slots_bit() -> None:
         ('kind = "npc"\nflag = ["npc", 1]\nfaces = "north"', "faces is for someone"),
         ('kind = "standing"\nflag = ["npc", 1]\nfaces = "up"', "faces is for someone"),
         ('kind = "npc"\nflag = ["npc", 1]\nfirst = [{fight = []}]', "only a chest has"),
+        ('kind = "dig"\nregion = "house_yard"\nflag = ["npc", 1]\nfaces = "up"', "dig"),
         (
             'kind = "chest"\nchest = 0\nroom = 5\nflag = ["room", 5, 0x10]\nfirst = [{wait = 0}]',
             "wait takes only",
@@ -171,6 +172,17 @@ def test_the_big_key_chest_of_the_eastern_palace_is_opened_after_its_puzzle() ->
         Clear((4480, 5840)),
         Shifting((4480, 5880), Button.UP, far=48),
     )
+
+
+def test_what_is_dug_up_says_where_link_stands_and_faces() -> None:
+    check = by_name(load_locations())["Flute Spot"].check()
+    assert check is not None and check.dig and check.region == "flute_grove"
+    assert check.stands is not None and check.faces == "left"
+
+
+def test_the_tower_chest_shows_once_its_room_is_fought() -> None:
+    check = by_name(load_locations())["Castle Tower - Room 03"].check()
+    assert check is not None and check.region == "tower_chest" and check.first == (Fighting(),)
 
 
 def test_the_cannonball_chest_is_reached_from_nook_to_nook_up_the_hall() -> None:

@@ -31,6 +31,7 @@ from alttp_bot.goals import (
     beat_boss,
     buy_bombs,
     clear_room,
+    dig_up,
     go_to,
     lift_pot,
     open_chest,
@@ -177,7 +178,13 @@ class Check:
     boss: bool = False
     """Beat the boss in the room, and take what it leaves and the prize (#30)."""
 
+    dig: bool = False
+    """Dig with the shovel, standing at `stands` and facing `faces`."""
+
     def goal(self, graph: WorldGraph) -> Goal:
+        if self.dig:
+            assert self.stands is not None and self.faces is not None
+            return dig_up(graph, self.region, self.stands, self.faces)
         if self.chest is not None:
             return open_chest(graph, self.region, self.chest, first=self.first)
         if self.pot is not None:

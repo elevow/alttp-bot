@@ -8,6 +8,7 @@ from alttp_bot.gamestate import GameState, Screen
 from alttp_bot.pathfinding import NavGrid
 from alttp_bot.survival import (
     FIGHTABLE,
+    HOARDERS,
     Careful,
     Choice,
     Continue,
@@ -461,3 +462,16 @@ def test_a_careful_crossing_ends_when_link_dies() -> None:
 
 def test_bodies_and_gaps_are_the_threat_modules() -> None:
     assert gap(body(0, 0), (16, 8, 4, 4)) == 0 and gap(body(0, 0), (20, 8, 4, 4)) == 4
+
+
+def test_a_hoarder_under_a_bush_is_in_nobodys_way() -> None:
+    """West of the dam Link stood still for one hidden under a bush, which never
+    comes out until the bush is lifted."""
+    grid = room(CORRIDOR)
+    walls = walls_of(grid, NavGrid(grid))
+    middle = at(12, 1)
+    for kind in HOARDERS:
+        game = FightGame([Enemy(0, middle[0], middle[1] + 8, speed=0, kind=kind)], walls, at(1, 1))
+        careful = Careful(way_out(at(22, 1)))
+        play(game, careful, grid, 60)
+        assert careful.log == [], kind

@@ -69,8 +69,23 @@ states = ["castle_door"]
 [regions.castle_wall_west]
 name = "the castle's outer wall, west side"
 place = "overworld 1B"
-anchor = [1832, 1579]
+anchor = [1832, 1600]
 states = ["castle_rampart"]
+
+[regions.tower_entry]
+name = "Agahnim's tower, the first room by its door"
+place = "room 00E0"
+anchor = [120, 7616]
+
+[regions.tower_guards]
+name = "Agahnim's tower, the room of the ball-and-chain troopers"
+place = "room 00E0"
+anchor = [120, 7360]
+
+[regions.tower_chest]
+name = "Agahnim's tower, the room of the chest"
+place = "room 00E0"
+anchor = [376, 7360]
 
 [regions.secret_passage]
 name = "the castle's secret passage"
@@ -240,6 +255,56 @@ by = "door"
 slot = 3
 frames = 630
 checked = true
+
+# Agahnim's tower, off the wall's top. Lightning bars its door: the cape goes
+# through it. Shutters shut the first room up until both its troopers are dead.
+[[edges]]
+from = "castle_wall_west"
+to = "tower_entry"
+by = "entrance"
+at = [2032, 1616]
+first = [{ cape = [2040, 1664] }]
+needs = ["cape", "cape_magic"]
+frames = 600
+
+[[edges]]
+from = "tower_entry"
+to = "castle_wall_west"
+by = "door"
+slot = 3
+frames = 250
+
+[[edges]]
+from = "tower_entry"
+to = "tower_guards"
+by = "walk"
+first = [{ shelter = [[120, 7432]] }]
+note = "The shutter reads shut from below, and opens as Link crosses the middle of the room."
+frames = 250
+
+[[edges]]
+from = "tower_guards"
+to = "tower_entry"
+by = "walk"
+first = [{ cast = ["bombos", "quake"] }, { fight = [] }]
+needs = ["sword"]
+frames = 900
+
+[[edges]]
+from = "tower_guards"
+to = "tower_chest"
+by = "walk"
+first = [{ cast = ["bombos", "quake"] }, { fight = [] }]
+needs = ["sword"]
+frames = 1000
+
+[[edges]]
+from = "tower_chest"
+to = "tower_guards"
+by = "walk"
+first = [{ shelter = [[248, 7288]] }]
+note = "The shutter opens as Link comes up to it, as the one below the troopers does."
+frames = 300
 
 [[edges]]
 from = "castle_steps"
@@ -678,6 +743,16 @@ name = "the ground south of the haunted grove"
 place = "overworld 32"
 anchor = [1184, 3280]
 
+[regions.grove_neck]
+name = "the way up into the haunted grove, past its bushes"
+place = "overworld 32"
+anchor = [1248, 3136]
+
+[regions.flute_grove]
+name = "the haunted grove"
+place = "overworld 2A"
+anchor = [1248, 3024]
+
 [regions.field_strip]
 name = "the strip below the field west of Link's house"
 place = "overworld 33"
@@ -690,10 +765,47 @@ place = "overworld 14"
 [regions.river_bend]
 name = "the ground north-east of the castle"
 place = "overworld 15"
+anchor = [2664, 1488]
 
 [regions.castle_bridge]
 name = "the river east of the castle"
 place = "overworld 1D"
+anchor = [2664, 1560]
+
+[regions.river_east]
+name = "the river's east bank, past the bushes"
+place = "overworld 1D"
+anchor = [2976, 1552]
+
+[regions.bend_east]
+name = "the river's east bank below the witch's hut"
+place = "overworld 15"
+anchor = [2976, 1488]
+
+[regions.witch_yard]
+name = "the ground round the witch's hut"
+place = "overworld 16"
+anchor = [3104, 1416]
+
+[regions.witch_ledge]
+name = "the ground past the big rock by the witch's hut"
+place = "overworld 16"
+anchor = [3456, 1256]
+
+[regions.falls_south]
+name = "the ground south of the waterfall"
+place = "overworld 17"
+anchor = [3616, 1192]
+
+[regions.falls]
+name = "the ground by the waterfall"
+place = "overworld 0F"
+anchor = [3952, 976]
+
+[regions.zoras_domain]
+name = "Zora's Domain"
+place = "overworld 81"
+anchor = [672, 984]
 
 [regions.moat_east]
 name = "the ground south of the river east of the castle"
@@ -710,6 +822,16 @@ place = "overworld 2E"
 [regions.palace_grounds]
 name = "the grounds of the Eastern Palace"
 place = "overworld 1E"
+
+[regions.sahasrahla_hut]
+name = "Sahasrahla's hut"
+place = "room 0105"
+anchor = [2680, 8640]
+
+[regions.sahasrahla_back]
+name = "the room behind the cracked wall in Sahasrahla's hut"
+place = "room 0105"
+anchor = [2680, 8384]
 
 [regions.palace_lobby]
 name = "the Eastern Palace's entrance"
@@ -896,6 +1018,26 @@ anchor = [5880, 8568]
 name = "the dam's room of levers"
 place = "room 010B"
 anchor = [5880, 8368]
+
+[regions.dam_west]
+name = "the ground west of the dam"
+place = "overworld 3A"
+anchor = [1504, 3864]
+
+[regions.desert]
+name = "the Desert of Mystery"
+place = "overworld 30"
+anchor = [992, 3960]
+
+[regions.aginah_cave]
+name = "Aginah's cave, by its door"
+place = "room 010A"
+anchor = [5240, 8616]
+
+[regions.aginah_back]
+name = "the room behind the cracked wall in Aginah's cave"
+place = "room 010A"
+anchor = [5496, 8520]
 
 [regions.lake_shore]
 name = "the lake's south shore"
@@ -1673,6 +1815,35 @@ side = "down"
 frames = 300
 checked = false
 
+# Bushes fill the neck of the way up into the grove, and grow again each time.
+[[edges]]
+from = "grove_south"
+to = "grove_neck"
+by = "walk"
+first = [{ lift = [1248, 3216] }, { lift = [1248, 3200] }, { lift = [1248, 3184] }]
+frames = 500
+
+[[edges]]
+from = "grove_neck"
+to = "grove_south"
+by = "walk"
+first = [{ lift = [1248, 3184] }, { lift = [1248, 3200] }, { lift = [1248, 3216] }]
+frames = 500
+
+[[edges]]
+from = "grove_neck"
+to = "flute_grove"
+by = "edge"
+side = "up"
+frames = 150
+
+[[edges]]
+from = "flute_grove"
+to = "grove_neck"
+by = "edge"
+side = "down"
+frames = 150
+
 [[edges]]
 from = "grove_corner"
 to = "kakariko_south"
@@ -1838,6 +2009,121 @@ side = "up"
 at = [2720, 1528]
 frames = 450
 
+# --- Up the river to King Zora ---
+# The bridge leads to the river's east bank, where bushes shut the way north. By
+# the witch's hut a big rock shuts the way on, and takes the power glove. The
+# waterfall's ground leads up into Zora's Domain, where Link wades to the king.
+
+[[edges]]
+from = "castle_bridge"
+to = "river_east"
+by = "walk"
+first = [{ lift = [2976, 1600] }, { lift = [2976, 1584] }]
+frames = 900
+
+[[edges]]
+from = "river_east"
+to = "castle_bridge"
+by = "walk"
+first = [{ lift = [2976, 1584] }, { lift = [2976, 1600] }]
+frames = 900
+
+[[edges]]
+from = "river_east"
+to = "bend_east"
+by = "edge"
+side = "up"
+at = [2952, 1528]
+frames = 150
+
+[[edges]]
+from = "bend_east"
+to = "river_east"
+by = "edge"
+side = "down"
+at = [2952, 1512]
+frames = 150
+
+[[edges]]
+from = "bend_east"
+to = "witch_yard"
+by = "edge"
+side = "right"
+at = [3056, 1400]
+frames = 200
+
+[[edges]]
+from = "witch_yard"
+to = "bend_east"
+by = "edge"
+side = "left"
+at = [3072, 1400]
+frames = 200
+
+[[edges]]
+from = "witch_yard"
+to = "witch_ledge"
+by = "walk"
+first = [{ lift = [3456, 1328] }]
+needs = ["gloves"]
+frames = 750
+
+[[edges]]
+from = "witch_ledge"
+to = "witch_yard"
+by = "walk"
+first = [{ lift = [3456, 1312] }]
+needs = ["gloves"]
+frames = 750
+
+[[edges]]
+from = "witch_ledge"
+to = "falls_south"
+by = "edge"
+side = "right"
+at = [3568, 1176]
+frames = 250
+
+[[edges]]
+from = "falls_south"
+to = "witch_ledge"
+by = "edge"
+side = "left"
+at = [3584, 1176]
+frames = 250
+
+[[edges]]
+from = "falls_south"
+to = "falls"
+by = "edge"
+side = "up"
+at = [3968, 1016]
+frames = 900
+
+[[edges]]
+from = "falls"
+to = "falls_south"
+by = "edge"
+side = "down"
+at = [3968, 1000]
+frames = 150
+
+[[edges]]
+from = "falls"
+to = "zoras_domain"
+by = "edge"
+side = "up"
+at = [3920, 504]
+frames = 550
+
+[[edges]]
+from = "zoras_domain"
+to = "falls"
+by = "edge"
+side = "down"
+at = [672, 1000]
+frames = 150
+
 # --- East of Link's house (issue 52) ---
 # The castle's grounds have no way east on foot: the moat runs down their east
 # side, and the one gap, east of the courtyard, is shut by a big rock. The river
@@ -1941,6 +2227,36 @@ to = "palace_grounds"
 by = "door"
 side = "down"
 
+# Sahasrahla's hut, west in the palace's grounds, on the way up to the palace.
+# Pots stand before the cracked wall in its back; the three chests are behind it.
+[[edges]]
+from = "palace_grounds"
+to = "sahasrahla_hut"
+by = "entrance"
+at = [3312, 1840]
+frames = 1000
+
+[[edges]]
+from = "sahasrahla_hut"
+to = "palace_grounds"
+by = "door"
+slot = 1
+frames = 300
+
+[[edges]]
+from = "sahasrahla_hut"
+to = "sahasrahla_back"
+by = "walk"
+first = [{ lift = [2680, 8528] }, { lift = [2680, 8512] }, { blast = 0 }]
+needs = [["bombs", "boots"]]
+frames = 700
+
+[[edges]]
+from = "sahasrahla_back"
+to = "sahasrahla_hut"
+by = "walk"
+frames = 300
+
 # --- South of Link's house: the dam, and the caves by the lake (issue 45) ---
 # The dam's room has three blocks in a row below its chest, each pushed only once.
 # For the chest, the left and right go up and the middle one left; for the levers,
@@ -2002,6 +2318,68 @@ side = "right"
 at = [2032, 3824]
 frames = 400
 checked = false
+
+# West of the dam to the desert, on the way to the Desert Palace. Aginah's cave
+# is in it, with a chest behind the cracked wall south of where he sits.
+[[edges]]
+from = "dam_yard"
+to = "dam_west"
+by = "edge"
+side = "left"
+at = [1536, 3864]
+frames = 500
+
+[[edges]]
+from = "dam_west"
+to = "dam_yard"
+by = "edge"
+side = "right"
+at = [1520, 3864]
+frames = 400
+
+[[edges]]
+from = "dam_west"
+to = "desert"
+by = "edge"
+side = "left"
+at = [1024, 3984]
+frames = 540
+
+[[edges]]
+from = "desert"
+to = "dam_west"
+by = "edge"
+side = "right"
+at = [1008, 3984]
+frames = 540
+
+[[edges]]
+from = "desert"
+to = "aginah_cave"
+by = "entrance"
+at = [800, 3360]
+frames = 650
+
+[[edges]]
+from = "aginah_cave"
+to = "desert"
+by = "door"
+slot = 1
+frames = 300
+
+[[edges]]
+from = "aginah_cave"
+to = "aginah_back"
+by = "walk"
+first = [{ blast = 0 }]
+needs = ["bombs"]
+frames = 900
+
+[[edges]]
+from = "aginah_back"
+to = "aginah_cave"
+by = "walk"
+frames = 600
 
 [[edges]]
 from = "dam_yard"

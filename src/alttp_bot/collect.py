@@ -82,9 +82,18 @@ in, with the game's number for each (`memory_map.DUNGEON`), which says Link is
 inside. Hyrule Castle is not one: the escape has its own targets. Only the
 Eastern Palace's number has been read from the game so far."""
 
+LAST_FIGHT = {"Castle Tower": "Agahnim"}
+"""What finishes a dungeon whose last fight the logic does not call its boss."""
+
 DUNGEON_KEYS = 8
 """More small keys than any dungeon holds: counted as had when asking whether a
 dungeon could be finished with the keys inside it (`Collecting.finishable`)."""
+
+ON_THE_WAY = 2500
+"""The most frames a check may add to the walk to the target chosen and still be
+made on the way there: about 40 seconds. Sahasrahla's hut adds 1300 to the walk to
+the Eastern Palace, and Aginah's cave 2450 to the walk to the desert. King Zora
+adds 4000 to any walk past the witch's hut, and is a trip of his own."""
 
 PRIZE_WORTH = 3.0
 """What a dungeon's prize is worth beyond its places, once its boss is open:
@@ -254,6 +263,37 @@ def options(
         )
         found.append(Option(target, plan.frames, strands))
     return found
+
+
+def on_the_way(
+    graph: WorldGraph,
+    best: Option,
+    found: Iterable[Option],
+    have: frozenset[str],
+    keys: int | None = None,
+    toward: Callable[[str], tuple[frozenset[str], int]] | None = None,
+) -> Option | None:
+    """The option to take before `best`, since the walk to `best` passes near it: the
+    one that adds the fewest frames, of those that add no more than `ON_THE_WAY` and
+    leave Link nearer to `best` than he is. None if there is none. A check that takes
+    him further from it, as out of a room he has just got into, is not on the way.
+
+    Every check belongs to an area, and is made when Link is there for something
+    else: Sahasrahla's hut on the way to the Eastern Palace, Aginah's cave on the
+    way to the desert. Without this the hut would be a trip of its own, later."""
+    goal = best.target.check.region
+    held, counted = (have, keys) if toward is None else toward(goal)
+    added: list[tuple[int, float, Option]] = []
+    for option in found:
+        region = option.target.check.region
+        if region == goal or option.target.last or option.strands:
+            continue
+        onward = graph.route(region, goal, held, keys=counted)
+        if isinstance(onward, Plan) and onward.frames < best.frames:
+            detour = option.frames + onward.frames - best.frames
+            if detour <= ON_THE_WAY:
+                added.append((detour, -option.target.worth, option))
+    return min(added, key=lambda each: each[:2])[2] if added else None
 
 
 def walls(
@@ -832,7 +872,13 @@ class Collecting:
         ready = [] if spent else [option for option in dungeons if self.finishable(option, have)]
         best = choose([*outside, *ready]) or choose(dungeons)
         if best is not None:
-            return best
+            if best.target.last or "zelda_rescued" not in holding:
+                # In the escape each key opens one door, and the order matters: on the
+                # way to the boomerang chest Link went on to the cells instead, spent
+                # the key there, and had none for the sewers.
+                return best
+            near = on_the_way(self.graph, best, outside, holding, keys, look.toward)
+            return near or best
         needed = [target for target in race if self.needed_now(target.place or "", have)]
         return choose(
             options(
@@ -845,8 +891,9 @@ class Collecting:
         (issue 88). One that cannot waits while anything else can be done, so that
         it is gone into once and not twice: the Eastern Palace waits for the bow
         and the lamp. Its own keys are counted as had, since on these settings
-        they are in it. A dungeon with no boss in the logic counts as one that can."""
-        boss = f"{option.dungeon} - Boss"
+        they are in it. Agahnim's tower is finished with Agahnim, who wants the
+        lamp. A dungeon with no boss in the logic counts as one that can."""
+        boss = LAST_FIGHT.get(option.dungeon or "", f"{option.dungeon} - Boss")
         code = DUNGEON.get(option.dungeon or "")
         if boss not in self.logic.region_of or code is None:
             return True
@@ -919,6 +966,11 @@ def collect(
 
     def give_up(target: Target) -> Callable[[Look, str, int], Handling]:
         def handle(look: Look, problem: str, failures: int) -> Handling:
+            if target.place is not None and target.place in work.had(look):
+                # The game says it was had, whatever the check made of it.
+                if work.trace is not None:
+                    work.trace.event("had all the same", target=target.name, problem=problem)
+                return Handling.SKIP
             if failures < 2:
                 return Handling.RETRY
             work.progress.give_up(target.name)

@@ -18,18 +18,21 @@ print(battle.report)  # {'swings': 3, 'arrows': 0, 'lost': 0, 'used': ['sword'],
 |---|---|---|---|---|
 | green soldier | sword | any side | no | Two hits with the first sword. A swing that meets the green guard's sword before its body does no harm, and throws them both back. The knife guard has no such sword. |
 | blue soldier | sword | any side | no | Three hits. Its sword turns a swing aside as the green guard's does. |
+| charging blue soldier | sword | any side | no | Three hits. It runs at Link, as the pair before the chest of Agahnim's tower do. Killing both took 290 to 490 frames and up to a heart and a half; in one try of five they were not dead in 900. |
 | archer | sword | head on, behind the shield | no | Its arrows stop on the shield if Link faces it with his sword away. It shoots every 72 frames; he strikes in between. |
 | ball-and-chain trooper | sword | any side | no | Eight hits. Link strikes while it walks or makes ready, and stands 64 pixels off while it spins and throws the ball. |
 | rat | sword | any side | no | One hit. |
 | bat | sword | any side | no | One hit, when it comes down to him. |
 | snake | sword | any side | no | Two hits. |
 | stalfos | sword | any side | no | It jumps back from a swing. Two hits. |
+| blob | sword | any side | no | What Quake makes of an enemy. One hit. |
 | popo | sword | any side | no | One hit. |
 | anti-fairy | none | keep away | yes | Eight swings of the sword did nothing to it. |
 | green eyegore | bow, then sword | in line along a row or column, from a distance | no | Two arrows. The sword works only while its eye is open, and takes about 25 swings. |
 | red eyegore | bow | in line along a row or column, from a distance | no | Three arrows. Seventeen swings of the sword did nothing. |
 | rolling cannonball | none | keep away | yes | It cannot be hurt. Keep out of its lane. |
 | octorok | sword | any side | no | One hit. |
+| crab | sword | any side | no | One hit, but a touch costs up to two hearts. Those on the shore by the ice rod's cave killed Link in 3 walks of 14 past them, and in none once he fought. |
 | mini moldorm | sword | any side | no | One hit each, but a touch costs a heart. In the cave on the lake's south shore, fight from the middle strip, then the left, then the right. |
 | armos statue | sword | any side | no | Four hits with the first sword, each knocking it back. The statues on the path to the Eastern Palace stand where Link has to pass. |
 | buzzblob | bow | in line along a row or column, from a distance | no | One arrow. A sword hit shocks Link and does it no harm: never the sword. |
@@ -44,7 +47,7 @@ Each of these was watched in the real game before the table said it.
 
 **The archer.** It aims for 60 frames, draws for 24 and looses the arrow half way through the draw, the way it faces. An arrow that reaches Link while he swings, or from the side or behind, takes half a heart. One that reaches him as he stands facing it with his sword away stops on his shield: 19 arrows of 19 did.
 
-So `behind_shield(state, enemy)` gives the way to face when Link is in an archer's line and it is drawing, or will be before a swing begun now could finish. It does the same for any arrow or stone already flying at him. The [fighter](combat.md#what-the-fighter-does-each-frame) then turns, stands and keeps the sword away until it has passed, and strikes in the 160 frames the archer rests for after a shot. He also goes in from the front and no other side, so that he is already facing it.
+So `behind_shield(state, enemy)` gives the way to face when Link is in an archer's line and it is drawing, or will be before a swing begun now could finish. It does the same for any arrow or stone already flying at him. The [fighter](combat.md#what-the-fighter-does-each-frame) then turns, stands and keeps the sword away until it has passed, and strikes in the 160 frames the archer rests for after a shot. With no shield it gives nothing, and he goes straight for the archer: on seed mykaDkx8MQ, where Link had none, he stood still for every arrow by the river until he died. He also goes in from the front and no other side, so that he is already facing it.
 
 Coming at the archer from the side was tried first and did not help: it turns to face him.
 
