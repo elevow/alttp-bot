@@ -36,8 +36,9 @@ def mantle_needs(rules: frozenset[str]) -> tuple[object, ...]:
 
 
 def test_under_the_randomizer_the_mantle_needs_only_zelda() -> None:
-    assert mantle_needs(frozenset()) == ("zelda_following", ("lamp", MANTLE_WITHOUT_LAMP))
-    assert mantle_needs(frozenset({MANTLE_WITHOUT_LAMP})) == ("zelda_following",)
+    zelda = ("zelda_following", "zelda_rescued")  # once rescued, the mantle stays slid
+    assert mantle_needs(frozenset()) == (zelda, ("lamp", MANTLE_WITHOUT_LAMP))
+    assert mantle_needs(frozenset({MANTLE_WITHOUT_LAMP})) == (zelda,)
     plain, changed = load_graph(), load_graph(rules=frozenset({MANTLE_WITHOUT_LAMP}))
     assert isinstance(changed.route("throne_room", "sewer_entry", {"zelda_following"}), Plan)
     assert isinstance(plain.route("throne_room", "sewer_entry", {"zelda_following"}), Blocked)

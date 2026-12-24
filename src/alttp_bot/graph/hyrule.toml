@@ -1251,10 +1251,10 @@ to = "sewer_entry"
 by = "door"
 slot = 0
 first = [{push = [716, 2608], to = "right", far = 44}]
-needs = ["zelda_following", ["lamp", "mantle_moves_without_lamp"]]
+needs = [["zelda_following", "zelda_rescued"], ["lamp", "mantle_moves_without_lamp"]]
 frames = 700
 checked = true
-note = "The mantle stands in front of this door. Walking into it from the left slides it right."
+note = "The mantle stands in front of this door. Walking into it from the left slides it right, but only with Zelda following. Once she is rescued it stays where it was slid: on seed mykaDkx8MQ, after the escape, Link walked from the castle's front door behind the throne and down to the sewers' secret room, through the doors the escape opened (issue 88). The sanctuary's way back to the lever room stays shut."
 
 [[edges]]
 from = "sewer_entry"

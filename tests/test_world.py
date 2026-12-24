@@ -639,6 +639,21 @@ def test_the_sewers_two_locked_doors_take_two_keys() -> None:
     plan(sewers.route("sewer_water_2", "sewer_secret", have, keys=1))  # with the rats' key
 
 
+def test_after_the_rescue_the_secret_room_is_behind_the_throne_again() -> None:
+    """Issue 88: the mantle stays moved once Zelda is rescued, and the escape opened
+    the sewers' locked doors, so the secret room is walked to with no key."""
+    graph = load_graph()
+    opened = [
+        edge.unlocked
+        for edge in graph.edges
+        if edge.source.startswith("sewer") and "small_key" in edge.needs
+    ]
+    have = ["lamp", "bombs", "sword", *opened]
+    assert isinstance(graph.route("castle_hall", "sewer_secret", have, keys=0), Blocked)
+    way = plan(graph.route("castle_hall", "sewer_secret", [*have, "zelda_rescued"], keys=0))
+    assert ("throne_room", "sewer_entry") in [(edge.source, edge.target) for edge in way.edges]
+
+
 class SavedRooms:
     """Work RAM with some rooms' saved words set."""
 

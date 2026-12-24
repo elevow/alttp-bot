@@ -522,6 +522,18 @@ def test_indoors_an_enemy_close_by_is_fought_until_it_is_dead() -> None:
     assert enemy.hits >= 2 and executor.interrupted == 1  # one fight, to the end
 
 
+def test_indoors_an_enemy_that_runs_off_is_not_chased() -> None:
+    """Issue 88: one close by is gone for, but once it is well away the fight is
+    let go and the walk goes on. Link is not to chase it round the room."""
+    enemy = Enemy(0, START[0] - 24, START[1], health=40, speed=-2.0)  # it runs from him, untouched
+    game = GoalGame(ARENA, START, [enemy])
+    executor = Executor(walk_to(FAR, "go"), kit(game))
+    run(game, executor)
+    assert executor.problem is None and game.enemies == [enemy]
+    assert executor.interrupted >= 1
+    assert max(abs(game.px - FAR[0]), abs(game.py - FAR[1])) <= 4
+
+
 def test_an_enemy_far_off_but_in_the_only_way_is_fought() -> None:
     start, end = at(1, 1), at(22, 1)
     guard = at(14, 1)

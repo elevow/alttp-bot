@@ -675,12 +675,6 @@ WAIT = {"Sanctuary": ("zelda_rescued",), "Sunken Treasure": ("floodgate_open",)}
 rescue: going there before it would leave the castle behind, as `last` says. The
 item sunk by the dam waits for the floodgate to be opened (`SWITCHES`)."""
 
-_SECRET = tuple(f"Sewers - Secret Room - {side}" for side in ("Left", "Middle", "Right"))
-UNTIL = dict.fromkeys(_SECRET, _RESCUED)
-"""Places given up once Link has these. The graph knows the sewers only from the
-castle, through doors whose keys are spent by the time Zelda is rescued, so the
-secret room is tried on the way down or not at all."""
-
 UNFLAGGED = {"Mushroom": "powder"}
 """Places the unrandomized game keeps no flag for, each with the inventory slot
 that shows Link has had what is there. Only a randomizer seed flags them."""
@@ -694,7 +688,6 @@ def place_targets(locations: Iterable[Location]) -> tuple[Target, ...]:
             check,
             location.name,
             needs=WAIT.get(location.name, ()),
-            unless=UNTIL.get(location.name, ()),
             price=location.price,
             dungeon=location.area if location.area in DUNGEONS else None,
         )

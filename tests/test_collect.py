@@ -545,7 +545,7 @@ def test_every_place_the_graph_reaches_is_a_target() -> None:
     named = {target.name: target for target in place_targets(LOCATIONS.values())}
     assert {"Link's House", "Link's Uncle", "Secret Passage", "Sanctuary"} <= set(named)
     assert named["Sanctuary"].needs == ("zelda_rescued",)
-    assert named["Sewers - Secret Room - Middle"].unless == ("zelda_rescued",)
+    assert named["Sewers - Secret Room - Middle"].unless == ()  # reached again behind the throne
     assert {target.place for target in ESCAPE_TARGETS} - {None} <= set(LOGIC.rules)
 
 
