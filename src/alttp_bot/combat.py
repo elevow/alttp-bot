@@ -247,8 +247,10 @@ class Fighter:
         """How far, in pixels, an enemy may be from where Link stood when the fight
         began and still be fought, if not anywhere: one that goes farther is let go,
         and the fight is over once none is left near (issue 88). Link is not to chase
-        one across a room."""
+        one across a room. One he has hit is never let go: his own blow knocks it
+        back, and it is fought until dead."""
         self._spot: Box | None = None  # Link's body where the fight began, for the leash
+        self._hit: set[int] = set()  # the slots of enemies hit in this fight
         self.one_hit = one_hit
         self.area = area
         """Where Link may stand to fight, if not anywhere: he waits there for enemies
@@ -303,8 +305,17 @@ class Fighter:
             if (self.wanted is None or self.wanted(enemy))
             and min(enemy.layer, 1) == min(link.layer, 1)
             and self._unreachable.get(enemy.slot, 0) <= self.frames
-            and (self.leash is None or gap(self._began(link), enemy.box) <= self.leash)
+            and (self.leash is None or self._leashed(link, enemy))
         ]
+
+    def _leashed(self, link: Link, enemy: Sprite) -> bool:
+        """Whether an enemy is still on the leash: hit in this fight, or near where it began."""
+        if enemy.recoil or enemy.damage_timer:
+            self._hit.add(enemy.slot)
+        leash = self.leash
+        if leash is None or enemy.slot in self._hit:
+            return True
+        return gap(self._began(link), enemy.box) <= leash
 
     def _began(self, link: Link) -> Box:
         """Link's body where the fight began."""
