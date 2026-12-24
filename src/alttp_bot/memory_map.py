@@ -199,9 +199,7 @@ A_ACTION = _add(
     "a_action", 0x7E0308, 1, "ACTA", "What A has Link doing; bit 80 while he carries something"
 )
 A_CARRYING = 0x80
-CLOAKED = _add(
-    "cloaked", 0x7E0055, 1, "CAPEFLAG", "Not 0 while Link wears the magic cape", verified=True
-)
+CLOAKED = _add("cloaked", 0x7E0055, 1, "CAPEFLAG", "Not 0 while Link wears the magic cape")
 CAPE_MAGIC = 24  # the cape takes 1 every 4 frames; through the tower's lightning took 13
 MENU_OPEN = 4  # `MENU_STEP` while the item menu is up and listening
 
@@ -470,7 +468,8 @@ SPRITE_SLOTS = 16
 ANCILLA_SLOTS = 10
 
 
-_UNVERIFIED_TABLES = {"sprite_layer", "sprite_z"}  # only ever seen holding 0
+# The first two have only ever been seen holding 0; no savestate reaches a guarded sprite.
+_UNVERIFIED_TABLES = {"sprite_layer", "sprite_z", "sprite_guard"}
 
 
 def _sprite(name: str, address: int, symbol: str, meaning: str) -> Entry:

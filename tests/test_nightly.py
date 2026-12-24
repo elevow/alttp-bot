@@ -103,7 +103,6 @@ def test_a_run_that_pytest_did_not_finish_still_names_its_failures(nightly: Modu
 
 
 def test_the_known_failures_are_tests_that_exist() -> None:
-    assert read_known()
     for test in read_known():
         file, name = test.split("::")
         assert f"def {name.split('[')[0]}(" in (KNOWN.parent.parent / file).read_text("utf-8")

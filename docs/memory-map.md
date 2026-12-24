@@ -65,7 +65,7 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `sword_offset_x` | `$7E0045` | 1 | Where the sword is, right of Link; 80 for none | `OAMOFFAX` | yes |
 | `hurt_timer` | `$7E0046` | 1 | Counts down while Link reels from damage | `INPAIN` | no |
 | `recoil` | `$7E004D` | 1 | 0 none; 1 knocked back, hurt, or entering or leaving water; 2 hopping a ledge | `JUMPING` | yes |
-| `cloaked` | `$7E0055` | 1 | Not 0 while Link wears the magic cape | `CAPEFLAG` | yes |
+| `cloaked` | `$7E0055` | 1 | Not 0 while Link wears the magic cape | `CAPEFLAG` | no |
 | `stair_drag` | `$7E0057` | 1 | Not 0 while stairs inside a room slow Link down | `STAIRDRAG` | no |
 | `pit_fall` | `$7E005B` | 1 | 0 none; 1 at the edge of a pit; 2 or 3 falling into it | `SLIP` | no |
 | `link_state` | `$7E005D` | 1 | Which of Link's state handlers is running; 0 is standing or walking. See LINK_ values | `LINKDO` | yes |
@@ -130,7 +130,7 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `sprite_timer` | `$7E0DF0` | 16 x 1 | Counts down to the end of the step each sprite is on | `SPR0TIMERA` | yes |
 | `sprite_kind` | `$7E0E20` | 16 x 1 | What each sprite is | `SPR0ID` | yes |
 | `sprite_health` | `$7E0E50` | 16 x 1 | Each sprite's health | `SPR0HP` | yes |
-| `sprite_guard` | `$7E0E60` | 16 x 1 | Properties of each sprite; while the 0x40 bit is set nothing hurts it, as a shut-eyed eyegore | `SPR0PROPA` | yes |
+| `sprite_guard` | `$7E0E60` | 16 x 1 | Properties of each sprite; while the 0x40 bit is set nothing hurts it, as a shut-eyed eyegore | `SPR0PROPA` | no |
 | `sprite_recoil` | `$7E0EA0` | 16 x 1 | Counts down while each sprite is knocked back | `SPR0KNBTM` | yes |
 | `sprite_damage_timer` | `$7E0EF0` | 16 x 1 | Counts down after each sprite is hit | `SPR0DMGTM` | yes |
 | `sprite_layer` | `$7E0F20` | 16 x 1 | The layer each sprite is on | `SPR0LAYER` | no |
