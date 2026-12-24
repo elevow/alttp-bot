@@ -45,7 +45,7 @@ from alttp_bot.itemlogic import Inventory, load_logic, read_seed
 from alttp_bot.locations import load_locations, spoiler_for
 from alttp_bot.opening import Check, Find
 from alttp_bot.tiles import TileReader
-from alttp_bot.world import Plan, load_graph, parse_graph
+from alttp_bot.world import Blocked, Plan, load_graph, parse_graph
 from dumps import HOUSE_VALUES, state, wram
 
 LOGIC = load_logic()
@@ -122,6 +122,31 @@ def test_the_lumberjacks_tree_waits_for_agahnim_and_the_boots() -> None:
         assert "Lumberjack Tree" not in LOGIC.reachable(inventory(had, known), known)
     both = inventory(["Zelda", "Agahnim", "Link's House"], known)
     assert "Lumberjack Tree" in LOGIC.reachable(both, known)
+
+
+def test_what_is_across_deep_water_waits_for_the_flippers() -> None:
+    """Issue 91: Zora's Ledge, the two chests behind the waterfall and the hobo are
+    targets once the flippers are had, and there is no way to them before."""
+    named = {target.name: target for target in place_targets(LOCATIONS.values())}
+    checks = {
+        "Zora's Ledge": Check("zoras_ledge", pick=True),
+        "Waterfall Fairy - Left": Check("falls_cave", chest=0),
+        "Waterfall Fairy - Right": Check("falls_cave", chest=1),
+        "Hobo": LOCATIONS["Hobo"].check(),
+    }
+    assert {name: named[name].check for name in checks} == checks
+    known = {**LOGIC.events, "Link's House": "Flippers"}
+    without = LOGIC.reachable(inventory(["Zelda"], known), known)
+    with_them = LOGIC.reachable(inventory(["Zelda", "Link's House"], known), known)
+    assert not without & set(checks) and set(checks) <= with_them
+    graph = load_graph()
+    have = ["zelda_rescued", "gloves", "bombs", "boots", "sword"]
+    for name, check in checks.items():
+        assert check is not None
+        assert isinstance(graph.route("links_house", check.region, have), Blocked), name
+        there = graph.route("links_house", check.region, [*have, "flippers"])
+        back = graph.route(check.region, "links_house", [*have, "flippers"])
+        assert isinstance(there, Plan) and isinstance(back, Plan), name
 
 
 def test_the_lost_woods_need_nothing_once_zelda_is_rescued() -> None:

@@ -47,6 +47,9 @@ def test_pace_is_the_games_own_speed_for_each_way_of_walking() -> None:
     assert (pace(both), pace(both, diagonal=True)) == (1.0, 0.5)
     assert pace(state(stair_drag=1).link) == pace(state(link_speed=mm.SPEED_STAIRS).link) == 0.6875
     assert pace(state(link_speed=mm.SPEED_DASH).link) == 4.0
+    swimming = state(link_state=mm.LINK_SWIMMING).link
+    assert swimming.swimming and not state().link.swimming
+    assert (pace(swimming), pace(swimming, diagonal=True)) == (1.0, 0.6875)
 
 
 def test_the_state_carries_what_sets_links_speed() -> None:

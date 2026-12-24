@@ -26,9 +26,9 @@ from typing import Any
 
 from alttp_bot import memory_map as mm
 from alttp_bot.emulator import Button, Emulator
-from alttp_bot.gamestate import GameState
+from alttp_bot.gamestate import GameState, Link
 from alttp_bot.movement import Point
-from alttp_bot.pathfinding import plain_grid
+from alttp_bot.pathfinding import SWIMMING, NavGrid, plain_grid
 from alttp_bot.tiles import TileGrid
 from alttp_bot.transitions import Exit, ExitKind
 
@@ -345,6 +345,11 @@ class Edge:
             and not (need in held if isinstance(need, str) else held.intersection(need))
         )
 
+    @property
+    def swims(self) -> bool:
+        """Whether its way crosses deep water."""
+        return "flippers" in self.needs
+
     def choose(self, exits: Sequence[Exit]) -> Exit | None:
         """The exit this edge means, from those of the place Link is in: the first that fits."""
         for exit_ in exits:
@@ -444,6 +449,8 @@ class WorldGraph:
                     raise GraphError(f"edge {edge} names a region that does not exist: {key}")
             if edge.kind is None and edge.by != WALK:
                 raise GraphError(f"edge {edge} goes by '{edge.by}', which is not a way to go")
+            if edge.kind is ExitKind.PASSAGE and (edge.at is None or edge.side is None):
+                raise GraphError(f"edge {edge} is a passage, so it needs at and side")
             if edge.kind is None:
                 a, b = self.regions[edge.source], self.regions[edge.target]
                 if a.place != b.place or b.anchor is None:
@@ -612,14 +619,23 @@ class WorldGraph:
 
         A place with one region needs no grid. With several, Link is in the one
         whose anchor he can walk to and that can walk to him; if that leaves
-        more than one, the nearest.
+        more than one, the nearest. A region in deep water has its anchor there.
         """
         found = self.in_place(state.location.name)
         if len(found) <= 1 or grid is None:
             return found[0] if len(found) == 1 else None
-        link = state.link
+        # With the flippers he may be in the water, or on shallows with deep water all
+        # round. Then he is in the region he is the shortest swim from.
+        afloat = state.link.swimming
+        region = None if afloat else self._nearest(found, state.link, plain_grid(grid))
+        if region is None and not state.is_indoors and state.inventory.has("flippers"):
+            region = self._nearest(found, state.link, NavGrid(grid, SWIMMING))
+        return region
+
+    @staticmethod
+    def _nearest(found: Sequence[Region], link: Link, nav: NavGrid) -> Region | None:
+        """The nearest region whose anchor Link can get to, and back from."""
         here = (link.x, link.y, link.layer)
-        nav = plain_grid(grid)
         reach = nav.reach(here)
         near: list[tuple[float, Region]] = []
         for region in found:

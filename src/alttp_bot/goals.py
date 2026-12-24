@@ -38,7 +38,7 @@ from alttp_bot.interact import Action, Approach, Buy, Drops, Lift, OpenChest, Pu
 from alttp_bot.items import Dig
 from alttp_bot.journey import Traveller
 from alttp_bot.movement import BUTTON
-from alttp_bot.pathfinding import Navigator, sprite_boxes
+from alttp_bot.pathfinding import Costs, Navigator, sprite_boxes
 from alttp_bot.recovery import Watchdog
 from alttp_bot.rooms import (
     Chest,
@@ -267,8 +267,10 @@ class Go(Task):
     def heading(self) -> Point | None:
         return self.traveller.target if self.traveller is not None else None
 
-    def _cross(self, exit_: Exit, room: RoomObjects | None) -> Careful:
-        return Careful(exit_, fight=self.alone, forage=self.alone, room=room, trace=self.trace)
+    def _cross(self, exit_: Exit, room: RoomObjects | None, costs: Costs | None) -> Careful:
+        return Careful(
+            exit_, fight=self.alone, forage=self.alone, room=room, trace=self.trace, costs=costs
+        )
 
     def update(self, look: Look) -> Button:
         graph = look.kit.graph
@@ -1500,7 +1502,9 @@ class Executor:
 
         leaf = self._stack[-1]
         task = leaf.task
-        if look.ready and (task is None or task.yields):
+        # Swimming, Link has no sword and nowhere to stop: what comes is left behind.
+        ashore = not state.link.swimming
+        if look.ready and ashore and (task is None or task.yields):
             for interrupt in self.interrupts:
                 if self.frames < self._rested.get(interrupt, 0):
                     continue

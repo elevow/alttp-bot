@@ -1007,6 +1007,7 @@ address = 0x180014
 [[locations]]
 name = "Zora's Ledge"
 area = "Light World"
+region = "zoras_ledge"
 kind = "standing"
 screen = 0x81
 flag = ["overworld", 0x81]
@@ -1015,6 +1016,7 @@ address = 0x180149
 [[locations]]
 name = "Waterfall Fairy - Left"
 area = "Light World"
+region = "falls_cave"
 kind = "chest"
 room = 0x114
 chest = 0
@@ -1024,6 +1026,7 @@ address = 0xE9B0
 [[locations]]
 name = "Waterfall Fairy - Right"
 area = "Light World"
+region = "falls_cave"
 kind = "chest"
 room = 0x114
 chest = 1
@@ -1323,7 +1326,10 @@ address = 0xEB4E
 [[locations]]
 name = "Hobo"
 area = "Light World"
+region = "hobo_camp"
 kind = "npc"
+screen = 0x80
+person = 0x2B
 flag = ["save", 0x7EF3C9, 1]
 address = 0x33E7D
 
