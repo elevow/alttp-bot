@@ -1125,6 +1125,7 @@ _THINK = 15  # frames between looks at whether health wants getting back
 _ALERT = 4  # frames between looks at whether there is something to fight: guards run fast
 _BLOCKING = 16  # frames between looks at whether an enemy stands in the only way: a whole _ALERT
 _NEAR = 28  # pixels: an enemy this close is fought before anything else is gone on with
+_LEASH = 72  # pixels: one fought for being close is let go once this far from where it began
 _REST = (60, 300)  # frames before the same interrupt may take over again: it worked, it did not
 
 
@@ -1195,7 +1196,13 @@ class Fight(Interrupt):
         # Outdoors one hit throws it back far enough to go on: no need to stay and
         # kill it. Indoors there is no room to get away, and it comes straight back.
         hit_and_run = not state.is_indoors
-        fighter = swordsman(lambda sprite: sprite.slot == slot, spin=False, one_hit=hit_and_run)
+        # One fought for being close is let go once it is well away: Link is not to
+        # chase it round the room when the way on is clear (issue 88). One in the
+        # only way is fought until it is out of it.
+        leash = _LEASH if why == "is close" else None
+        fighter = swordsman(
+            lambda sprite: sprite.slot == slot, spin=False, one_hit=hit_and_run, leash=leash
+        )
         return f"fight the {close.name}, which {why}", Act(fighter)
 
 

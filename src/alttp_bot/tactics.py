@@ -304,6 +304,7 @@ def swordsman(
     timeout: int = 3600,
     one_hit: bool = False,
     area: Box | None = None,
+    leash: int | None = None,
 ) -> Fighter:
     """A sword fighter that comes at each enemy from its side of the table and uses the shield."""
     return Fighter(
@@ -312,6 +313,7 @@ def swordsman(
         timeout=timeout,
         one_hit=one_hit,
         area=area,
+        leash=leash,
         angles=angles,
         sword_point=sword_point,
         shield=behind_shield,
