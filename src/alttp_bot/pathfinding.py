@@ -141,9 +141,9 @@ def _crosses(start: Point, points: Iterable[Point], boxes: Sequence[Box]) -> boo
 class Costs:
     """What the search may walk on, and how it weighs it.
 
-    Pits, deep water, warps and everything solid are never walked on. A cost
-    here is how many times slower than plain floor a tile counts as; None
-    forbids it.
+    Pits, warps and everything solid are never walked on. A cost here is how
+    many times slower than plain floor a tile counts as; None forbids it, as it
+    does deep water unless Link is to swim (`SWIMMING`).
     """
 
     spikes: float | None = None
@@ -163,6 +163,9 @@ class Costs:
     the rooms of `PIT_EDGE_ROOMS`. The game drops him only when all four corners
     of his body are over a pit, and draws him toward it when some are; walked on
     steadily, he gets by. None forbids it there too."""
+    deep_water: float | None = None
+    """Swimming, which takes the flippers: without them Link is put back on land,
+    with less health. Forbidden unless asked for, as `SWIMMING` does."""
 
     def table(self) -> bytes:
         """The cost of standing on each of the 256 tile types; 0 is not allowed."""
@@ -184,6 +187,7 @@ class Costs:
             Terrain.SPIKES: scaled(self.spikes),
             Terrain.ICE: scaled(self.ice),
             Terrain.SWITCH: scaled(self.switches),
+            Terrain.DEEP_WATER: scaled(self.deep_water),
         }
         table = bytearray(costs.get(terrain(tile), 0) for tile in range(256))
         table[_MANUAL_STAIRS] = 35  # 0.69 pixels a frame
@@ -191,6 +195,10 @@ class Costs:
             for tile in BUSHES:
                 table[tile] = scaled(self.bushes)
         return bytes(table)
+
+
+SWIMMING = Costs(deep_water=1.5)
+"""The costs for a way that may cross deep water, for Link with the flippers."""
 
 
 class LegKind(enum.Enum):

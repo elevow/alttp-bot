@@ -39,6 +39,9 @@ _LEAN = 300  # frames to push at an exit before giving up
 _SETTLE = 900  # frames to wait for the new place to be ready
 _TALK = 600  # frames of text boxes on the way to an exit before giving up
 _TAP = (2, 6)  # a text box wants A pressed for 2 frames, then let go for 6
+_AFLOAT = 6
+"""Pixels off its spot an exit in deep water may be taken from: Link drifts there,
+and to stop him on the pixel took twice as long."""
 
 
 class ExitKind(enum.Enum):
@@ -47,6 +50,7 @@ class ExitKind(enum.Enum):
     HOLE = "hole"  # a pit Link drops through
     EDGE = "edge"  # the edge of an overworld area
     ENTRANCE = "entrance"  # a doorway outdoors, into a building or cave
+    PASSAGE = "passage"  # a place inside an area that leads out of it, as under a bridge
 
 
 @dataclass(frozen=True)
@@ -422,7 +426,8 @@ class Crossing:
         self.left: str | None = None
         self.reread = False
         """True for the one update on which the tiles should be read afresh."""
-        self._navigator = Navigator(exit_.spot, exit_.layer, costs=costs)
+        self._costs = costs
+        self._navigator: Navigator | None = None
         self._leaning = 0
         self._waiting = 0
         self._steady = 0
@@ -468,6 +473,15 @@ class Crossing:
             else:
                 self.reason = f"waiting for {state.location.name}"
             return Button.NONE
+        if self._navigator is None:
+            if grid is None:
+                self.reason = "waiting to look round"
+                return Button.NONE
+            x, y = self.exit.spot
+            afloat = grid.terrain_at(x + 8, y + 16, self.exit.layer) is Terrain.DEEP_WATER
+            self._navigator = Navigator(
+                self.exit.spot, self.exit.layer, _AFLOAT if afloat else 1, costs=self._costs
+            )
         if not self._navigator.done:
             buttons = self._navigator.update(state, grid, avoid, danger)
             self.reread = self._navigator.reread
@@ -486,7 +500,7 @@ class Crossing:
 
     @property
     def recoveries(self) -> list[Recovery]:
-        return self._navigator.recoveries
+        return self._navigator.recoveries if self._navigator is not None else []
 
     def arrival(self, state: GameState) -> Arrival:
         return Arrival(

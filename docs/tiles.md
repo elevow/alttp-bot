@@ -95,6 +95,8 @@ Indoors, the game keeps one byte for each tile of each layer, and that byte is t
 
 Outdoors there is no such table. The game keeps the picture of the area as 16-pixel blocks, and when it needs a tile's type it looks the block up in one table in the ROM to get four tiles, and the tile up in a second table to get its type. `OverworldTables` holds those two tables and does the same lookup for the whole area. It reads them from your own ROM file, the one named in `config.toml`; nothing from the ROM is in this repository.
 
+Screen 80 is one map with several places on it that have no way between, such as the Master Sword's grove and the hobo's camp under the bridge. There the grid is cut down to the part the picture scrolls over (`VIEW_LIMITS`), which is the place Link is in.
+
 The addresses are in the [memory map](memory-map.md), with the area's edges that the game keeps beside its map.
 
 ## Keeping it current
@@ -140,7 +142,7 @@ Three kinds of check were made.
 ## What has not been checked
 
 - **Most terrain.** The first hours of the game have no conveyors, spike floors, ice, pegs, switches, warps or cracked floors. Those rows of the table come from the [disassembly's](memory-map.md) list of tile types and have not been seen.
-- **Whether `safe` is right for every terrain.** It is this project's judgement, checked only for the terrain in the savestates above. Deep water was not walked into.
+- **Whether `safe` is right for every terrain.** It is this project's judgement, checked only for the terrain in the savestates above. Deep water is not safe ground even with the flippers: a route says when it is swum.
 - **Ledge directions.** Outdoors, the south-facing ledge below Link's house is the only one Link has jumped off. The diagonal ones are untested.
 - **Closed doors.** The game's code makes a door that is not open out of its own tile types, which the grid calls `CLOSED_DOOR`. No savestate has a closed door yet, so this has not been seen.
 - **Pots, pegs and blocks** share their types on the grid. The [room's object list](rooms.md) tells them apart.

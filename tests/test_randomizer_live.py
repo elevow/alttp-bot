@@ -16,6 +16,7 @@ from alttp_bot import memory_map as mm
 from alttp_bot.collect import (
     BOMBS,
     SIGHTS,
+    START,
     SWITCHES,
     Collecting,
     Option,
@@ -281,6 +282,51 @@ def test_the_library_and_the_race_prize_are_seen_and_a_prize_worth_it_is_had(
             assert seen[name] == placement[name], (name, seen[name], placement[name])
     assert race.collected(emulator) is work.worth_having("Maze Race")
 
+
+@pytest.mark.skipif(not SEEDS, reason="no randomizer seeds in the seeds folder")
+def test_with_the_flippers_the_four_places_across_deep_water_are_collected(
+    escaped: Callable[[Path], BizHawkEmulator],
+) -> None:
+    """Issue 91: the collect loop has no target among the four without the flippers.
+    With them it makes each and swims back to land. The escape on this seed finds the
+    flippers, so they are taken away and given back in memory (test only)."""
+    seed = GATE_SEED
+    assert seed is not None
+    emulator = escaped(seed)
+    kit = _kit(seed)
+    graph = kit.graph
+    assert graph is not None
+    locations = by_name(load_locations())
+    places = [locations[name] for name in SWUM]
+
+    def work() -> Collecting:
+        known = {place.name: place for place in places}
+        held = GameState.read(emulator).inventory.has("flippers")
+        start = (*START, "Flippers") if held else START
+        targets = place_targets(places)
+        return Collecting(load_logic(), graph, targets, known, Progress("seed"), start=start)
+
+    def chosen() -> Option | None:
+        kit.tiles.invalidate()
+        state = GameState.read(emulator)
+        return work().next(Look(emulator, state, kit.tiles.update(emulator, state), kit))
+
+    emulator.poke(mm.ENTRIES["flippers"].address, bytes([0]))
+    assert chosen() is None
+    emulator.poke(mm.ENTRIES["gloves"].address, bytes([1]))
+    emulator.poke(mm.ENTRIES["flippers"].address, bytes([1]))
+    for entry in (mm.MAX_HEALTH, mm.HEALTH):
+        emulator.poke(entry.address, bytes([80]))
+    assert chosen() is not None
+    executor = pursue(emulator, Executor(collect(work()), kit))
+    assert executor.problem is None, executor.log
+    assert [place.name for place in places if not place.collected(emulator)] == []
+    home = pursue(emulator, Executor(go_to(graph, "house_yard"), kit))
+    assert home.problem is None and not GameState.read(emulator).link.swimming, home.log
+
+
+SWUM = ("Zora's Ledge", "Waterfall Fairy - Left", "Waterfall Fairy - Right", "Hobo")
+"""The checks across deep water."""
 
 WALLED = ("Blind's Hideout - Top", "Kakariko Well - Top", "Chicken House")
 """Kakariko's checks behind cracked walls, one bomb each."""

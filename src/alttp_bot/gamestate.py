@@ -306,6 +306,11 @@ class Link:
         return 0 < self.sword_step < mm.SWORD_HELD_OUT or self.sword_step >= 0x80
 
     @property
+    def swimming(self) -> bool:
+        """In deep water, with the flippers. He cannot use the sword there."""
+        return self.action == mm.LINK_SWIMMING
+
+    @property
     def x(self) -> int:
         return self.position.x
 

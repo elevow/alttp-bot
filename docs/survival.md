@@ -85,7 +85,8 @@ No savestate is used for any of this. Dying and continuing is the game's own way
 
 1. A fight or a search for hearts already begun is carried on.
 2. Every 15 frames it looks: is health low, is there health to be had, is an enemy in the only way? Then `choose` decides.
-3. Otherwise it walks to the exit with the danger field, and `steer` steps out of the way of anything about to touch him.
+3. While Link swims it does neither: he has no sword in the water and nowhere to stand and wait.
+4. Otherwise it walks to the exit with the danger field, and `steer` steps out of the way of anything about to touch him.
 
 A traveller takes exits this way when it is made with `cross=`, which is what `Persistent` does.
 

@@ -58,6 +58,7 @@ _SLOW = (20, 13)  # carrying something, or feet in shallow water or tall grass
 _SLOWEST = (16, 8)  # both at once
 _STAIRS = (11, 11)  # the table's 10, and 1 more the game adds while on stairs
 _DASH = (64, 42)
+_SWIM = (16, 11)  # once at speed, some 24 frames from rest; let go, he drifts 20 pixels on
 
 DEFAULT_TOLERANCE = 1
 PASS_RADIUS = 3  # how near a waypoint that is not the last counts as reaching it
@@ -70,6 +71,8 @@ def pace(link: Link, diagonal: bool = False) -> float:
     """How many pixels a frame Link covers now, on each axis he is moving along."""
     if link.speed_mode == mm.SPEED_DASH:
         table = _DASH
+    elif link.swimming:
+        table = _SWIM
     elif link.stair_drag or link.speed_mode == mm.SPEED_STAIRS:
         table = _STAIRS
     else:

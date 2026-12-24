@@ -22,7 +22,7 @@ from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import GameState, Link, Screen, Sprite
 from alttp_bot.journey import Clearing, Traveller
 from alttp_bot.movement import Outcome, Point
-from alttp_bot.pathfinding import NavGrid, Navigator, Reach, plain_grid, sprite_boxes
+from alttp_bot.pathfinding import Costs, NavGrid, Navigator, Reach, plain_grid, sprite_boxes
 from alttp_bot.recovery import Recovery
 from alttp_bot.rooms import RoomObject, RoomObjects, read_room
 from alttp_bot.runlog import Trace
@@ -539,8 +539,10 @@ class Careful:
         fightable: frozenset[int] = FIGHTABLE,
         room: RoomObjects | None = None,
         trace: Trace | None = None,
+        costs: Costs | None = None,
     ) -> None:
         self.exit = exit_
+        self.costs = costs
         self.room = room
         self.trace = trace
         self.talk = talk
@@ -557,7 +559,7 @@ class Careful:
         self.swings = 0
         self.gained = 0
         self.log: list[tuple[int, Choice, str]] = []
-        self._crossing = Crossing(exit_, talk=talk)
+        self._crossing = Crossing(exit_, talk=talk, costs=costs)
         self._fighter: Fighter | None = None
         self._forager: Forager | None = None
         self._retreat: Retreat | None = None
@@ -593,7 +595,7 @@ class Careful:
 
     def _restart(self) -> None:
         """Start the walk to the exit afresh, from wherever Link now is."""
-        self._crossing = Crossing(self.exit, talk=self.talk)
+        self._crossing = Crossing(self.exit, talk=self.talk, costs=self.costs)
         self.reread = True
 
     def update(self, state: GameState, grid: TileGrid | None, avoid: Sequence[Box] = ()) -> Button:
@@ -637,7 +639,9 @@ class Careful:
             return self.wary.steer(state, grid, buttons)
 
         here = self._crossing.left in (None, state.location.name)
-        if here and grid is not None and state.can_act and self.frames % _THINK == 1:
+        # Swimming, he can neither fight nor stand and wait: he goes on.
+        ashore = not state.link.swimming
+        if here and ashore and grid is not None and state.can_act and self.frames % _THINK == 1:
             choice, threat = self._look(state, grid, room)
             if choice is Choice.HEAL:
                 self._forager = Forager(self.wary)
@@ -833,8 +837,8 @@ class Persistent:
             return self._fail(problem)
         return buttons
 
-    def _careful(self, exit_: Exit, room: RoomObjects | None) -> Careful:
-        return Careful(exit_, room=room, trace=self.trace)
+    def _careful(self, exit_: Exit, room: RoomObjects | None, costs: Costs | None) -> Careful:
+        return Careful(exit_, room=room, trace=self.trace, costs=costs)
 
     def _died(self) -> Button:
         self.deaths += 1

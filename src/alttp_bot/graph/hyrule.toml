@@ -807,6 +807,51 @@ name = "Zora's Domain"
 place = "overworld 81"
 anchor = [672, 984]
 
+[regions.zoras_ledge]
+name = "the ledge in Zora's Domain"
+place = "overworld 81"
+anchor = [1200, 616]
+
+[regions.falls_foot]
+name = "the shallows under the waterfall"
+place = "overworld 0F"
+anchor = [3680, 544]
+
+[regions.falls_cave]
+name = "the cave behind the waterfall"
+place = "room 0114"
+anchor = [2168, 9152]
+
+[regions.lake_north]
+name = "the lake's north shore"
+place = "overworld 35"
+anchor = [2784, 3080]
+
+[regions.river_mouth]
+name = "the water where the river runs into the lake"
+place = "overworld 35"
+anchor = [3384, 3104]
+
+[regions.river_south]
+name = "the river south of the road to the Eastern Palace"
+place = "overworld 2E"
+anchor = [3384, 3008]
+
+[regions.bridge_moat]
+name = "the water east of the bridge by Link's house"
+place = "overworld 2D"
+anchor = [2920, 2856]
+
+[regions.under_bridge]
+name = "the water under the bridge"
+place = "overworld 80"
+anchor = [464, 128]
+
+[regions.hobo_camp]
+name = "the hobo's camp under the bridge"
+place = "overworld 80"
+anchor = [384, 80]
+
 [regions.moat_east]
 name = "the ground south of the river east of the castle"
 place = "overworld 25"
@@ -814,10 +859,12 @@ place = "overworld 25"
 [regions.house_east]
 name = "the ground east of Link's house"
 place = "overworld 2D"
+anchor = [2576, 2936]
 
 [regions.palace_road]
 name = "the road south of the Eastern Palace"
 place = "overworld 2E"
+anchor = [3088, 2688]
 
 [regions.palace_grounds]
 name = "the grounds of the Eastern Palace"
@@ -2123,6 +2170,162 @@ by = "edge"
 side = "down"
 at = [672, 1000]
 frames = 150
+
+# --- Swimming, with the flippers (issue 91) ---
+# A region in deep water has its anchor there, and Link is only ever passing
+# through: he cannot stop on a pixel, fight or be left standing. What needs the
+# flippers is planned across deep water.
+
+[[edges]]
+from = "zoras_domain"
+to = "zoras_ledge"
+by = "walk"
+needs = ["flippers"]
+frames = 2500
+checked = false
+
+[[edges]]
+from = "zoras_ledge"
+to = "zoras_domain"
+by = "walk"
+needs = ["flippers"]
+frames = 1100
+checked = false
+
+[[edges]]
+from = "falls"
+to = "falls_foot"
+by = "walk"
+needs = ["flippers"]
+frames = 700
+checked = false
+
+[[edges]]
+from = "falls_foot"
+to = "falls"
+by = "walk"
+needs = ["flippers"]
+frames = 800
+checked = false
+
+[[edges]]
+from = "falls_foot"
+to = "falls_cave"
+by = "entrance"
+at = [3680, 528]
+frames = 150
+checked = false
+
+[[edges]]
+from = "falls_cave"
+to = "falls_foot"
+by = "door"
+slot = 1
+frames = 150
+checked = false
+
+[[edges]]
+from = "house_east"
+to = "lake_north"
+by = "edge"
+side = "down"
+at = [2784, 3048]
+frames = 250
+checked = false
+
+[[edges]]
+from = "lake_north"
+to = "house_east"
+by = "edge"
+side = "up"
+at = [2784, 3064]
+frames = 150
+checked = false
+
+[[edges]]
+from = "lake_north"
+to = "river_south"
+by = "edge"
+side = "up"
+at = [3400, 3064]
+needs = ["flippers"]
+frames = 1300
+checked = false
+
+[[edges]]
+from = "river_south"
+to = "river_mouth"
+by = "edge"
+side = "down"
+at = [3400, 3048]
+needs = ["flippers"]
+frames = 700
+checked = false
+
+[[edges]]
+from = "river_mouth"
+to = "lake_north"
+by = "walk"
+needs = ["flippers"]
+frames = 1100
+checked = false
+
+[[edges]]
+from = "river_south"
+to = "bridge_moat"
+by = "edge"
+side = "left"
+at = [3072, 2880]
+needs = ["flippers"]
+frames = 750
+checked = false
+
+[[edges]]
+from = "bridge_moat"
+to = "river_south"
+by = "edge"
+side = "right"
+at = [3056, 2880]
+needs = ["flippers"]
+frames = 400
+checked = false
+
+# The bridge's shadow leads to a place of its own, and nothing in the tiles shows it.
+[[edges]]
+from = "bridge_moat"
+to = "under_bridge"
+by = "passage"
+side = "left"
+at = [2912, 2856]
+needs = ["flippers"]
+frames = 400
+checked = false
+
+[[edges]]
+from = "under_bridge"
+to = "bridge_moat"
+by = "edge"
+side = "right"
+needs = ["flippers"]
+frames = 200
+checked = false
+
+[[edges]]
+from = "under_bridge"
+to = "hobo_camp"
+by = "walk"
+needs = ["flippers"]
+frames = 250
+checked = false
+
+[[edges]]
+from = "hobo_camp"
+to = "bridge_moat"
+by = "edge"
+side = "right"
+needs = ["flippers"]
+frames = 350
+checked = false
 
 # --- East of Link's house (issue 52) ---
 # The castle's grounds have no way east on foot: the moat runs down their east

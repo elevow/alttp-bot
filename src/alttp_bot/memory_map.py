@@ -451,6 +451,13 @@ AREA_X_MASK = _add(
     verified=True,
 )
 
+VIEW_LIMITS: MemoryRange = (0x7E0600, 8)
+"""How far the picture scrolls in the overworld area: its top edge at the least and
+at the most, then its left edge, two bytes each. In the special areas that share
+one map, as the hobo's camp and the Master Sword's grove do (screen 80), they
+say which part of it Link is in."""
+SHARED_SCREEN = 0x80
+
 NO_DUNGEON = 0xFF
 DUNGEON_SEWERS = 0x00
 DUNGEON_HYRULE_CASTLE = 0x02
