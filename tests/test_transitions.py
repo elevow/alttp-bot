@@ -17,6 +17,7 @@ from alttp_bot.transitions import (
     ExitKind,
     find_exits,
     way_back,
+    whirlpool,
 )
 from alttp_bot.world import Clear
 from dumps import OUTSIDE_VALUES, state
@@ -315,6 +316,46 @@ def test_an_exit_in_deep_water_is_swum_to_only_when_the_costs_allow_it() -> None
     assert max(abs(game.px - afloat.spot[0]), abs(game.py - afloat.spot[1])) <= 6
 
 
+class SwimGame(WalkGame):
+    """Water, where Link gathers way slowly and drifts on for some 20 pixels."""
+
+    def __init__(self, start: tuple[int, int], way: tuple[float, float] = (0, 0)) -> None:
+        super().__init__(start=start)
+        self.fx, self.fy = map(float, start)
+        self.way = way
+
+    def step(self, buttons: Button = Button.NONE, frames: int = 1) -> None:
+        for _ in range(frames):
+            super().step(Button.NONE)
+            h = (Button.RIGHT in buttons) - (Button.LEFT in buttons)
+            v = (Button.DOWN in buttons) - (Button.UP in buttons)
+            self.way = (self.way[0] * 0.95 + h * 0.05, self.way[1] * 0.95 + v * 0.05)
+            self.fx, self.fy = self.fx + self.way[0], self.fy + self.way[1]
+            self.px, self.py = round(self.fx), round(self.fy)
+
+
+def test_link_steers_into_a_whirlpool_though_he_drifts() -> None:
+    grid = room_grid(ROOM, bytes([0x08]) * ROOM_TILES**2, bytes([0x1C]) * ROOM_TILES**2)
+    x, y = at(30, 30)
+    pool = (x + 2, y + 14)
+    assert whirlpool(pool, NavGrid(grid).reach((*at(10, 30), 0))) is None  # no way but to swim
+    found = whirlpool(pool, NavGrid(grid, SWIMMING).reach((*at(10, 30), 0)))
+    assert found is not None and (found.spot, found.at) == ((x, y), pool)
+    # He comes at it fast from each side, and has to end up over it and stay there.
+    for way in ((1.0, 0.0), (-1.0, 0.7), (0.0, 1.0), (0.7, -0.7)):
+        game = SwimGame((round(x - 40 * way[0]), round(y - 40 * way[1])), way)
+        crossing = Crossing(found, costs=SWIMMING)
+        # The whirlpool itself is in the boxes to avoid, and does not put him off.
+        own = [(pool[0] - 4, pool[1] - 8, 20, 20)]
+        off = []
+        for _ in range(400):
+            game.step(crossing.update(GameState.read(game), grid, own))
+            if crossing.reason.startswith("going through"):
+                off.append(max(abs(game.px - x), abs(game.py - y)))
+        assert len(off) > 200 and max(off[60:200]) <= 5, way
+    assert way_back(Arrival(found, "overworld 35", state(), 100), [found]) is None
+
+
 def test_a_text_box_is_pressed_past_and_one_that_keeps_coming_back_ends_it() -> None:
     grid, walls = small_room()
     game = WalkGame(walls, start=at(1, 1))
@@ -366,8 +407,10 @@ def test_a_tour_leg_picks_its_exit_by_kind_door_number_or_direction() -> None:
 def test_the_tours_are_ten_exits_or_more_with_stairs_and_a_way_in_from_outdoors() -> None:
     legs = [leg for leg in TOUR if isinstance(leg, Through)]
     assert len(legs) == 12 and len(TOUR) == 14  # and two bushes to clear
-    # Every kind of exit but a passage and the mirror, which only the world graph knows of.
-    assert {leg.kind for leg in legs} == set(ExitKind) - {ExitKind.PASSAGE, ExitKind.MIRROR}
+    # Every kind of exit but a passage, the mirror and a whirlpool, which only the
+    # world graph knows of.
+    unseen = {ExitKind.PASSAGE, ExitKind.MIRROR, ExitKind.WHIRLPOOL}
+    assert {leg.kind for leg in legs} == set(ExitKind) - unseen
     assert len({"room 0104", *(leg.arrives for leg in legs)}) == 8  # places it is in
     assert sum(isinstance(leg, Clear) for leg in TOUR) == 2
     assert SCENARIOS["tour"].state == "links_house"

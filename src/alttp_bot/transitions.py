@@ -43,6 +43,14 @@ _TAP = (2, 6)  # a text box wants A pressed for 2 frames, then let go for 6
 _AFLOAT = 6
 """Pixels off its spot an exit in deep water may be taken from: Link drifts there,
 and to stop him on the pixel took twice as long."""
+_POOL = (-2, -14)
+"""Where Link is over the middle of a whirlpool, from its own position. It has him
+within about 6 pixels of that, each way."""
+_IN_POOL = 2  # pixels off that before he steers back
+_CARRY = 16
+"""Frames ahead he looks when he steers for it. Let go, he drifts on some 20 pixels,
+and without this he swam to and fro across it."""
+_PACE = 4  # frames his speed is measured over
 
 
 class ExitKind(enum.Enum):
@@ -53,6 +61,7 @@ class ExitKind(enum.Enum):
     ENTRANCE = "entrance"  # a doorway outdoors, into a building or cave
     PASSAGE = "passage"  # a place inside an area that leads out of it, as under a bridge
     MIRROR = "mirror"  # the magic mirror, out of the Dark World where Link stands
+    WHIRLPOOL = "whirlpool"  # one that draws Link in and lets him out of its partner
 
 
 @dataclass(frozen=True)
@@ -402,6 +411,35 @@ class Arrival:
         )
 
 
+def whirlpool(at: Point, reach: Reach) -> Exit | None:
+    """The whirlpool at a position, as an exit, if Link can swim to it."""
+    spot = (at[0] + _POOL[0], at[1] + _POOL[1])
+    frames = reach.frames_to(*spot)
+    if frames is None:
+        return None
+    return Exit(ExitKind.WHIRLPOOL, spot, 0, Button.NONE, frames, at)
+
+
+def _over(spot: Point, box: Box) -> bool:
+    """Whether Link's body at a spot is over a box."""
+    x, y, width, height = box
+    return (
+        x < spot[0] + 16 and spot[0] < x + width and y < spot[1] + 24 and spot[1] + 8 < y + height
+    )
+
+
+def toward(here: Point, there: Point, slack: int) -> Button:
+    """The buttons that steer Link to a point, with none for an axis within `slack` of it."""
+    buttons = Button.NONE
+    for off, less, more in (
+        (there[0] - here[0], Button.LEFT, Button.RIGHT),
+        (there[1] - here[1], Button.UP, Button.DOWN),
+    ):
+        if abs(off) > slack:
+            buttons |= more if off > 0 else less
+    return buttons
+
+
 class Crossing:
     """Takes Link through an exit, one frame at a time.
 
@@ -431,6 +469,8 @@ class Crossing:
         self._costs = costs
         self._navigator: Navigator | None = None
         self._leaning = 0
+        self._trail: list[Point] = []
+        """Where Link has been these last few frames, to tell how fast he drifts."""
         self._waiting = 0
         self._steady = 0
         self._taps = 0
@@ -484,6 +524,9 @@ class Crossing:
             self._navigator = Navigator(
                 self.exit.spot, self.exit.layer, _AFLOAT if afloat else 1, costs=self._costs
             )
+        if self.exit.kind is ExitKind.WHIRLPOOL:
+            self._trail = [*self._trail[-_PACE:], (state.link.x, state.link.y)]
+            avoid = [box for box in avoid if not _over(self.exit.spot, box)]
         if not self._navigator.done:
             buttons = self._navigator.update(state, grid, avoid, danger)
             self.reread = self._navigator.reread
@@ -500,6 +543,13 @@ class Crossing:
             # Y, let go between tries: held, it is one press, which a hit may have lost.
             press = state.can_act and self._leaning % _MIRROR_TRY < 2
             return self.exit.button if press else Button.NONE
+        if self.exit.kind is ExitKind.WHIRLPOOL:
+            # Swimming carries him on past it, so he steers for its middle all the
+            # while, from where he would drift to.
+            (x0, y0), (x, y), frames = self._trail[0], self._trail[-1], len(self._trail) - 1
+            carry = _CARRY / frames if frames else 0
+            ahead = (round(x + (x - x0) * carry), round(y + (y - y0) * carry))
+            return toward(ahead, self.exit.spot, _IN_POOL)
         # Held even while the game has hold of Link: a pit draws him in only as
         # long as he keeps walking into it.
         return self.exit.button
@@ -571,9 +621,9 @@ def way_back(arrival: Arrival, exits: Sequence[Exit]) -> Exit | None:
     """The exit that leads back the way Link came: the nearest one facing the other way.
 
     This is a guess from where Link is standing. It is right for a door, a
-    doorway or an edge he has just come through, and there is none for a hole.
+    doorway or an edge he has just come through, and there is none for a hole or a whirlpool.
     """
-    if arrival.exit.kind is ExitKind.HOLE:
+    if arrival.exit.kind in (ExitKind.HOLE, ExitKind.WHIRLPOOL):
         return None
     back = {value: BUTTON[OPPOSITE[key]] for key, value in BUTTON.items()}[arrival.exit.button]
     if arrival.exit.kind is ExitKind.ENTRANCE:
@@ -595,4 +645,5 @@ __all__ = [
     "survey",
     "take",
     "way_back",
+    "whirlpool",
 ]

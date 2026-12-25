@@ -191,7 +191,7 @@ It loads savestates, so it is a [testing tool](scenarios.md) and no part of play
 
 ## What is in the graph
 
-The file has 166 regions in 104 rooms and areas, and 320 edges. It is in two parts.
+The file has 172 regions in 104 rooms and areas, and 342 edges. It is in two parts.
 
 **Walked: 31 regions and 55 edges.** Link's house and the fields by it, the four regions round the castle, the secret passage, the castle's ground floor, its upper floor, the throne room, the castle dungeon down to Zelda's cell, and the sewers out to the sanctuary. The validator passes the first 33. The dungeon's 14 were walked by the [rescue](castle.md), and the sewers' 8 by the [escape](castle.md#out-to-the-sanctuary), one room at a time and then end to end; they are marked `checked` from that.
 
@@ -233,6 +233,14 @@ On seed Rv2lBbp2Gl, started at the old man's home with the glove, the lamp, the 
 Not mapped: Mimic Cave, whose ledge is reached only with the mirror from Turtle Rock's ledge in the Dark World (issue 81), and Floating Island, which takes the Titan's Mitt and the east of the Dark World (issue 74).
 
 The bot does not play the flute to fly, so a seed that gives the flute and no glove or lamp leaves the mountain shut.
+
+**Whirlpools, with the flippers,** 6 regions and 22 edges, none walked by the validator. Each lets Link out of its partner, and works both ways. The pairs are from a table in the ROM (`$16A5C` and `$1685B`), and were swum in the game:
+
+- the lake, south of the island where the Ice Palace stands in the Dark World, and the water below the waterfall, near Zora's Domain;
+- the river below the witch's hut, and the pond north-west of the dam, which is a short walk from Link's house;
+- the pond west of the sanctuary, and the water south-east of the lake.
+
+The fourth pair is in the Dark World and is not in the graph. `test_link_goes_by_each_whirlpool_both_ways` in `tests/test_light_world_live.py` takes all three both ways.
 
 ## What has not been checked, and what is missing
 

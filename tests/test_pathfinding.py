@@ -648,6 +648,14 @@ def test_sprite_boxes_leave_out_pickups_and_the_dead() -> None:
     assert box == (x - 2, y - 2, width + 4, height + 4)
 
 
+def test_a_whirlpool_is_kept_clear_of_by_more_than_the_ground_it_draws_link_in_from() -> None:
+    # Measured in the game: with Link from 8 to its left to 4 right, and 20 to 8 above.
+    game = state({**HOUSE_VALUES, **sprite(0, 0xBA, 1200, 400, shape=0)})
+    x, y, width, height = sprite_boxes(game, margin=0)[-1]
+    clear_x, clear_y = (x - 16, x + width), (y - 24, y + height - 8)  # where his body misses it
+    assert clear_x == (1200 - 18, 1200 + 14) and clear_y == (400 - 30, 400 + 2)
+
+
 def test_the_lumberjacks_are_kept_clear_of_where_they_stop_link_not_only_their_hitbox() -> None:
     # As measured in their clearing: the sprite at (1224, 304), and Link's body
     # stopped from 1190 to 1273 across and from 310 to 332 down.

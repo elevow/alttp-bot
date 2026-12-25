@@ -30,6 +30,7 @@ if arrival.arrived:
 | `ENTRANCE` | A doorway outdoors, into a building or cave | A table in the ROM. See [below](#doorways-outdoors) |
 | `PASSAGE` | A place inside an area that leads out of it, as the water under the bridge by Link's house does | Nothing in the tiles shows it, so it is not found: the [world graph](world.md) says where it is and which way Link goes |
 | `MIRROR` | The magic mirror, used in the Dark World | As for a passage: the world graph says where Link stands. He presses Y there, with the mirror on it, and again a second later if a hit lost the press |
+| `WHIRLPOOL` | A whirlpool, which lets Link out of its partner on another screen | Not found either: the [world graph](world.md) says where it is. It draws him in only from about 12 pixels square, and swimming carries him past, so `Crossing` steers for its middle, allowing for his drift, until it has him. Any other whirlpool is [steered round](pathfinding.md) |
 
 An `Exit` has:
 
