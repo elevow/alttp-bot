@@ -219,6 +219,8 @@ The file has 151 regions in 98 rooms and areas, and 288 edges. It is in two part
 - *The mountain:* everything below the Tower of Hera is one region. Its ladders and ledges are walked. From it lead the old man's home and the cave in Spectacle Rock, whose top room is up a staircase.
 - *Spectacle Rock and the Tower of Hera:* a warp tile below the rock leads to the Dark World, where Link, with no moon pearl, is a rabbit but can walk and use the mirror. An edge `by = "mirror"` says where he stands to use it, and Link puts the mirror on Y by himself. That brings him out on top of Spectacle Rock, from where he walks to the ground before the tower and into its first room, which is as far as the graph goes.
 
+On seed Rv2lBbp2Gl, with the glove, the lamp, the mirror and five hearts written into memory, the collect loop had all three checks there in 10 runs of 10, each what the spoiler log says. Link died once in three of them, to boulders and deadrocks, and went on from where the game put him. The boulders cost him most on the ladders, where he cannot step aside.
+
 East of the broken bridge, which takes the hookshot, nothing is mapped. The bot does not play the flute to fly, so a seed that gives the flute and no glove or lamp leaves the mountain shut.
 
 ## What has not been checked, and what is missing
