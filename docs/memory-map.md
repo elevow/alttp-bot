@@ -129,6 +129,7 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `sprite_facing` | `$7E0DE0` | 16 x 1 | For a guard, an archer or a trooper, the way it faces: 0 right, 1 left, 2 down, 3 up | `SPR0MISCD` | yes |
 | `sprite_timer` | `$7E0DF0` | 16 x 1 | Counts down to the end of the step each sprite is on | `SPR0TIMERA` | yes |
 | `sprite_kind` | `$7E0E20` | 16 x 1 | What each sprite is | `SPR0ID` | yes |
+| `sprite_harmless` | `$7E0E40` | 16 x 1 | Properties of each sprite; while the 0x80 bit is set its touch does no harm, as a deadrock's that a hit has turned to stone | `-` | no |
 | `sprite_health` | `$7E0E50` | 16 x 1 | Each sprite's health | `SPR0HP` | yes |
 | `sprite_guard` | `$7E0E60` | 16 x 1 | Properties of each sprite; while the 0x40 bit is set nothing hurts it, as a shut-eyed eyegore | `SPR0PROPA` | no |
 | `sprite_recoil` | `$7E0EA0` | 16 x 1 | Counts down while each sprite is knocked back | `SPR0KNBTM` | yes |

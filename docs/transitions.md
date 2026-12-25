@@ -29,12 +29,13 @@ if arrival.arrived:
 | `EDGE` | The edge of an overworld area, or of a room where a passage runs on into the next with no door | Each unbroken stretch of an area's edge that Link can walk to. Rock or water that splits an edge makes two exits. Indoors only the outermost line counts, and not where a doorway's tiles are, since the room's doors cover those |
 | `ENTRANCE` | A doorway outdoors, into a building or cave | A table in the ROM. See [below](#doorways-outdoors) |
 | `PASSAGE` | A place inside an area that leads out of it, as the water under the bridge by Link's house does | Nothing in the tiles shows it, so it is not found: the [world graph](world.md) says where it is and which way Link goes |
+| `MIRROR` | The magic mirror, used in the Dark World | As for a passage: the world graph says where Link stands. He presses Y there, with the mirror on it, and again a second later if a hit lost the press |
 
 An `Exit` has:
 
 | Field | Meaning |
 |---|---|
-| `kind` | One of the six |
+| `kind` | One of the seven |
 | `spot`, `layer` | Where Link stands to use it |
 | `button` | The direction to walk from the spot to go through |
 | `frames` | About how long the walk to the spot takes |

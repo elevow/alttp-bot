@@ -510,6 +510,10 @@ class Continue:
 
 _THINK = 15  # frames between looks at whether an enemy is in the way
 _WAIT_CLEAR = 600  # frames to wait for an enemy that cannot be fought to move out of the way
+_WAIT_NEAR = 48
+"""Pixels off an enemy that cannot be fought is waited for from. Those that roam, as
+the deadrocks of Death Mountain do, have mostly gone by when Link gets there."""
+_GOT_ON = 64  # pixels from where Link last waited that make the next wait a new one
 
 
 class Careful:
@@ -564,6 +568,7 @@ class Careful:
         self._forager: Forager | None = None
         self._retreat: Retreat | None = None
         self._waited = 0
+        self._waited_at: Point | None = None
         self._spent = False
         self._kinds: dict[int, int] = {}
 
@@ -656,6 +661,10 @@ class Careful:
                 self._retreat = None
                 return Button.NONE
             if choice is Choice.RETREAT and threat is not None:
+                x, y = state.link.x, state.link.y
+                last = self._waited_at
+                if last is None or max(abs(x - last[0]), abs(y - last[1])) > _GOT_ON:
+                    self._waited, self._waited_at = 0, (x, y)
                 if self._retreat is None:
                     self._retreat = Retreat(self.wary)
                     self._note(choice, f"the {threat.name} is in the way and cannot be fought")
@@ -690,7 +699,13 @@ class Careful:
         link = state.link
         in_way = None
         standing = [
-            threat for threat in self.wary.threats if self._kinds.get(threat.slot) not in HOARDERS
+            threat
+            for threat in self.wary.threats
+            if self._kinds.get(threat.slot) not in HOARDERS
+            and (
+                (self.fight and self._kinds.get(threat.slot) in self.fightable)
+                or gap(body(link.x, link.y), threat.box) <= _WAIT_NEAR
+            )
         ]
         if standing:
             in_way = blocker(grid, link, self.exit.spot, self.exit.layer, standing)

@@ -32,6 +32,7 @@ from alttp_bot.goals import (
     buy_bombs,
     clear_room,
     dig_up,
+    escort,
     go_to,
     lift_pot,
     open_chest,
@@ -178,6 +179,8 @@ class Check:
     boss: bool = False
     """Beat the boss in the room, and take what it leaves and the prize (#30)."""
 
+    escort: str | None = None
+    """Bring `person` from here home, to this region: the old man of the dark cave."""
     dig: bool = False
     """Dig with the shovel, standing at `stands` and facing `faces`."""
 
@@ -201,6 +204,10 @@ class Check:
             return buy_bombs(graph, self.region)
         if self.boss:
             return beat_boss(graph, self.region)
+        if self.escort is not None:
+            assert self.person is not None
+            follower = mm.FOLLOWS_AS[self.person]
+            return escort(graph, self.region, self.person, follower, self.escort)
         if self.go:
             region = self.region
             return Goal(
@@ -298,6 +305,7 @@ class Noting(Task):
         self._showing = showing
         buttons = self.task.update(look)
         self.reason, self.have = self.task.reason, self.task.have
+        self.yields = self.task.yields
         if self.task.done:
             self.done, self.problem = True, self.task.problem
             if self.problem is None:

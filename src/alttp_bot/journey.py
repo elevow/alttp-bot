@@ -19,7 +19,7 @@ from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import GameState, Screen, Sprite
 from alttp_bot.interact import Action, Gate, Shift, Unlock
-from alttp_bot.items import Bomb, Bonk, BreakWall, Cast, Cloak, Hop, cannot_use
+from alttp_bot.items import Bomb, Bonk, BreakWall, Cast, Cloak, Equip, Hop, cannot_use
 from alttp_bot.movement import BUTTON, VECTOR, Outcome, Point, Turner
 from alttp_bot.pathfinding import (
     SWIMMING,
@@ -57,6 +57,7 @@ from alttp_bot.world import (
     Clear,
     Cloaking,
     Edge,
+    Equipping,
     Fighting,
     Hopping,
     Need,
@@ -341,15 +342,17 @@ class Bomber:
 
 
 class Conjurer:
-    """Puts the cape on, or uses a medallion, before an edge."""
+    """Puts the cape on, uses a medallion, or puts an item on Y, before an edge."""
 
-    def __init__(self, step: Cloaking | Casting, state: GameState) -> None:
+    def __init__(self, step: Cloaking | Casting | Equipping, state: GameState) -> None:
         self.problem: str | None = None
         self.reason = step_text(step)
         self.reread = False
         self.action: Action | None
         if isinstance(step, Cloaking):
             self.action = Cloak(step.at)
+        elif isinstance(step, Equipping):
+            self.action = Equip(step.item)
         else:
             usable = [each for each in step.medallions if cannot_use(state, each) is None]
             if usable and state.inventory.has("sword"):
@@ -993,6 +996,8 @@ class Traveller:
                 return self._fail(f"needs {needs}, which Link does not have")
             self.watchdog = Watchdog(str(edge), _BUDGET[0] * edge.frames + _BUDGET[1])
             self._clears = list(edge.first)
+            if edge.kind is ExitKind.MIRROR:
+                self._clears.append(Equipping("mirror"))
             self._costs = self._over(state, grid, edge)
             if edge.kind is None and target.anchor is not None:
                 # A walk whose way is already open needs nothing cleared.
@@ -1085,7 +1090,7 @@ class Traveller:
                 self._clearing = Bomber(first, opened)
                 self.target = first.at
                 return Button.NONE
-            if isinstance(first, Cloaking | Casting):
+            if isinstance(first, Cloaking | Casting | Equipping):
                 self._clearing = Conjurer(first, state)
                 return Button.NONE
             if isinstance(first, Fighting):
@@ -1134,7 +1139,7 @@ class Traveller:
             return self._approaching(state, grid)
         reach = self._reach(state, grid)
         room = read_room(emulator, state, grid) if state.is_indoors else None
-        if edge.kind is ExitKind.PASSAGE:
+        if edge.kind in (ExitKind.PASSAGE, ExitKind.MIRROR):
             exit_ = passage(edge, reach)
         else:
             exit_ = edge.choose(find_exits(reach, state, room, self.entrances))
@@ -1162,13 +1167,15 @@ class Traveller:
 
 
 def passage(edge: Edge, reach: Reach) -> Exit | None:
-    """The exit of an edge by a passage: nothing in the tiles shows it, so the edge
-    says where Link goes and which way he goes on from there."""
-    assert edge.at is not None and edge.side is not None
+    """The exit of an edge by a passage or the mirror: nothing in the tiles shows it,
+    so the edge says where Link goes and which way he goes on from there. With the
+    mirror he goes nowhere, and presses Y."""
+    button = Button.Y if edge.kind is ExitKind.MIRROR else edge.side
+    assert edge.at is not None and edge.kind is not None and button is not None
     frames = reach.frames_to(*edge.at)
     if frames is None:
         return None
-    return Exit(ExitKind.PASSAGE, edge.at, 0, edge.side, frames, edge.at)
+    return Exit(edge.kind, edge.at, 0, button, frames, edge.at)
 
 
 def shut_shutter(room: RoomObjects | None, edge: Edge) -> Door | None:

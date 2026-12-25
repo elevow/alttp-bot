@@ -92,7 +92,7 @@ frames = 500
 | Field | Meaning |
 |---|---|
 | `to` | The region Link starts in |
-| `start` | The line to choose when the game asks where to start: 0 is Link's house, 1 the sanctuary |
+| `start` | The line to choose when the game asks where to start: 0 is Link's house, 1 the sanctuary, 2 the mountain cave, which is the old man's home and is offered once he has been brought there (`old_man_rescued`) |
 | `needs`, `frames`, `checked`, `note` | As for an edge |
 
 `route` can take one from any region but the one it goes to, as an edge `by = "quit"` with its `start` as the slot. The game asks where to start only once Zelda is in the sanctuary. Before that it starts Link in his uncle's passage, or with Zelda following, where he was, so both restarts need `zelda_rescued`. Someone following Link would be lost or moved, so they need `no_follower` too. On the real game it took about 500 frames from Select to Link back in control, with his health made up to three hearts: less than the walk home from anywhere but the yard. A restart Link cannot take is never given as what shuts a way in a `Blocked`.
@@ -191,7 +191,7 @@ It loads savestates, so it is a [testing tool](scenarios.md) and no part of play
 
 ## What is in the graph
 
-The file has 140 regions in 90 rooms and areas, and 268 edges. It is in two parts.
+The file has 151 regions in 98 rooms and areas, and 288 edges. It is in two parts.
 
 **Walked: 31 regions and 55 edges.** Link's house and the fields by it, the four regions round the castle, the secret passage, the castle's ground floor, its upper floor, the throne room, the castle dungeon down to Zelda's cell, and the sewers out to the sanctuary. The validator passes the first 33. The dungeon's 14 were walked by the [rescue](castle.md), and the sewers' 8 by the [escape](castle.md#out-to-the-sanctuary), one room at a time and then end to end; they are marked `checked` from that.
 
@@ -212,6 +212,14 @@ The file has 140 regions in 90 rooms and areas, and 268 edges. It is in two part
 - *The hobo:* from the ground east of Link's house down to the lake's north shore on foot. From there Link swims to the river's mouth and up it, west into the water round the bridge, and left under the bridge. That last is a [passage](transitions.md#the-ways-out): nothing in the tiles shows it. The camp is a part of overworld 80, which it shares with the Master Sword's grove, so only [the part in view](tiles.md) is read. He swims out to the right, and back the same way: down the river, round to the north shore and up on foot.
 
 `tests/test_light_world_live.py` makes the checks, but for the waterfall's, whose chests are only on a seed: `test_with_the_flippers_the_four_places_across_deep_water_are_collected` in `tests/test_randomizer_live.py` has the collect loop make all four.
+
+**Death Mountain, west of the broken bridge** (issue 66), 11 regions and 20 edges, none walked by the validator:
+
+- *The way up:* a big rock, lifted with the glove, stands before a cave west of the sanctuary. The cave is two dark rooms, which want the lamp, and comes out on the mountain. The old man is lost in the first room.
+- *The mountain:* everything below the Tower of Hera is one region. Its ladders and ledges are walked. From it lead the old man's home and the cave in Spectacle Rock, whose top room is up a staircase.
+- *Spectacle Rock and the Tower of Hera:* a warp tile below the rock leads to the Dark World, where Link, with no moon pearl, is a rabbit but can walk and use the mirror. An edge `by = "mirror"` says where he stands to use it, and Link puts the mirror on Y by himself. That brings him out on top of Spectacle Rock, from where he walks to the ground before the tower and into its first room, which is as far as the graph goes.
+
+East of the broken bridge, which takes the hookshot, nothing is mapped. The bot does not play the flute to fly, so a seed that gives the flute and no glove or lamp leaves the mountain shut.
 
 ## What has not been checked, and what is missing
 

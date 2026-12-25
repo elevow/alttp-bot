@@ -42,7 +42,7 @@ Each place has:
 | kind | how | the bot can |
 | --- | --- | --- |
 | `chest`, `big_chest` | open it, a big one with the dungeon's big key: `Check(region, chest=slot)`, with `open_chest` | yes |
-| `npc` | talk to whoever is there: `Check(region)`, with `talk_to`; or to one `person`, walked toward where they `stand` | yes |
+| `npc` | talk to whoever is there: `Check(region)`, with `talk_to`; or to one `person`, walked toward where they `stand`; or `escort` them home to another region, with `escort`, as the old man of Death Mountain | yes |
 | `boss` | beat the boss and pick up the heart it leaves | the Armos Knights only ([bosses](bosses.md)) |
 | `standing` | walk onto it: `Check(region, pick=True)`, with `pick_up` | yes |
 | `dash` | run into it with the boots | not yet |

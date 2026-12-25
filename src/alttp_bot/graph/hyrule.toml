@@ -27,6 +27,12 @@ start = 1
 needs = ["zelda_rescued", "no_follower"]
 frames = 500
 
+[[restarts]]
+to = "old_man_home"
+start = 2
+needs = ["zelda_rescued", "no_follower", "old_man_rescued"]
+frames = 500
+
 # =====================================================================================
 # Part 1. Walked by the validator.
 # =====================================================================================
@@ -597,6 +603,56 @@ anchor = [1504, 1240]
 name = "the ground north of the pond, below the mountain"
 place = "overworld 0A"
 anchor = [1424, 984]
+
+[regions.mountain_mouth]
+name = "the ledge before the cave up the mountain"
+place = "overworld 0A"
+anchor = [1448, 720]
+
+[regions.old_man_cave]
+name = "the cave where the old man is lost"
+place = "room 00F0"
+
+[regions.old_man_passage]
+name = "the cave up to the mountain"
+place = "room 00F1"
+
+[regions.mountain]
+name = "Death Mountain, below the Tower of Hera"
+place = "overworld 03"
+anchor = [1656, 776]
+
+[regions.old_man_home]
+name = "the old man's home"
+place = "room 00E4"
+
+[regions.spectacle_cave_foot]
+name = "the foot of the cave in Spectacle Rock"
+place = "room 00FA"
+
+[regions.spectacle_cave]
+name = "the top of the cave in Spectacle Rock"
+place = "room 00EA"
+
+[regions.dark_mountain]
+name = "the Dark World's mountain, below Ganon's Tower"
+place = "overworld 43"
+anchor = [2304, 384]
+
+[regions.spectacle_rock]
+name = "the top of Spectacle Rock"
+place = "overworld 03"
+anchor = [1984, 336]
+
+[regions.hera_grounds]
+name = "the ground before the Tower of Hera"
+place = "overworld 03"
+anchor = [2200, 208]
+
+[regions.hera_entrance]
+name = "the entrance of the Tower of Hera"
+place = "room 0077"
+dungeon = 20
 
 [regions.lumberjacks]
 name = "the lumberjacks' clearing"
@@ -2170,6 +2226,176 @@ by = "edge"
 side = "down"
 at = [672, 1000]
 frames = 150
+
+# --- Death Mountain, west of the broken bridge (issue 66) ---
+# Everything on the mountain below the Tower of Hera is one piece of ground: its
+# ladders and ledges are walked. The logic asks for the lamp in the dark caves.
+
+[[edges]]
+from = "mountain_foot"
+to = "mountain_mouth"
+by = "walk"
+first = [{ lift = [1408, 736] }]
+needs = ["gloves"]
+frames = 400
+checked = false
+
+[[edges]]
+from = "mountain_mouth"
+to = "mountain_foot"
+by = "walk"
+first = [{ lift = [1424, 736] }]
+needs = ["gloves"]
+frames = 400
+checked = false
+
+[[edges]]
+from = "mountain_mouth"
+to = "old_man_cave"
+by = "entrance"
+at = [1440, 704]
+needs = ["lamp"]
+frames = 150
+checked = false
+
+[[edges]]
+from = "old_man_cave"
+to = "mountain_mouth"
+by = "door"
+slot = 0
+frames = 600
+checked = false
+
+[[edges]]
+from = "old_man_cave"
+to = "old_man_passage"
+by = "door"
+slot = 1
+needs = ["lamp"]
+frames = 600
+checked = false
+
+[[edges]]
+from = "old_man_passage"
+to = "old_man_cave"
+by = "door"
+slot = 1
+needs = ["lamp"]
+frames = 700
+checked = false
+
+[[edges]]
+from = "old_man_passage"
+to = "mountain"
+by = "door"
+slot = 0
+frames = 700
+checked = false
+
+[[edges]]
+from = "mountain"
+to = "old_man_passage"
+by = "entrance"
+at = [1648, 752]
+needs = ["lamp"]
+frames = 700
+checked = false
+
+[[edges]]
+from = "mountain"
+to = "old_man_home"
+by = "entrance"
+at = [1824, 944]
+frames = 500
+checked = false
+
+[[edges]]
+from = "old_man_home"
+to = "mountain"
+by = "door"
+slot = 0
+frames = 200
+checked = false
+
+[[edges]]
+from = "mountain"
+to = "spectacle_cave_foot"
+by = "entrance"
+at = [1984, 576]
+frames = 1900
+checked = false
+
+[[edges]]
+from = "spectacle_cave_foot"
+to = "mountain"
+by = "door"
+slot = 0
+frames = 400
+checked = false
+
+[[edges]]
+from = "spectacle_cave_foot"
+to = "spectacle_cave"
+by = "stairs"
+side = "up"
+frames = 600
+checked = false
+
+[[edges]]
+from = "spectacle_cave"
+to = "spectacle_cave_foot"
+by = "stairs"
+side = "up"
+frames = 400
+checked = false
+
+[[edges]]
+from = "mountain"
+to = "dark_mountain"
+by = "passage"
+side = "up"
+at = [2304, 392]
+frames = 2100
+checked = false
+
+[[edges]]
+from = "dark_mountain"
+to = "spectacle_rock"
+by = "mirror"
+at = [1984, 336]
+needs = ["mirror"]
+frames = 700
+checked = false
+
+[[edges]]
+from = "spectacle_rock"
+to = "hera_grounds"
+by = "walk"
+frames = 500
+checked = false
+
+[[edges]]
+from = "hera_grounds"
+to = "mountain"
+by = "walk"
+frames = 1200
+checked = false
+
+[[edges]]
+from = "hera_grounds"
+to = "hera_entrance"
+by = "entrance"
+at = [2288, 112]
+frames = 300
+checked = false
+
+[[edges]]
+from = "hera_entrance"
+to = "hera_grounds"
+by = "door"
+side = "down"
+frames = 200
+checked = false
 
 # --- Swimming, with the flippers (issue 91) ---
 # A region in deep water has its anchor there, and Link is only ever passing

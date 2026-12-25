@@ -14,7 +14,7 @@ arrival, careful = take_carefully(emulator, exit_, tiles)
 
 `threats(state, tracker)` lists the hostile [sprites](sprites.md) on Link's layer, each with the motion a `SpriteTracker` measured for it. A `Threat` has a hitbox, a speed right and down, and `at(frames)`: where its hitbox will be if it keeps going as it has.
 
-A threat is `charging` if it is a thrown thing or moves at 1.25 pixels a frame or more. Thrown things are a short list of sprite kinds that fly straight: arrows, octorok stones, cannonballs and a few bosses' shots.
+A threat is `charging` if it is a thrown thing or moves at 1.25 pixels a frame or more. Thrown things are a short list of sprite kinds that fly straight: arrows, octorok stones, cannonballs, the boulders of Death Mountain and a few bosses' shots.
 
 **Probes are not threats.** A guard sends out unseen sprites to look for Link. The game gives them a guard's kind, so they used to read as extra guards that came and went. `sprite.probe` tells them apart, from a byte the game sets for them alone. A probe is named "guard's probe", counts as neutral, and is left out of `state.enemies` and of the boxes a walk avoids.
 
@@ -41,7 +41,7 @@ A plan is too slow for something about to touch Link. `dodge(state, grid, threat
 
 ## Fight, or go round
 
-`blocker(grid, link, goal, goal_layer, threats)` plans the way twice: as if no enemy were there, and with each enemy solid and 6 pixels bigger all round. If the second way does not exist, or takes over half as long again and 150 frames more, the first enemy on the first way is in the way. The hoarders (`HOARDERS`), which hide under a bush or a rock and come out only when it is lifted, are in nobody's way: Link stood still for one west of the dam.
+`blocker(grid, link, goal, goal_layer, threats)` plans the way twice: as if no enemy were there, and with each enemy solid and 6 pixels bigger all round. If the second way does not exist, or takes over half as long again and 150 frames more, the first enemy on the first way is in the way. The hoarders (`HOARDERS`), which hide under a bush or a rock and come out only when it is lifted, are in nobody's way: Link stood still for one west of the dam. An enemy that cannot be fought counts only within 48 pixels: those that roam have mostly gone by when Link gets there. And the 600 frames he waits for one start again once he has got on 64 pixels from where he last waited.
 
 `choose` is the policy:
 
@@ -54,7 +54,7 @@ A plan is too slow for something about to touch Link. `dodge(state, grid, threat
 
 Health is **low** at a heart and a half or less, or at a third of all Link can have, whichever is more.
 
-The enemies the fighter **knows** are those the [tactics table](tactics.md) gives the sword for: soldiers, archers, the ball-and-chain trooper, rats, bats, snakes, stalfos, popos, octoroks and green eyegores. Anything else is never attacked: a buzzblob, an anti-fairy or a red eyegore in the only way is waited out. The fight itself is the table's too, so an archer's arrows are taken on the shield and a trooper's ball is stood off from.
+The enemies the fighter **knows** are those the [tactics table](tactics.md) gives the sword for: soldiers, archers, the ball-and-chain trooper, rats, bats, snakes, stalfos, popos, octoroks, green eyegores and deadrocks. Anything else is never attacked: a buzzblob, an anti-fairy or a red eyegore in the only way is waited out. The fight itself is the table's too, so an archer's arrows are taken on the shield and a trooper's ball is stood off from.
 
 ## Getting health back
 
@@ -131,7 +131,7 @@ All 120 crossings arrived.
 
 - **The hall was no test of avoidance.** The plain walk already crossed it untouched, because the room is wide. The crossing does what the issue asked, but the danger field made no measurable difference there. The west room, where it mattered, was won by fighting and not by avoiding.
 - **In the courtyard, careful was no better than plain.** 0.10 hearts against 0.07 is within the noise of 20 runs.
-- **No thrown thing has been dodged in the game.** None of the savestates has an enemy that shoots. Dodging arrows is tested on the made-up game only, and so is the list of which sprites count as thrown.
+- **Thrown things have hardly been dodged in the game.** The boulders of Death Mountain have (issue 66), and still cost Link a heart or so a walk. None of the savestates has an enemy that shoots. Dodging arrows is tested on the made-up game only, and so is the list of which sprites count as thrown.
 - **Getting clear loses health.** Against two guards that charge in a closed room, it cost most of a heart in 15 seconds, and 6 of 20 died. It buys time. It is not a way to wait for ever.
 - **Low health was set by the test, not earned.** Poking memory is for tests only. The one scenario with naturally low health, `recover_on_the_way`, starts from a savestate with a heart and a half.
 - **Bushes are not searched for hearts.** Only hearts on the floor and pots. Lifting and cutting bushes is now a [single action](interact.md), but the forager does not use it. Enemies' drops are picked up if they happen to lie there.

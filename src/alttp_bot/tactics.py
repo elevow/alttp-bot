@@ -119,6 +119,14 @@ TACTICS: tuple[Tactic, ...] = (
         Angle.IN_LINE,
         "Three arrows. Seventeen swings of the sword did nothing.",
     ),
+    Tactic(
+        "deadrock",
+        (0x27,),
+        _SWORD,
+        Angle.ANY,
+        "It cannot be killed. One hit turns it to stone for some 500 frames: it stands "
+        "still, and its touch, which costs a heart, does no harm.",
+    ),
     Tactic("rolling cannonball", (0x50,), (), None, "It cannot be hurt. Keep out of its lane."),
     Tactic("octorok", (0x08, 0x0A), _SWORD, Angle.ANY, "One hit."),
     Tactic(

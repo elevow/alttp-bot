@@ -130,6 +130,9 @@ class Location:
     faces: str | None = None
     """For someone who speaks only from one side, the way Link faces to talk to
     them: up, down, left or right."""
+    escort: str | None = None
+    """For someone who gives what they have once they are brought home, the region
+    that is: the old man of the dark cave."""
     price: int = 0
     """The rupees it costs, for something bought."""
     first: tuple[Step, ...] = ()
@@ -143,7 +146,13 @@ class Location:
         if self.kind in ("chest", "big_chest"):
             return Check(self.region, chest=self.chest, first=self.first)
         if self.kind == "npc":
-            return Check(self.region, person=self.person, stands=self.stands, faces=self.faces)
+            return Check(
+                self.region,
+                person=self.person,
+                stands=self.stands,
+                faces=self.faces,
+                escort=self.escort,
+            )
         if self.kind == "standing":
             return Check(self.region, pick=True)
         if self.kind == "boss":
@@ -186,6 +195,7 @@ _FIELDS = {
     "person",
     "stands",
     "faces",
+    "escort",
     "price",
     "first",
 }
@@ -225,6 +235,7 @@ def parse_locations(text: str) -> tuple[Location, ...]:
             person=entry.get("person"),
             stands=tuple(entry["stands"]) if "stands" in entry else None,
             faces=entry.get("faces"),
+            escort=entry.get("escort"),
             price=entry.get("price", 0),
             first=first,
         )
@@ -240,6 +251,8 @@ def parse_locations(text: str) -> tuple[Location, ...]:
             raise LocationError(f"{where}: somewhere to dig needs where Link stands and faces")
         if location.person is not None and location.kind != "npc":
             raise LocationError(f"{where}: only someone to talk to has a person")
+        if location.escort is not None and location.person not in mm.FOLLOWS_AS:
+            raise LocationError(f"{where}: only a person who can follow Link is brought home")
         if location.stands is not None and (
             (location.person is None and not digs) or len(location.stands) != 2
         ):

@@ -325,6 +325,51 @@ def test_with_the_flippers_the_four_places_across_deep_water_are_collected(
     assert home.problem is None and not GameState.read(emulator).link.swimming, home.log
 
 
+MOUNTAIN = ("Old Man", "Spectacle Rock Cave", "Spectacle Rock")
+"""The checks on Death Mountain west of the broken bridge."""
+
+MOUNTAIN_SEED = next((seed for seed in SEEDS if _code(seed) == "Rv2lBbp2Gl"), None)
+"""A seed that has the glove, the lamp and the mirror early, so that the mountain
+opens there as soon as it can on any."""
+
+
+@pytest.mark.skipif(MOUNTAIN_SEED is None, reason="no seed Rv2lBbp2Gl in the seeds folder")
+def test_death_mountain_is_climbed_and_its_three_checks_collected(
+    escaped: Callable[[Path], BizHawkEmulator],
+) -> None:
+    """Issue 66: the collect loop brings the old man home, and takes what is in the
+    cave in Spectacle Rock and on top of it, by the Dark World and the mirror. Then
+    a file can be started at the old man's home."""
+    seed = MOUNTAIN_SEED
+    assert seed is not None
+    emulator = escaped(seed)
+    kit = _kit(seed)
+    graph = kit.graph
+    assert graph is not None
+    # Test only: what the seed gives by then, written into memory, with five hearts.
+    for name, count in {"gloves": 1, "lamp": 1, "mirror": 2}.items():
+        emulator.poke(mm.ENTRIES[name].address, bytes([count]))
+    emulator.poke(mm.MAGIC.address, bytes([128]))
+    for entry in (mm.MAX_HEALTH, mm.HEALTH):
+        emulator.poke(entry.address, bytes([40]))
+    step(emulator)
+    locations = by_name(load_locations())
+    places = {name: locations[name] for name in MOUNTAIN}
+    start = (*START, "ProgressiveGlove", "Lamp", "MagicMirror")
+    targets = place_targets(places.values())
+    work = Collecting(load_logic(), graph, targets, places, Progress("seed"), start=start)
+    executor = pursue(emulator, Executor(collect(work), kit))
+    assert executor.problem is None, executor.log
+    assert [name for name in places if not places[name].collected(emulator)] == []
+    if spoiler_for(seed).is_file():
+        placement = read_seed(spoiler_for(seed), load_logic()).placement
+        for name, got in work.progress.seen.items():
+            assert ITEM_IDS[got] in ids_of(placement[name]), (name, got, placement[name])
+    cave = pursue(emulator, Executor(go_to(graph, "old_man_home"), kit))
+    assert cave.problem is None, cave.log
+    assert cave.frames < 1500 and GameState.read(emulator).location.name == "room 00E4"
+
+
 SWUM = ("Zora's Ledge", "Waterfall Fairy - Left", "Waterfall Fairy - Right", "Hobo")
 """The checks across deep water."""
 

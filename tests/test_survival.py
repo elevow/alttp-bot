@@ -475,3 +475,18 @@ def test_a_hoarder_under_a_bush_is_in_nobodys_way() -> None:
         careful = Careful(way_out(at(22, 1)))
         play(game, careful, grid, 60)
         assert careful.log == [], kind
+
+
+def test_an_enemy_that_cannot_be_fought_is_waited_for_only_once_it_is_near() -> None:
+    """Issue 66: deadrocks roam Death Mountain, and one far down the way has
+    mostly gone by when Link gets there."""
+    grid = room(CORRIDOR)
+    walls = walls_of(grid, NavGrid(grid))
+    middle = at(12, 1)
+    enemy = Enemy(0, middle[0], middle[1] + 8, speed=0, kind=BUZZBLOB)
+    game = FightGame([enemy], walls, at(1, 1))
+    careful = Careful(way_out(at(22, 1)))
+    play(game, careful, grid, 20)
+    assert careful.log == []  # some 90 pixels off: walked toward
+    play(game, careful, grid, 200)
+    assert careful.log[0][1] is Choice.RETREAT

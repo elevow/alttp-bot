@@ -64,6 +64,8 @@ def step_text(step: "Step") -> str:
         return f"bomb the cracked wall from ({step.at[0]},{step.at[1]})"
     if isinstance(step, Cloaking):
         return f"put the cape on at ({step.at[0]},{step.at[1]})"
+    if isinstance(step, Equipping):
+        return f"put the {step.item} on Y"
     if isinstance(step, Casting):
         return f"use the {' or '.join(step.medallions)} medallion, if there is magic for it"
     if isinstance(step, Fighting):
@@ -172,6 +174,13 @@ class Cloaking:
 
 
 @dataclass(frozen=True)
+class Equipping:
+    """Putting an item on Y. The file does not say it: every edge by the mirror has it."""
+
+    item: str
+
+
+@dataclass(frozen=True)
 class Casting:
     """Using a medallion before a fight, to spare Link's health: the first of these
     he can use. Without one, the sword or the magic it is passed over, and the fight
@@ -245,6 +254,7 @@ type Step = (
     | Hopping
     | Bombing
     | Cloaking
+    | Equipping
     | Casting
     | Fighting
     | Sheltering
@@ -447,6 +457,8 @@ class WorldGraph:
             for key in (edge.source, edge.target):
                 if key not in self.regions:
                     raise GraphError(f"edge {edge} names a region that does not exist: {key}")
+            if edge.kind is ExitKind.MIRROR and edge.at is None:
+                raise GraphError(f"edge {edge} is by the mirror, so it needs at")
             if edge.kind is None and edge.by != WALK:
                 raise GraphError(f"edge {edge} goes by '{edge.by}', which is not a way to go")
             if edge.kind is ExitKind.PASSAGE and (edge.at is None or edge.side is None):
@@ -667,6 +679,7 @@ class WorldGraph:
         return found
 
 
+OLD_MAN_RESCUED = "old_man_rescued"
 CHANGES = {"floodgate_open": (0x3B, mm.OVERWORLD_OVERLAY)}
 """Events the game keeps in the save data as changes to the world, each with its
 overworld screen and the bit of that screen's flags. Pulling the switch in the
@@ -677,8 +690,8 @@ def having(state: GameState) -> frozenset[str]:
     """The names of what Link has, read from the game: his items, and the keys he holds.
 
     `small_key` is any small key of the dungeon he is in, `big_key` its big key.
-    `zelda_following` is read too, from who follows him, and `no_follower` when
-    nobody does; and `zelda_rescued` and `agahnim_defeated` from how far the
+    `zelda_following` and `old_man_following` are read too, from who follows him,
+    and `no_follower` when nobody does; and `zelda_rescued` and `agahnim_defeated` from how far the
     story has gone. `cape_magic` is magic enough to go through the lightning at
     Agahnim's tower in the cape. Other events are not read: pass those to
     `route` yourself.
@@ -690,6 +703,8 @@ def having(state: GameState) -> frozenset[str]:
         names.add("big_key")
     if state.follower == mm.FOLLOWER_ZELDA:
         names.add("zelda_following")
+    if state.follower == mm.FOLLOWER_OLD_MAN:
+        names.add("old_man_following")
     if not state.follower:
         names.add("no_follower")
     if state.inventory.magic >= mm.CAPE_MAGIC:

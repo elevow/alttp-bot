@@ -8,11 +8,13 @@ from typing import cast
 import pytest
 
 from alttp_bot import goals
+from alttp_bot import memory_map as mm
 from alttp_bot.emulator import Button
 from alttp_bot.gamestate import GameState, Plane, Position, Screen
 from alttp_bot.goals import (
     Act,
     Checkpoints,
+    Escort,
     Executor,
     Fault,
     Fight,
@@ -42,6 +44,7 @@ from alttp_bot.world import (
     WorldGraph,
     load_graph,
 )
+from dumps import HOUSE_VALUES, ancilla, state
 from fightgame import Enemy
 from goalgame import CELLAR, HOUSE, GoalGame, Tiles
 from test_combat import ARENA
@@ -831,3 +834,83 @@ def test_a_text_box_that_holds_link_between_tasks_is_pressed_past() -> None:
     held = cast(Look, SimpleNamespace(state=SimpleNamespace(screen=Screen.CUTSCENE)))
     assert executor._wait(held, "waiting to look round") == Button.NONE
     assert executor.reason == "waiting to look round"
+
+
+# --- seeing someone home ---
+
+OLD_MAN = 0xAD
+
+
+class Part(Task):
+    """Stands in for the walk home and for talking to someone: goes on until told."""
+
+    def __init__(self, what: str) -> None:
+        super().__init__()
+        self.reason = what
+
+    def update(self, look: Look) -> Button:
+        return Button.UP
+
+
+def seeing_home(monkeypatch: pytest.MonkeyPatch) -> tuple[Escort, list[Part]]:
+    """An escort, and the walks home and talks it makes, in order."""
+    made: list[Part] = []
+
+    class Home(Part):
+        def __init__(self, region: str) -> None:
+            super().__init__(f"home to {region}")
+            made.append(self)
+
+    class Talking(Part):
+        def __init__(self, person: int) -> None:
+            super().__init__(f"talk to {person:02X}")
+            made.append(self)
+
+    monkeypatch.setattr(goals, "Go", Home)
+    monkeypatch.setattr(goals, "Meet", Talking)
+    return Escort(OLD_MAN, mm.FOLLOWER_OLD_MAN, "old_man_home"), made
+
+
+def seen(follower: int = 0, *, ready: bool = True, given: bool = False) -> Look:
+    values = {**HOUSE_VALUES, mm.FOLLOWER: follower}
+    if given:
+        values |= ancilla(0, mm.ITEM_RECEIPT, 100, 100)
+    return cast(Look, SimpleNamespace(state=state(values), ready=ready, place="room 00F0"))
+
+
+def test_the_old_man_is_talked_to_brought_home_and_talked_to_again_when_a_hit_parts_them(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    escort, made = seeing_home(monkeypatch)
+    follows = seen(mm.FOLLOWER_OLD_MAN)
+    assert escort.update(seen()) is Button.UP
+    escort.update(follows)
+    escort.update(follows)
+    assert [part.reason for part in made] == ["talk to AD", "home to old_man_home"]
+    escort.update(seen())  # a hit has parted them
+    escort.update(follows)
+    assert [part.reason for part in made[2:]] == ["talk to AD", "home to old_man_home"]
+    assert escort.roams and escort.yields and not escort.done
+
+
+def test_the_old_man_is_home_once_he_has_handed_over_what_he_has(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """He gives it before his door, on the mountain. A fight taken up right after
+    would make the task afresh, and it would look for him again."""
+    escort, _ = seeing_home(monkeypatch)
+    escort.update(seen(mm.FOLLOWER_OLD_MAN))
+    escort.update(seen(given=True, ready=False))
+    assert not escort.done and not escort.yields
+    escort.update(seen())
+    assert escort.done and escort.problem is None
+
+
+def test_an_escort_fails_when_whoever_it_is_for_is_not_there(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    escort, made = seeing_home(monkeypatch)
+    escort.update(seen())
+    made[0].done, made[0].problem = True, "the old man is not here"
+    escort.update(seen())
+    assert escort.done and escort.problem == "the old man is not here"

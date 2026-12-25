@@ -25,6 +25,7 @@ from alttp_bot.world import (
     Clear,
     Cloaking,
     Edge,
+    Equipping,
     Fighting,
     GraphError,
     Hopping,
@@ -37,6 +38,7 @@ from alttp_bot.world import (
     having,
     load_graph,
     parse_graph,
+    step_text,
 )
 from dumps import OUTSIDE_VALUES, state
 from walkgame import WalkGame
@@ -321,9 +323,14 @@ def test_the_graph_restarts_at_the_house_or_the_sanctuary_once_zelda_is_rescued(
     assert {(each.target, each.slot) for each in graph.restarts} == {
         ("links_house", 0),
         ("sanctuary", 1),
+        ("old_man_home", 2),
     }
     alone = {"zelda_rescued", "no_follower"}
+    cave = next(each for each in graph.restarts if each.target == "old_man_home")
+    assert not cave.allowed(alone) and cave.allowed({*alone, "old_man_rescued"})  # issue 66
     for restart in graph.restarts:
+        if restart is cave:
+            continue
         assert restart.allowed(alone) and not restart.allowed({"zelda_rescued"})
 
 
@@ -774,6 +781,40 @@ def test_a_passage_is_an_exit_only_the_graph_knows_of() -> None:
             parse_graph(text.replace(missing, ""))
 
 
+def test_an_edge_by_the_mirror_is_used_where_it_says_with_the_mirror_on_y() -> None:
+    edge = next(edge for edge in load_graph().edges if edge.kind is ExitKind.MIRROR)
+    assert (edge.source, edge.target) == ("dark_mountain", "spectacle_rock")
+    assert "mirror" in edge.needs
+    assert step_text(Equipping("mirror")) == "put the mirror on Y"
+    text = TWO_PARTS.replace('by = "walk"', 'by = "mirror"')
+    with pytest.raises(GraphError, match="by the mirror, so it needs at"):
+        parse_graph(text)
+
+
+def test_death_mountain_is_climbed_through_the_dark_cave() -> None:
+    """Issue 66: the glove lifts the rock before the cave, the lamp lights it, and
+    the mirror is wanted only for Spectacle Rock and the Tower of Hera."""
+    graph = load_graph()
+    have = ["zelda_rescued", "sword", "gloves", "lamp"]
+    for region in ("old_man_home", "spectacle_cave"):
+        there = graph.route("links_house", region, have)
+        assert isinstance(there, Plan), region
+        assert isinstance(graph.route(region, "links_house", have), Plan), region
+        for without in ("gloves", "lamp"):
+            less = [each for each in have if each != without]
+            assert isinstance(graph.route("links_house", region, less), Blocked), (region, without)
+    for region in ("spectacle_rock", "hera_entrance"):
+        assert isinstance(graph.route("links_house", region, have), Blocked), region
+        there = graph.route("links_house", region, [*have, "mirror"])
+        assert isinstance(there, Plan) and "dark_mountain" in str(there), region
+        assert isinstance(graph.route(region, "links_house", [*have, "mirror"]), Plan), region
+
+
+def test_the_old_man_following_is_read_from_who_follows_link() -> None:
+    held = having(state(follower=mm.FOLLOWER_OLD_MAN))
+    assert "old_man_following" in held and "no_follower" not in held
+
+
 def test_a_region_reached_one_way_only_is_not_mistaken_for_where_link_came_from() -> None:
     # Outdoors, a ledge to jump down: from the top both anchors can be walked
     # to, and from the bottom only the lower one.
@@ -925,7 +966,7 @@ def test_the_command_line_lists_the_graph_and_plans_across_it(
     assert "links_house          room 0104     Link's house" in listing
     assert "    ok -> house_yard           by door 0" in listing
     assert "       -> house_east           by edge right  needs zelda_rescued" in listing
-    assert "140 regions, 268 edges, 80 of them checked" in listing and "problem" not in listing
+    assert "151 regions, 288 edges, 80 of them checked" in listing and "problem" not in listing
 
     assert main(["graph", "route", "links_house", "throne_room", "--have", "sword, lamp"]) == 0
     steps = capsys.readouterr().out
