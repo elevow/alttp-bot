@@ -228,6 +228,8 @@ On seed Rv2lBbp2Gl, with the glove, the lamp, the mirror and five hearts written
 - *Paradox Cave:* in at the foot of the mountain. Its two upper chests are behind a wall that takes a bomb. Its five lower ones are past blue blocks, and the crystal switch for them is reached only by a bomb thrown up. A block pushed down lets Link out by the shop's door.
 - *The Ether Tablet* stands before the Tower of Hera, and is read with the book and the master sword.
 
+On seed Rv2lBbp2Gl, started at the old man's home with the glove, the lamp, the mirror, the hookshot, the book, the master sword, ten bombs and five hearts written into memory, the collect loop had all nine checks there in 10 runs of 10, five of them without the hammer. Each held what the spoiler log says. Link died once in five of them and went on.
+
 Not mapped: Mimic Cave, whose ledge is reached only with the mirror from Turtle Rock's ledge in the Dark World (issue 81), and Floating Island, which takes the Titan's Mitt and the east of the Dark World (issue 74).
 
 The bot does not play the flute to fly, so a seed that gives the flute and no glove or lamp leaves the mountain shut.
