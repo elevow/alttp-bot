@@ -92,6 +92,7 @@ STATE_ENTRIES: tuple[mm.Entry, ...] = (
     mm.SPRITE_RECOIL,
     mm.SPRITE_DAMAGE_TIMER,
     mm.SPRITE_GUARD,
+    mm.SPRITE_HARMLESS,
     mm.SPRITE_STEP,
     mm.SPRITE_PROBE,
     mm.SPRITE_FACING,
@@ -306,6 +307,11 @@ class Link:
         return 0 < self.sword_step < mm.SWORD_HELD_OUT or self.sword_step >= 0x80
 
     @property
+    def swimming(self) -> bool:
+        """In deep water, with the flippers. He cannot use the sword there."""
+        return self.action == mm.LINK_SWIMMING
+
+    @property
     def x(self) -> int:
         return self.position.x
 
@@ -464,6 +470,9 @@ class Sprite:
     """Counts down to the end of that step."""
     pose: int = 0
     """Which of its drawings it shows. For a guard this places its sword."""
+    stone: bool = False
+    """A deadrock a hit has turned to stone: for some 500 frames it stands where it
+    is, in the way, and its touch does no harm."""
 
     @property
     def name(self) -> str:
@@ -475,7 +484,7 @@ class Sprite:
 
     @property
     def hostile(self) -> bool:
-        return self.category is Category.HOSTILE
+        return self.category is Category.HOSTILE and not self.stone
 
     @property
     def pickup(self) -> bool:
@@ -538,6 +547,7 @@ def _sprites(memory: mm.MemoryView, plane: Plane) -> tuple[Sprite, ...]:
     probes, faces = table(mm.SPRITE_PROBE), table(mm.SPRITE_FACING)
     steps, timers = table(mm.SPRITE_STEP), table(mm.SPRITE_TIMER)
     poses, guards = table(mm.SPRITE_POSE), table(mm.SPRITE_GUARD)
+    harmless = table(mm.SPRITE_HARMLESS)
     return tuple(
         Sprite(
             slot=slot,
@@ -561,6 +571,7 @@ def _sprites(memory: mm.MemoryView, plane: Plane) -> tuple[Sprite, ...]:
             step=steps[slot],
             timer=timers[slot],
             pose=poses[slot],
+            stone=kinds[slot] == mm.DEADROCK and harmless[slot] & mm.SPRITE_IS_HARMLESS != 0,
         )
         for slot in range(mm.SPRITE_SLOTS)
         if states[slot] != mm.SPRITE_EMPTY

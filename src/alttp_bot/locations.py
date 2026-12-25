@@ -45,7 +45,7 @@ HOW: dict[str, str] = {
     "standing": "walk onto it: opening.Check(region, pick=True), with goals.pick_up",
     "dash": "run into it with the boots: not yet",
     "dig": "dig with the shovel: opening.Check(region, dig=True, stands, faces), with goals.dig_up",
-    "tablet": "read it with the book and a raised sword: not yet",
+    "tablet": "read it with the book: opening.Check(region, read=True, stands, faces)",
     "pedestal": "pull the sword with the three pendants: not yet",
     "game": "play the game there and win: not yet",
 }
@@ -130,6 +130,9 @@ class Location:
     faces: str | None = None
     """For someone who speaks only from one side, the way Link faces to talk to
     them: up, down, left or right."""
+    escort: str | None = None
+    """For someone who gives what they have once they are brought home, the region
+    that is: the old man of the dark cave."""
     price: int = 0
     """The rupees it costs, for something bought."""
     first: tuple[Step, ...] = ()
@@ -143,13 +146,21 @@ class Location:
         if self.kind in ("chest", "big_chest"):
             return Check(self.region, chest=self.chest, first=self.first)
         if self.kind == "npc":
-            return Check(self.region, person=self.person, stands=self.stands, faces=self.faces)
+            return Check(
+                self.region,
+                person=self.person,
+                stands=self.stands,
+                faces=self.faces,
+                escort=self.escort,
+            )
         if self.kind == "standing":
             return Check(self.region, pick=True)
         if self.kind == "boss":
             return Check(self.region, boss=True)
         if self.kind == "dig":
             return Check(self.region, dig=True, stands=self.stands, faces=self.faces)
+        if self.kind == "tablet":
+            return Check(self.region, read=True, stands=self.stands, faces=self.faces)
         return None
 
     def collected(self, emulator: Emulator) -> bool:
@@ -186,6 +197,7 @@ _FIELDS = {
     "person",
     "stands",
     "faces",
+    "escort",
     "price",
     "first",
 }
@@ -225,21 +237,24 @@ def parse_locations(text: str) -> tuple[Location, ...]:
             person=entry.get("person"),
             stands=tuple(entry["stands"]) if "stands" in entry else None,
             faces=entry.get("faces"),
+            escort=entry.get("escort"),
             price=entry.get("price", 0),
             first=first,
         )
-        digs = location.kind == "dig"
+        digs = location.kind in ("dig", "tablet")
         if location.faces is not None and (
-            location.kind not in ("npc", "dig") or location.faces not in _FACES
+            location.kind not in ("npc", "dig", "tablet") or location.faces not in _FACES
         ):
             raise LocationError(
-                f"{where}: faces is for someone to talk to or somewhere to dig, "
+                f"{where}: faces is for someone to talk to or somewhere to dig or read, "
                 f"one of {', '.join(_FACES)}"
             )
         if digs and location.region and None in (location.stands, location.faces):
-            raise LocationError(f"{where}: somewhere to dig needs where Link stands and faces")
+            raise LocationError(f"{where}: to dig or read, say where Link stands and faces")
         if location.person is not None and location.kind != "npc":
             raise LocationError(f"{where}: only someone to talk to has a person")
+        if location.escort is not None and location.person not in mm.FOLLOWS_AS:
+            raise LocationError(f"{where}: only a person who can follow Link is brought home")
         if location.stands is not None and (
             (location.person is None and not digs) or len(location.stands) != 2
         ):

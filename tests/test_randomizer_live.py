@@ -16,6 +16,7 @@ from alttp_bot import memory_map as mm
 from alttp_bot.collect import (
     BOMBS,
     SIGHTS,
+    START,
     SWITCHES,
     Collecting,
     Option,
@@ -281,6 +282,145 @@ def test_the_library_and_the_race_prize_are_seen_and_a_prize_worth_it_is_had(
             assert seen[name] == placement[name], (name, seen[name], placement[name])
     assert race.collected(emulator) is work.worth_having("Maze Race")
 
+
+@pytest.mark.skipif(not SEEDS, reason="no randomizer seeds in the seeds folder")
+def test_with_the_flippers_the_four_places_across_deep_water_are_collected(
+    escaped: Callable[[Path], BizHawkEmulator],
+) -> None:
+    """Issue 91: the collect loop has no target among the four without the flippers.
+    With them it makes each and swims back to land. The escape on this seed finds the
+    flippers, so they are taken away and given back in memory (test only)."""
+    seed = GATE_SEED
+    assert seed is not None
+    emulator = escaped(seed)
+    kit = _kit(seed)
+    graph = kit.graph
+    assert graph is not None
+    locations = by_name(load_locations())
+    places = [locations[name] for name in SWUM]
+
+    def work() -> Collecting:
+        known = {place.name: place for place in places}
+        held = GameState.read(emulator).inventory.has("flippers")
+        start = (*START, "Flippers") if held else START
+        targets = place_targets(places)
+        return Collecting(load_logic(), graph, targets, known, Progress("seed"), start=start)
+
+    def chosen() -> Option | None:
+        kit.tiles.invalidate()
+        state = GameState.read(emulator)
+        return work().next(Look(emulator, state, kit.tiles.update(emulator, state), kit))
+
+    emulator.poke(mm.ENTRIES["flippers"].address, bytes([0]))
+    assert chosen() is None
+    emulator.poke(mm.ENTRIES["gloves"].address, bytes([1]))
+    emulator.poke(mm.ENTRIES["flippers"].address, bytes([1]))
+    for entry in (mm.MAX_HEALTH, mm.HEALTH):
+        emulator.poke(entry.address, bytes([80]))
+    assert chosen() is not None
+    executor = pursue(emulator, Executor(collect(work()), kit))
+    assert executor.problem is None, executor.log
+    assert [place.name for place in places if not place.collected(emulator)] == []
+    home = pursue(emulator, Executor(go_to(graph, "house_yard"), kit))
+    assert home.problem is None and not GameState.read(emulator).link.swimming, home.log
+
+
+MOUNTAIN = ("Old Man", "Spectacle Rock Cave", "Spectacle Rock")
+"""The checks on Death Mountain west of the broken bridge."""
+
+MOUNTAIN_SEED = next((seed for seed in SEEDS if _code(seed) == "Rv2lBbp2Gl"), None)
+"""A seed that has the glove, the lamp and the mirror early, so that the mountain
+opens there as soon as it can on any."""
+
+
+@pytest.mark.skipif(MOUNTAIN_SEED is None, reason="no seed Rv2lBbp2Gl in the seeds folder")
+def test_death_mountain_is_climbed_and_its_three_checks_collected(
+    escaped: Callable[[Path], BizHawkEmulator],
+) -> None:
+    """Issue 66: the collect loop brings the old man home, and takes what is in the
+    cave in Spectacle Rock and on top of it, by the Dark World and the mirror. Then
+    a file can be started at the old man's home."""
+    seed = MOUNTAIN_SEED
+    assert seed is not None
+    emulator = escaped(seed)
+    kit = _kit(seed)
+    graph = kit.graph
+    assert graph is not None
+    # Test only: what the seed gives by then, written into memory, with five hearts.
+    for name, count in {"gloves": 1, "lamp": 1, "mirror": 2}.items():
+        emulator.poke(mm.ENTRIES[name].address, bytes([count]))
+    emulator.poke(mm.MAGIC.address, bytes([128]))
+    for entry in (mm.MAX_HEALTH, mm.HEALTH):
+        emulator.poke(entry.address, bytes([40]))
+    step(emulator)
+    locations = by_name(load_locations())
+    places = {name: locations[name] for name in MOUNTAIN}
+    start = (*START, "ProgressiveGlove", "Lamp", "MagicMirror")
+    targets = place_targets(places.values())
+    work = Collecting(load_logic(), graph, targets, places, Progress("seed"), start=start)
+    executor = pursue(emulator, Executor(collect(work), kit))
+    assert executor.problem is None, executor.log
+    assert [name for name in places if not places[name].collected(emulator)] == []
+    if spoiler_for(seed).is_file():
+        placement = read_seed(spoiler_for(seed), load_logic()).placement
+        for name, got in work.progress.seen.items():
+            assert ITEM_IDS[got] in ids_of(placement[name]), (name, got, placement[name])
+    cave = pursue(emulator, Executor(go_to(graph, "old_man_home"), kit))
+    assert cave.problem is None, cave.log
+    assert cave.frames < 1500 and GameState.read(emulator).location.name == "room 00E4"
+
+
+EAST = (
+    "Paradox Cave Lower - Far Left",
+    "Paradox Cave Lower - Left",
+    "Paradox Cave Lower - Right",
+    "Paradox Cave Lower - Far Right",
+    "Paradox Cave Lower - Middle",
+    "Paradox Cave Upper - Left",
+    "Paradox Cave Upper - Right",
+    "Spiral Cave",
+    "Ether Tablet",
+)
+"""The checks east of the broken bridge, and the tablet before the Tower of Hera."""
+
+
+@pytest.mark.skipif(MOUNTAIN_SEED is None, reason="no seed Rv2lBbp2Gl in the seeds folder")
+def test_the_east_of_death_mountain_and_the_ether_tablet_are_collected(
+    escaped: Callable[[Path], BizHawkEmulator],
+) -> None:
+    """Issue 66: the collect loop crosses the broken bridge with the hookshot, has
+    what is in Paradox Cave and Spiral Cave, and reads the tablet with the book."""
+    seed = MOUNTAIN_SEED
+    assert seed is not None
+    emulator = escaped(seed)
+    kit = _kit(seed)
+    graph = kit.graph
+    assert graph is not None
+    # Test only: what opens the mountain, written into memory, with five hearts.
+    owned = {"gloves": 1, "lamp": 1, "mirror": 2, "sword": 2, "bombs": 10}
+    for name, count in {**owned, "hookshot": 1, "hammer": 1, "book": 1}.items():
+        emulator.poke(mm.ENTRIES[name].address, bytes([count]))
+    emulator.poke(mm.MAGIC.address, bytes([128]))
+    for entry in (mm.MAX_HEALTH, mm.HEALTH):
+        emulator.poke(entry.address, bytes([40]))
+    step(emulator)
+    locations = by_name(load_locations())
+    places = {name: locations[name] for name in EAST}
+    tools = ("ProgressiveGlove", "Lamp", "MagicMirror", "Hookshot", "Hammer", "BookOfMudora")
+    start = (*START, *tools, "ProgressiveSword")
+    targets = place_targets(places.values())
+    work = Collecting(load_logic(), graph, targets, places, Progress("seed"), start=start)
+    executor = pursue(emulator, Executor(collect(work), kit))
+    assert executor.problem is None, executor.log
+    assert [name for name in places if not places[name].collected(emulator)] == []
+    if spoiler_for(seed).is_file():
+        placement = read_seed(spoiler_for(seed), load_logic()).placement
+        for name, got in work.progress.seen.items():
+            assert ITEM_IDS[got] in ids_of(placement[name]), (name, got, placement[name])
+
+
+SWUM = ("Zora's Ledge", "Waterfall Fairy - Left", "Waterfall Fairy - Right", "Hobo")
+"""The checks across deep water."""
 
 WALLED = ("Blind's Hideout - Top", "Kakariko Well - Top", "Chicken House")
 """Kakariko's checks behind cracked walls, one bomb each."""

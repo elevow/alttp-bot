@@ -34,13 +34,16 @@ Costs are frames of walking, so the cheapest route is the quickest, and `route.f
 | Shallow water, tall grass | Slower, as [measured](movement.md#how-link-moves) |
 | Stairs Link walks over himself | Slower still |
 | A doorway | Twice floor. Link can walk out of one, but it is no short cut |
-| Walls, pits, deep water, warps, anything solid | Never |
+| Walls, pits, warps, anything solid | Never |
+| Deep water | Never, unless `Costs(deep_water=...)` gives it a cost, as `SWIMMING` does |
 | Spikes | Never, unless `Costs(spikes=...)` gives them a cost |
 | Ice | Twice floor |
 | Floor switches and star tiles | Four times floor, since stepping on one does something |
 | A conveyor | Cheap the way it carries, four times floor against it |
 
 `Costs` holds these choices and is passed to `NavGrid`.
+
+**Swimming.** `SWIMMING` is the costs for a route that may cross deep water, at one and a half times floor. The plain costs never do, whatever Link holds, so a walk on land does not take to the water because it is a little shorter: only a [route that needs the flippers](world.md#following-a-route) is planned with it. With it a ledge may also be hopped off into water.
 
 Link can stand where no route may pass, as thrown back over the edge of deep water. The step from there to ground he may walk on costs 8 frames a pixel, so he takes the shortest way off it. At the cost of floor he took whichever way was shorter in all, and fell into the river about 40 times on the way to King Zora.
 

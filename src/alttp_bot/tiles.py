@@ -441,7 +441,31 @@ def read_grid(
     top, y_mask, left, x_mask = (
         entry.decode(data) for entry, data in zip(area, edges, strict=True)
     )
-    return area_grid(state.location.plane, (top, y_mask, left, x_mask), blocks, tables)
+    grid = area_grid(state.location.plane, (top, y_mask, left, x_mask), blocks, tables)
+    if state.location.screen != mm.SHARED_SCREEN:
+        return grid
+    limits = emulator.read_many([mm.VIEW_LIMITS])[0]
+    up, down, west, east = (int.from_bytes(limits[at : at + 2], "little") for at in (0, 2, 4, 6))
+    return cropped(grid, (west, up, east - west + 256, down - up + 224))
+
+
+def cropped(grid: TileGrid, box: tuple[int, int, int, int]) -> TileGrid:
+    """The part of a grid inside a box (x, y, width, height) of world pixels."""
+    left, top, right, bottom = grid._span(box)
+    return TileGrid(
+        grid.plane,
+        grid.x + left * TILE,
+        grid.y + top * TILE,
+        right - left,
+        bottom - top,
+        tuple(
+            b"".join(
+                layer[row * grid.width + left : row * grid.width + right]
+                for row in range(top, bottom)
+            )
+            for layer in grid.layers
+        ),
+    )
 
 
 class TileReader:

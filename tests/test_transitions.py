@@ -5,10 +5,10 @@ from collections.abc import Sequence
 from alttp_bot import memory_map as mm
 from alttp_bot.emulator import Button
 from alttp_bot.gamestate import GameState, Plane, Position
-from alttp_bot.pathfinding import NavGrid, Reach
+from alttp_bot.pathfinding import SWIMMING, NavGrid, Reach
 from alttp_bot.rooms import Door, RoomFlags, RoomObjects, Side
 from alttp_bot.scenarios import CASTLE_TOUR, SCENARIOS, TOUR, Through
-from alttp_bot.tiles import ROOM_TILES, TileGrid, room_grid
+from alttp_bot.tiles import ROOM_TILES, Terrain, TileGrid, room_grid
 from alttp_bot.transitions import (
     Arrival,
     Crossing,
@@ -293,6 +293,28 @@ def test_a_crossing_reports_an_exit_it_cannot_walk_to() -> None:
     assert crossing.problem.startswith("could not get to it")
 
 
+def test_an_exit_in_deep_water_is_swum_to_only_when_the_costs_allow_it() -> None:
+    grid, walls = small_room()
+    tiles = bytearray(grid.layers[0])
+    carve(tiles, range(1, 10), range(4, 10), 0x08)
+    grid = room_grid(ROOM, bytes(tiles), bytes([0x1C]) * len(tiles))
+    assert grid.terrain_at(*at(4, 6)) is Terrain.DEEP_WATER
+    afloat = Exit(ExitKind.EDGE, at(4, 6), 0, Button.DOWN, 20, at(4, 6))
+    dry = Crossing(afloat)
+    dry.update(GameState.read(WalkGame(walls, start=at(1, 1))), grid)
+    assert dry.done and (dry.problem or "").startswith("could not get to it")
+    game = WalkGame(walls, start=at(1, 1))
+    wet = Crossing(afloat, costs=SWIMMING)
+    for _ in range(200):
+        buttons = wet.update(GameState.read(game), grid)
+        if wet.done or wet.reason.startswith("going through"):
+            break
+        game.step(buttons)
+    assert not wet.done
+    # It need not be on the pixel, where he drifts.
+    assert max(abs(game.px - afloat.spot[0]), abs(game.py - afloat.spot[1])) <= 6
+
+
 def test_a_text_box_is_pressed_past_and_one_that_keeps_coming_back_ends_it() -> None:
     grid, walls = small_room()
     game = WalkGame(walls, start=at(1, 1))
@@ -344,7 +366,8 @@ def test_a_tour_leg_picks_its_exit_by_kind_door_number_or_direction() -> None:
 def test_the_tours_are_ten_exits_or_more_with_stairs_and_a_way_in_from_outdoors() -> None:
     legs = [leg for leg in TOUR if isinstance(leg, Through)]
     assert len(legs) == 12 and len(TOUR) == 14  # and two bushes to clear
-    assert {leg.kind for leg in legs} == set(ExitKind)  # every kind of exit
+    # Every kind of exit but a passage and the mirror, which only the world graph knows of.
+    assert {leg.kind for leg in legs} == set(ExitKind) - {ExitKind.PASSAGE, ExitKind.MIRROR}
     assert len({"room 0104", *(leg.arrives for leg in legs)}) == 8  # places it is in
     assert sum(isinstance(leg, Clear) for leg in TOUR) == 2
     assert SCENARIOS["tour"].state == "links_house"
@@ -369,3 +392,24 @@ def test_a_doorway_at_the_edge_of_a_room_is_not_taken_for_a_passage() -> None:
     grid, room = the_room()
     exits = find_exits(reach_from(grid, 30, 45), state(), room)
     assert not [exit_ for exit_ in exits if exit_.kind is ExitKind.EDGE]
+
+
+def test_the_mirror_is_used_where_the_edge_says_until_link_is_taken_out() -> None:
+    grid, walls = small_room()
+    game = WalkGame(walls, start=at(1, 1))
+    spot = at(4, 5)
+    crossing = Crossing(Exit(ExitKind.MIRROR, spot, 0, Button.Y, 20, spot, "room 0114", 0))
+    pressed = 0
+    for _ in range(600):
+        buttons = crossing.update(GameState.read(game), grid if game.frozen < 10 else None)
+        if crossing.done:
+            break
+        if buttons is Button.Y:
+            pressed += 1
+            assert max(abs(game.px - spot[0]), abs(game.py - spot[1])) <= 8
+            if pressed == 3:  # the first press was lost, as to a hit; this is the second
+                game.values[mm.ROOM] = 0x0114
+                game.frozen = 30
+        game.step(buttons)
+    arrival = crossing.arrival(GameState.read(game))
+    assert arrival.arrived and arrival.as_expected and pressed == 3

@@ -42,12 +42,12 @@ Each place has:
 | kind | how | the bot can |
 | --- | --- | --- |
 | `chest`, `big_chest` | open it, a big one with the dungeon's big key: `Check(region, chest=slot)`, with `open_chest` | yes |
-| `npc` | talk to whoever is there: `Check(region)`, with `talk_to`; or to one `person`, walked toward where they `stand` | yes |
+| `npc` | talk to whoever is there: `Check(region)`, with `talk_to`; or to one `person`, walked toward where they `stand`; or `escort` them home to another region, with `escort`, as the old man of Death Mountain | yes |
 | `boss` | beat the boss and pick up the heart it leaves | the Armos Knights only ([bosses](bosses.md)) |
 | `standing` | walk onto it: `Check(region, pick=True)`, with `pick_up` | yes |
 | `dash` | run into it with the boots | not yet |
 | `dig` | dig with the shovel, standing at `stands` and facing `faces` | yes |
-| `tablet` | read it with the book and a raised sword | not yet |
+| `tablet` | read it with the book and a raised sword, standing at `stands` and facing `faces`: `Check(region, read=True)`, with `read_tablet` | Ether Tablet; Bombos Tablet has no region yet |
 | `pedestal` | pull the sword with the three pendants | not yet |
 | `game` | play the chest game and win | not yet |
 
@@ -88,7 +88,7 @@ It was put together from three sources, and is kept as data rather than made aga
 ## What falls short
 
 - **Coordinates.** A chest is found by its slot: the bot reads where the room's chests are when it is in the room. The rest have a room or a screen but no position yet. Those will be needed when the bot learns to have them.
-- **Most kinds cannot be had yet.** Only chests, people and items standing on the ground. And only the 30 places the world graph reaches have a region. The library's is one, but it is had with a run into the shelf, so it is only looked at (`SIGHTS` in [the collect loop](collect.md)).
+- **Most kinds cannot be had yet.** Only chests, people, items standing on the ground, what is dug up, the Ether Tablet and one boss. And only the 68 places the world graph reaches have a region. The library's is one, but it is had with a run into the shelf, so it is only looked at (`SIGHTS` in [the collect loop](collect.md)).
 - **A room's word is saved as Link leaves.** For an item standing in a room, the bit is set only then. So `collected` also reads what has been taken in the room Link is in (`$7E0403`, which is the same bits shifted down by four), or was last in.
 - **The prizes.** The dungeons' pendants and crystals are in the logs but not in the table: they are what beating a dungeon gives, and the randomizer keeps them elsewhere.
 - **One preset.** The table is the Beginner preset's: standard mode, dungeon items in their dungeons, no key drops or pots shuffled. Other settings add places.

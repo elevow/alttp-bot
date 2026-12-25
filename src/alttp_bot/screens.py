@@ -24,9 +24,10 @@ _STEP_LIMIT = 6000  # frames one step may take when run without an executor
 _BEFORE_THE_GAME = (Screen.TITLE, Screen.FILE_SELECT, Screen.NAME_ENTRY)
 
 
-HOUSE, SANCTUARY = 0, 1
-"""The choices where to start a file loaded once Zelda is in the sanctuary."""
-_STARTS = {HOUSE: "Link's house", SANCTUARY: "the sanctuary"}
+HOUSE, SANCTUARY, MOUNTAIN_CAVE = 0, 1, 2
+"""The choices where to start a file loaded once Zelda is in the sanctuary. The last,
+the old man's home, is there once he has been brought home."""
+_STARTS = {HOUSE: "Link's house", SANCTUARY: "the sanctuary", MOUNTAIN_CAVE: "the mountain cave"}
 
 
 @dataclass

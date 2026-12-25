@@ -357,6 +357,19 @@ def test_to_quit_the_cursor_is_moved_down_to_save_and_quit_and_the_title_screen_
     assert step.done and step.problem is None and step.reason == "saved and quit"
 
 
+def test_a_fairy_from_a_bottle_brings_link_back_with_no_menu() -> None:
+    """Issue 66: on seed Rv2lBbp2Gl the Ether Tablet gives one, and the bot waited
+    for a menu that never came."""
+    fairy = GameState.parse(memory({**DYING_VALUES, mm.SUBMODE: mm.GAME_OVER_MENU + 1}))
+    assert fairy.screen is Screen.CUTSCENE
+    step = Continue(quit=True)
+    for shown in [GameState.parse(memory(DYING_VALUES))] * 50 + [fairy] * 100:
+        assert step.update(shown) == Button.NONE and not step.done
+    for _ in range(3):
+        step.update(GameState.parse(memory(HOUSE_VALUES)))
+    assert step.done and step.revived and step.problem is None
+
+
 def test_being_in_control_before_any_menu_is_not_being_back() -> None:
     step = Continue()
     back = GameState.parse(memory(HOUSE_VALUES))
@@ -475,3 +488,18 @@ def test_a_hoarder_under_a_bush_is_in_nobodys_way() -> None:
         careful = Careful(way_out(at(22, 1)))
         play(game, careful, grid, 60)
         assert careful.log == [], kind
+
+
+def test_an_enemy_that_cannot_be_fought_is_waited_for_only_once_it_is_near() -> None:
+    """Issue 66: deadrocks roam Death Mountain, and one far down the way has
+    mostly gone by when Link gets there."""
+    grid = room(CORRIDOR)
+    walls = walls_of(grid, NavGrid(grid))
+    middle = at(12, 1)
+    enemy = Enemy(0, middle[0], middle[1] + 8, speed=0, kind=BUZZBLOB)
+    game = FightGame([enemy], walls, at(1, 1))
+    careful = Careful(way_out(at(22, 1)))
+    play(game, careful, grid, 20)
+    assert careful.log == []  # some 90 pixels off: walked toward
+    play(game, careful, grid, 200)
+    assert careful.log[0][1] is Choice.RETREAT

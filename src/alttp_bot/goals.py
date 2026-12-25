@@ -35,10 +35,10 @@ from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import Facing, GameState, Screen, Sprite
 from alttp_bot.interact import Action, Approach, Buy, Drops, Lift, OpenChest, Pull, Shift, Talk
-from alttp_bot.items import Dig
+from alttp_bot.items import Dig, Read
 from alttp_bot.journey import Traveller
 from alttp_bot.movement import BUTTON
-from alttp_bot.pathfinding import Navigator, sprite_boxes
+from alttp_bot.pathfinding import Costs, Navigator, sprite_boxes
 from alttp_bot.recovery import Watchdog
 from alttp_bot.rooms import (
     Chest,
@@ -58,6 +58,7 @@ from alttp_bot.tiles import TileGrid, TileReader
 from alttp_bot.transitions import Entrances, Exit
 from alttp_bot.world import (
     CHANGES,
+    OLD_MAN_RESCUED,
     Blocked,
     Clear,
     Fighting,
@@ -131,12 +132,16 @@ class Look:
 
     @cached_property
     def changed(self) -> frozenset[str]:
-        """The changes to the world the game keeps for good, as events (`CHANGES`):
-        the dam's floodgate opened."""
+        """The changes to the world the game keeps for good, as events: the dam's
+        floodgate opened (`CHANGES`), and the old man brought home, after which a
+        file can be started at his home."""
         if not self.state.can_act:
             return frozenset()
         flags = self.emulator.read(mm.OVERWORLD_FLAGS.address, mm.OVERWORLD_FLAGS.count)
-        return frozenset(name for name, (screen, bit) in CHANGES.items() if flags[screen] & bit)
+        changes = {name for name, (screen, bit) in CHANGES.items() if flags[screen] & bit}
+        if self.emulator.read(mm.NPC_FLAGS.address, 1)[0] & mm.NPC_OLD_MAN:
+            changes.add(OLD_MAN_RESCUED)
+        return frozenset(changes)
 
     @property
     def events(self) -> frozenset[str]:
@@ -267,8 +272,10 @@ class Go(Task):
     def heading(self) -> Point | None:
         return self.traveller.target if self.traveller is not None else None
 
-    def _cross(self, exit_: Exit, room: RoomObjects | None) -> Careful:
-        return Careful(exit_, fight=self.alone, forage=self.alone, room=room, trace=self.trace)
+    def _cross(self, exit_: Exit, room: RoomObjects | None, costs: Costs | None) -> Careful:
+        return Careful(
+            exit_, fight=self.alone, forage=self.alone, room=room, trace=self.trace, costs=costs
+        )
 
     def update(self, look: Look) -> Button:
         graph = look.kit.graph
@@ -363,7 +370,8 @@ class Revive(Task):
 
     With `sanctuary`, it saves and quits, loads the same file again from the
     title screen, and starts at the sanctuary: save and continue would put
-    Link back at his house, far from the middle of the world.
+    Link back at his house, far from the middle of the world. If a fairy from a
+    bottle brings him back, there is no menu, and he goes on from where he fell.
     """
 
     roams = True
@@ -381,7 +389,8 @@ class Revive(Task):
             cursor = mm.GAME_OVER_CURSOR.read(look.emulator) if quitting else 0
             buttons = self._continue.update(state, cursor)
             self.reason = self._continue.reason
-            if self._continue.done and (self._continue.problem or not self._continue.quit):
+            answer = self._continue
+            if answer.done and (answer.problem or answer.revived or not answer.quit):
                 self.done, self.problem = True, self._continue.problem
             return buttons
         buttons = self._reload.update(look.emulator, state)
@@ -743,6 +752,82 @@ def talk_to(
     )
 
 
+class Escort(Task):
+    """Sees someone home: talks to them so that they follow Link, walks toward a
+    region with them behind him, and has what they give. The old man gives it on
+    the mountain, a little before his door.
+
+    A hit parts them from Link. They stand where they were, and Link goes back
+    and talks to them again. It is worked out from the game on each frame, so a
+    fight on the way, after which the task is made afresh, loses nothing.
+    """
+
+    roams = True
+
+    def __init__(self, person: int, follower: int, region: str) -> None:
+        super().__init__()
+        self.person = person
+        """The sprite kind they are while they stand by themselves."""
+        self.follower = follower
+        """Their number in `FOLLOWER` while they follow Link."""
+        self.region = region
+        """Where they are to be brought."""
+        self.who = f"the {sprite_name(person)}"
+        self._part: Go | Meet | None = None
+        self._frames = 0
+        self._given = False
+
+    @property
+    def heading(self) -> Point | None:
+        return self._part.heading if self._part is not None else None
+
+    def update(self, look: Look) -> Button:
+        self._frames += 1
+        following = look.state.follower == self.follower
+        meeting = isinstance(self._part, Meet)
+        if any(thing.kind == mm.ITEM_RECEIPT for thing in look.state.ancillae):
+            self._given = True
+        if look.state.screen is Screen.DIALOG and not meeting:
+            # What they say on the way, on being parted from Link, and at the end.
+            self.reason = f"listening to {self.who}"
+            return Button.A if self._frames % sum(_TAP) < _TAP[0] else Button.NONE
+        if not look.ready:
+            if self._part is None:
+                self.reason = f"waiting on {self.who}"
+                return Button.NONE
+        elif self._given:
+            self.done, self.reason = True, f"brought {self.who} home"
+            return Button.NONE
+        elif following and not isinstance(self._part, Go):
+            self._part = Go(self.region)
+        elif not following and not meeting:
+            self._part = Meet(self.person)
+        assert self._part is not None
+        buttons = self._part.update(look)
+        self.reason, self.have = self._part.reason, self.have | self._part.have
+        # A fight taken up once they have given it would lose that they have.
+        self.yields = self._part.yields and not self._given
+        if self._part.done:
+            problem = self._part.problem
+            self._part = None
+            if problem is not None:
+                return self._fail(problem)
+        return buttons
+
+
+def escort(graph: WorldGraph, region: str, person: int, follower: int, home: str) -> Goal:
+    """Bring someone in the room a region is in home to another region: the old man
+    of the dark cave up Death Mountain. What they give for it is read from the game."""
+    there = graph.region(home)
+    return Goal(
+        f"bring the {sprite_name(person)} to {there.name}",
+        task=lambda look: Escort(person, follower, home),
+        budget=15000,
+        tries=3,
+        lasting=True,
+    )
+
+
 class Chain(Task):
     """Several tasks, one after another. It fails with the first that fails."""
 
@@ -996,6 +1081,28 @@ def dig_up(graph: WorldGraph, region: str, stands: Point, faces: str) -> Goal:
         needs=needs,
         budget=3000,
         tries=2,
+        lasting=True,
+    )
+
+
+def read_tablet(graph: WorldGraph, region: str, stands: Point, faces: str) -> Goal:
+    """Read a stone tablet with the book, and take what it gives. `stands` and
+    `faces` say where Link stands to read it, and which way he faces."""
+    place = graph.region(region).place
+
+    def needs(look: Look) -> str | None:
+        if look.place != place:
+            return f"Link is in {look.place}, not {place}"
+        if look.state.inventory.level("sword") < 2:
+            return "the tablet gives nothing without a sword better than the first"
+        return None
+
+    return Goal(
+        f"read the tablet in {graph.region(region).name}",
+        task=lambda look: Act(Read(stands, Facing[faces.upper()])),
+        needs=needs,
+        budget=4000,
+        tries=3,
         lasting=True,
     )
 
@@ -1500,7 +1607,9 @@ class Executor:
 
         leaf = self._stack[-1]
         task = leaf.task
-        if look.ready and (task is None or task.yields):
+        # Swimming, Link has no sword and nowhere to stop: what comes is left behind.
+        ashore = not state.link.swimming
+        if look.ready and ashore and (task is None or task.yields):
             for interrupt in self.interrupts:
                 if self.frames < self._rested.get(interrupt, 0):
                     continue

@@ -145,6 +145,7 @@ def test_a_chest_is_marked_by_its_slots_bit() -> None:
         ('kind = "npc"\nflag = ["room", 5]', "a room flag has 2 numbers"),
         ('kind = "npc"\nflag = ["npc", 1]\ncolour = "red"', "not known"),
         ('kind = "standing"\nflag = ["npc", 1]\nperson = 0x75', "only someone to talk to"),
+        ('kind = "npc"\nflag = ["npc", 1]\nperson = 0x75\nescort = "x"', "brought home"),
         ('kind = "npc"\nflag = ["npc", 1]\nfaces = "north"', "faces is for someone"),
         ('kind = "standing"\nflag = ["npc", 1]\nfaces = "up"', "faces is for someone"),
         ('kind = "npc"\nflag = ["npc", 1]\nfirst = [{fight = []}]', "only a chest has"),
@@ -178,6 +179,33 @@ def test_what_is_dug_up_says_where_link_stands_and_faces() -> None:
     check = by_name(load_locations())["Flute Spot"].check()
     assert check is not None and check.dig and check.region == "flute_grove"
     assert check.stands is not None and check.faces == "left"
+
+
+def test_the_east_of_the_mountain_and_the_ether_tablet_have_their_checks() -> None:
+    """Issue 66."""
+    lower = {f"Paradox Cave Lower - {end}" for end in ("Far Left", "Left", "Right", "Far Right")}
+    for name in lower | {"Paradox Cave Lower - Middle"}:
+        check = NAMED[name].check()
+        assert check is not None and check.region == "paradox_lower" and check.chest is not None
+    for slot, side in enumerate(("Left", "Right")):
+        assert NAMED[f"Paradox Cave Upper - {side}"].check() == Check("paradox_upper", chest=slot)
+    assert NAMED["Spiral Cave"].check() == Check("spiral_cave", chest=0)
+    tablet = NAMED["Ether Tablet"].check()
+    assert tablet == Check("hera_grounds", read=True, stands=(1712, 80), faces="up")
+    assert (
+        tablet.goal(load_graph()).name == "read the tablet in the ground before the Tower of Hera"
+    )
+
+
+def test_the_old_man_is_brought_home_and_the_rest_of_the_mountain_picked_up() -> None:
+    """Issue 66."""
+    graph = load_graph()
+    check = NAMED["Old Man"].check()
+    assert check == Check("old_man_cave", person=0xAD, escort="old_man_home")
+    goal = check.goal(graph)
+    assert goal.lasting and goal.name == "bring the old man to the old man's home"
+    assert NAMED["Spectacle Rock Cave"].check() == Check("spectacle_cave", pick=True)
+    assert NAMED["Spectacle Rock"].check() == Check("spectacle_rock", pick=True)
 
 
 def test_the_tower_chest_shows_once_its_room_is_fought() -> None:

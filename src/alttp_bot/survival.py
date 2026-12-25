@@ -22,7 +22,7 @@ from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import GameState, Link, Screen, Sprite
 from alttp_bot.journey import Clearing, Traveller
 from alttp_bot.movement import Outcome, Point
-from alttp_bot.pathfinding import NavGrid, Navigator, Reach, plain_grid, sprite_boxes
+from alttp_bot.pathfinding import Costs, NavGrid, Navigator, Reach, plain_grid, sprite_boxes
 from alttp_bot.recovery import Recovery
 from alttp_bot.rooms import RoomObject, RoomObjects, read_room
 from alttp_bot.runlog import Trace
@@ -448,6 +448,9 @@ class Continue:
     With `quit`, it saves and quits instead, the menu's second line, and is
     done once the title screen is up: a file loaded from there can start at
     the sanctuary. `update` is then given the menu's cursor.
+
+    With a fairy in a bottle no menu comes: she brings Link back where he fell,
+    and it is done, with `revived` set, once he is in control again.
     """
 
     def __init__(self, quit: bool = False) -> None:
@@ -456,6 +459,8 @@ class Continue:
         self.problem: str | None = None
         self.reason = "dying"
         self.frames = 0
+        self.revived = False
+        self._died = False
         self._menu = 0
         self._steady = 0
         self._talked = 0
@@ -469,6 +474,7 @@ class Continue:
             self.done, self.problem = True, f"not back in the game {_REVIVE} frames after dying"
             return Button.NONE
         if state.screen is Screen.DYING:
+            self._died = True
             self.reason = "dying"
             return Button.NONE
         if state.screen is Screen.GAME_OVER:
@@ -498,7 +504,10 @@ class Continue:
             self.reason = "getting Link up"
             beat = (self._held - _IN_BED) % 30
             return Button.A if beat < 2 else Button.RIGHT if 15 <= beat < 17 else Button.NONE
-        if self._menu and self._steady >= 3:
+        if self._died and not self._menu and self._steady >= 3:
+            self.done = self.revived = True
+            self.reason = "brought back by a fairy"
+        elif self._menu and self._steady >= 3:
             self.done = True
             self.reason = f"back in {state.location.name}"
         else:
@@ -510,6 +519,10 @@ class Continue:
 
 _THINK = 15  # frames between looks at whether an enemy is in the way
 _WAIT_CLEAR = 600  # frames to wait for an enemy that cannot be fought to move out of the way
+_WAIT_NEAR = 48
+"""Pixels off an enemy that cannot be fought is waited for from. Those that roam, as
+the deadrocks of Death Mountain do, have mostly gone by when Link gets there."""
+_GOT_ON = 64  # pixels from where Link last waited that make the next wait a new one
 
 
 class Careful:
@@ -539,8 +552,10 @@ class Careful:
         fightable: frozenset[int] = FIGHTABLE,
         room: RoomObjects | None = None,
         trace: Trace | None = None,
+        costs: Costs | None = None,
     ) -> None:
         self.exit = exit_
+        self.costs = costs
         self.room = room
         self.trace = trace
         self.talk = talk
@@ -557,11 +572,12 @@ class Careful:
         self.swings = 0
         self.gained = 0
         self.log: list[tuple[int, Choice, str]] = []
-        self._crossing = Crossing(exit_, talk=talk)
+        self._crossing = Crossing(exit_, talk=talk, costs=costs)
         self._fighter: Fighter | None = None
         self._forager: Forager | None = None
         self._retreat: Retreat | None = None
         self._waited = 0
+        self._waited_at: Point | None = None
         self._spent = False
         self._kinds: dict[int, int] = {}
 
@@ -593,7 +609,7 @@ class Careful:
 
     def _restart(self) -> None:
         """Start the walk to the exit afresh, from wherever Link now is."""
-        self._crossing = Crossing(self.exit, talk=self.talk)
+        self._crossing = Crossing(self.exit, talk=self.talk, costs=self.costs)
         self.reread = True
 
     def update(self, state: GameState, grid: TileGrid | None, avoid: Sequence[Box] = ()) -> Button:
@@ -637,7 +653,9 @@ class Careful:
             return self.wary.steer(state, grid, buttons)
 
         here = self._crossing.left in (None, state.location.name)
-        if here and grid is not None and state.can_act and self.frames % _THINK == 1:
+        # Swimming, he can neither fight nor stand and wait: he goes on.
+        ashore = not state.link.swimming
+        if here and ashore and grid is not None and state.can_act and self.frames % _THINK == 1:
             choice, threat = self._look(state, grid, room)
             if choice is Choice.HEAL:
                 self._forager = Forager(self.wary)
@@ -652,6 +670,10 @@ class Careful:
                 self._retreat = None
                 return Button.NONE
             if choice is Choice.RETREAT and threat is not None:
+                x, y = state.link.x, state.link.y
+                last = self._waited_at
+                if last is None or max(abs(x - last[0]), abs(y - last[1])) > _GOT_ON:
+                    self._waited, self._waited_at = 0, (x, y)
                 if self._retreat is None:
                     self._retreat = Retreat(self.wary)
                     self._note(choice, f"the {threat.name} is in the way and cannot be fought")
@@ -686,7 +708,13 @@ class Careful:
         link = state.link
         in_way = None
         standing = [
-            threat for threat in self.wary.threats if self._kinds.get(threat.slot) not in HOARDERS
+            threat
+            for threat in self.wary.threats
+            if self._kinds.get(threat.slot) not in HOARDERS
+            and (
+                (self.fight and self._kinds.get(threat.slot) in self.fightable)
+                or gap(body(link.x, link.y), threat.box) <= _WAIT_NEAR
+            )
         ]
         if standing:
             in_way = blocker(grid, link, self.exit.spot, self.exit.layer, standing)
@@ -833,8 +861,8 @@ class Persistent:
             return self._fail(problem)
         return buttons
 
-    def _careful(self, exit_: Exit, room: RoomObjects | None) -> Careful:
-        return Careful(exit_, room=room, trace=self.trace)
+    def _careful(self, exit_: Exit, room: RoomObjects | None, costs: Costs | None) -> Careful:
+        return Careful(exit_, room=room, trace=self.trace, costs=costs)
 
     def _died(self) -> Button:
         self.deaths += 1

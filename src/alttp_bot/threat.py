@@ -34,6 +34,7 @@ PROJECTILES = frozenset(
         0x7B,  # agahnim's balls
         0x87,  # kodongo fire
         0x89,  # mothula beam
+        0xC2,  # boulder
     }
 )
 FAST = 1.25  # pixels a frame at which something walking counts as charging

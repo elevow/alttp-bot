@@ -69,7 +69,7 @@ An edge has:
 | `slot` | For a door, its number in the room |
 | `side` | `up`, `down`, `left` or `right`: the way Link walks to go through, when that picks the exit out |
 | `at` | Where the exit is, when a place has several of a kind |
-| `first` | What to do before going: clear a bush, or a pot indoors, with `{ lift = [x, y] }` or a bush with `{ cut = [x, y] }`, unlock a door of the room with `{ unlock = number }`, open a big-key gate that is not a door with `{ gate = [x, y] }`, open a wall that gives way to a bomb or a run with the boots with `{ blast = number }` (see [items](items.md#walls-that-give-way)), run into rocks or the lumberjacks' treetop outdoors with `{ bonk = [x, y], to = "up" }`, standing at that point and running that way (see [items](items.md#rocks-that-give-way)), or push or pull something with `{ push = [x, y], to = "right" }` or `{ pull = [x, y], to = "down" }`: Link stands at that point and walks that way, holding A for a pull, until he has gone `far` pixels (8 if not given), or hop off a ledge the pathfinding does not take for one with `{ hop = [x, y], to = "up" }`: Link stands at that point and walks that way until he has been in the air and has come down (see [the castle](castle.md#the-way-down)), bomb a cracked wall outdoors with `{ bomb = [x, y] }`, putting the bomb down standing at that point; the game keeps the wall open after, so it is not bombed again (the bit `0x02` of the area's overworld flag), put the magic cape on at a point with `{ cape = [x, y] }`, to take the edge in it (it comes off once Link is through), use a medallion with `{ cast = ["bombos", "quake"] }`, the first of them he can use, passed over if Link has not got it or the magic for it, or fight what is in the room with `{ fight = [[x, y, width, height], ...] }`, from each box in turn, Link's body kept inside it (see [tactics](tactics.md#fighting-from-one-place-then-another)); with no boxes, from anywhere |
+| `first` | What to do before going: clear a bush, or a pot indoors, with `{ lift = [x, y] }` or a bush with `{ cut = [x, y] }`, unlock a door of the room with `{ unlock = number }`, open a big-key gate that is not a door with `{ gate = [x, y] }`, open a wall that gives way to a bomb or a run with the boots with `{ blast = number }` (see [items](items.md#walls-that-give-way)), run into rocks or the lumberjacks' treetop outdoors with `{ bonk = [x, y], to = "up" }`, standing at that point and running that way (see [items](items.md#rocks-that-give-way)), or push or pull something with `{ push = [x, y], to = "right" }` or `{ pull = [x, y], to = "down" }`: Link stands at that point and walks that way, holding A for a pull, until he has gone `far` pixels (8 if not given), or hop off a ledge the pathfinding does not take for one with `{ hop = [x, y], to = "up" }`: Link stands at that point and walks that way until he has been in the air and has come down (see [the castle](castle.md#the-way-down)), bomb a cracked wall outdoors with `{ bomb = [x, y] }`, putting the bomb down standing at that point, or picking it up and throwing it with `throw = "up"`, for a crystal switch out of reach; the game keeps the wall open after, so it is not bombed again (the bit `0x02` of the area's overworld flag), put the magic cape on at a point with `{ cape = [x, y] }`, to take the edge in it (it comes off once Link is through), shoot the hookshot across a gap with `{ hook = [x, y], to = "right" }`, hammer down a peg with `{ pound = [x, y], to = "left" }`, use a medallion with `{ cast = ["bombos", "quake"] }`, the first of them he can use, passed over if Link has not got it or the magic for it, or fight what is in the room with `{ fight = [[x, y, width, height], ...] }`, from each box in turn, Link's body kept inside it (see [tactics](tactics.md#fighting-from-one-place-then-another)); with no boxes, from anywhere |
 | `needs` | What Link must have. See below |
 | `frames` | About how long it takes, for choosing between routes. 300 if left out |
 | `checked` | Whether the validator has walked it |
@@ -92,7 +92,7 @@ frames = 500
 | Field | Meaning |
 |---|---|
 | `to` | The region Link starts in |
-| `start` | The line to choose when the game asks where to start: 0 is Link's house, 1 the sanctuary |
+| `start` | The line to choose when the game asks where to start: 0 is Link's house, 1 the sanctuary, 2 the mountain cave, which is the old man's home and is offered once he has been brought there (`old_man_rescued`) |
 | `needs`, `frames`, `checked`, `note` | As for an edge |
 
 `route` can take one from any region but the one it goes to, as an edge `by = "quit"` with its `start` as the slot. The game asks where to start only once Zelda is in the sanctuary. Before that it starts Link in his uncle's passage, or with Zelda following, where he was, so both restarts need `zelda_rescued`. Someone following Link would be lost or moved, so they need `no_follower` too. On the real game it took about 500 frames from Select to Link back in control, with his health made up to three hearts: less than the walk home from anywhere but the yard. A restart Link cannot take is never given as what shuts a way in a `Blocked`.
@@ -150,6 +150,8 @@ The search is over pairs of a region and what Link has, so a route can go somewh
 
 `graph.locate(state, grid)` gives the region. A place with one region needs no more than the place's name. With several, Link is in the one whose anchor he can [walk to](pathfinding.md#what-can-be-reached) and that can walk to him. Both ways matter: from the top of the castle wall Link can get down to the courtyard, so the courtyard's anchor can be reached from the wall, but the wall cannot be reached from the courtyard.
 
+A region can be deep water, with its anchor there. While Link swims, or when he has the flippers and can walk to none of the anchors, he is in the region he is the shortest swim from.
+
 When cutting a hedge has joined two regions, both fit, and the nearer anchor wins.
 
 ## Following a route
@@ -164,6 +166,8 @@ For each edge it:
 4. finds the region Link is now in, and stops if it is not the one the edge named.
 
 Text boxes on the way are pressed past.
+
+**Swimming.** An edge that needs the flippers is planned [across deep water](pathfinding.md). So is any edge that Link starts while swimming, or with water between him and its region, since a hit can leave him in it. All of this only with the flippers: without them no route touches deep water, and with them the routes on land stay as they were.
 
 An edge that fails is tried once more, and then given up: the traveller asks the graph for another route to the plan's goal from wherever Link is, without that edge. Each edge also has a budget of frames. [Getting unstuck](recovery.md#the-traveller-try-again-then-go-another-way) has the rules. `Travelled.recoveries` lists what was done on the way.
 
@@ -187,7 +191,7 @@ It loads savestates, so it is a [testing tool](scenarios.md) and no part of play
 
 ## What is in the graph
 
-The file has 131 regions in 88 rooms and areas, and 251 edges. It is in two parts.
+The file has 166 regions in 104 rooms and areas, and 320 edges. It is in two parts.
 
 **Walked: 31 regions and 55 edges.** Link's house and the fields by it, the four regions round the castle, the secret passage, the castle's ground floor, its upper floor, the throne room, the castle dungeon down to Zelda's cell, and the sewers out to the sanctuary. The validator passes the first 33. The dungeon's 14 were walked by the [rescue](castle.md), and the sewers' 8 by the [escape](castle.md#out-to-the-sanctuary), one room at a time and then end to end; they are marked `checked` from that.
 
@@ -198,10 +202,37 @@ The file has 131 regions in 88 rooms and areas, and 251 edges. It is in two part
 - *On the way to the Eastern Palace:* Sahasrahla's hut, whose back room is behind a cracked wall that takes the boots or a bomb.
 - *On the way to the desert:* the ground west of the dam, the desert's edge and Aginah's cave, whose back room is behind a cracked wall too.
 - *On the road to Kakariko:* the haunted grove from its north side, through three bushes, to the spot where the flute is dug up.
-- *Up the river past the witch's hut:* the river's banks, the ledge behind the hut, up past a big rock, the waterfall and Zora's Domain. Its deep water is walked round: Link has no flippers there.
+- *Up the river past the witch's hut:* the river's banks, the ledge behind the hut, up past a big rock, the waterfall and Zora's Domain. Its deep water is walked round, since these are reached without the flippers.
 - *From the castle's outer wall:* the first room of Agahnim's tower, in three regions. Lightning bars the door, and lets the cape by. The Master Sword would break it, but the bot cannot have that yet, so the edge asks for the cape. The shutters to the two ball-and-chain troopers and past them read shut until Link walks up to them, which carries him through.
 
-`tests/test_light_world_live.py` makes the checks.
+**Across deep water, with the flippers** (issue 91), 9 regions and 17 edges, none walked by the validator:
+
+- *Zora's Ledge,* swum to from Zora's Domain, and back.
+- *Behind the waterfall:* from the ground by it, up over a ledge and across to the shallows at its foot, then into the cave with the two chests.
+- *The hobo:* from the ground east of Link's house down to the lake's north shore on foot. From there Link swims to the river's mouth and up it, west into the water round the bridge, and left under the bridge. That last is a [passage](transitions.md#the-ways-out): nothing in the tiles shows it. The camp is a part of overworld 80, which it shares with the Master Sword's grove, so only [the part in view](tiles.md) is read. He swims out to the right, and back the same way: down the river, round to the north shore and up on foot.
+
+`tests/test_light_world_live.py` makes the checks, but for the waterfall's, whose chests are only on a seed: `test_with_the_flippers_the_four_places_across_deep_water_are_collected` in `tests/test_randomizer_live.py` has the collect loop make all four.
+
+**Death Mountain, west of the broken bridge** (issue 66), 11 regions and 20 edges, none walked by the validator:
+
+- *The way up:* a big rock, lifted with the glove, stands before a cave west of the sanctuary. The cave is two dark rooms, which want the lamp, and comes out on the mountain. The old man is lost in the first room.
+- *The mountain:* everything below the Tower of Hera is one region. Its ladders and ledges are walked. From it lead the old man's home and the cave in Spectacle Rock, whose top room is up a staircase.
+- *Spectacle Rock and the Tower of Hera:* a warp tile below the rock leads to the Dark World, where Link, with no moon pearl, is a rabbit but can walk and use the mirror. An edge `by = "mirror"` says where he stands to use it, and Link puts the mirror on Y by himself. That brings him out on top of Spectacle Rock, from where he walks to the ground before the tower and into its first room, which is as far as the graph goes.
+
+On seed Rv2lBbp2Gl, with the glove, the lamp, the mirror and five hearts written into memory, the collect loop had all three checks there in 10 runs of 10, each what the spoiler log says. Link died once in three of them, to boulders and deadrocks, and went on from where the game put him. The boulders cost him most on the ladders, where he cannot step aside.
+
+**Death Mountain, east of the broken bridge** (issue 66), 15 regions and 32 edges, none walked by the validator:
+
+- *The two bridges:* the hookshot pulls Link east over the broken bridge. It does not bring him back, as nothing on the west side can be bitten from the east. The upper bridge, by the Tower of Hera, has a peg in the way, which the hammer puts down, and is walked both ways. With the hookshot alone Link leaves the east by a restart.
+- *Spiral Cave:* in by the upper door, down a hole to the ledge with the chest, and out by the lower door.
+- *Paradox Cave:* in at the foot of the mountain. Its two upper chests are behind a wall that takes a bomb. Its five lower ones are past blue blocks, and the crystal switch for them is reached only by a bomb thrown up. A block pushed down lets Link out by the shop's door.
+- *The Ether Tablet* stands before the Tower of Hera, and is read with the book and the master sword.
+
+On seed Rv2lBbp2Gl, started at the old man's home with the glove, the lamp, the mirror, the hookshot, the book, the master sword, ten bombs and five hearts written into memory, the collect loop had all nine checks there in 10 runs of 10, five of them without the hammer. Each held what the spoiler log says. Link died once in five of them and went on.
+
+Not mapped: Mimic Cave, whose ledge is reached only with the mirror from Turtle Rock's ledge in the Dark World (issue 81), and Floating Island, which takes the Titan's Mitt and the east of the Dark World (issue 74).
+
+The bot does not play the flute to fly, so a seed that gives the flute and no glove or lamp leaves the mountain shut.
 
 ## What has not been checked, and what is missing
 

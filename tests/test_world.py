@@ -10,9 +10,9 @@ from alttp_bot.cli import main
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.fixtures import ROUTES, load_route
 from alttp_bot.gamestate import GameState, Plane, Position
-from alttp_bot.journey import Clearing, Traveller, first_bush, shut_shutter
+from alttp_bot.journey import Clearing, Traveller, first_bush, passage, shut_shutter
 from alttp_bot.newgame import LINKS_HOUSE
-from alttp_bot.pathfinding import Costs, NavGrid
+from alttp_bot.pathfinding import SWIMMING, Costs, NavGrid
 from alttp_bot.rooms import Door, RoomObjects, Side
 from alttp_bot.tiles import ROOM_TILES, TileGrid, TileReader, room_grid
 from alttp_bot.transitions import Exit, ExitKind
@@ -25,10 +25,13 @@ from alttp_bot.world import (
     Clear,
     Cloaking,
     Edge,
+    Equipping,
     Fighting,
     GraphError,
+    Hooking,
     Hopping,
     Plan,
+    Pounding,
     Sheltering,
     Shifting,
     Unlocking,
@@ -37,6 +40,7 @@ from alttp_bot.world import (
     having,
     load_graph,
     parse_graph,
+    step_text,
 )
 from dumps import OUTSIDE_VALUES, state
 from walkgame import WalkGame
@@ -321,9 +325,14 @@ def test_the_graph_restarts_at_the_house_or_the_sanctuary_once_zelda_is_rescued(
     assert {(each.target, each.slot) for each in graph.restarts} == {
         ("links_house", 0),
         ("sanctuary", 1),
+        ("old_man_home", 2),
     }
     alone = {"zelda_rescued", "no_follower"}
+    cave = next(each for each in graph.restarts if each.target == "old_man_home")
+    assert not cave.allowed(alone) and cave.allowed({*alone, "old_man_rescued"})  # issue 66
     for restart in graph.restarts:
+        if restart is cave:
+            continue
         assert restart.allowed(alone) and not restart.allowed({"zelda_rescued"})
 
 
@@ -735,6 +744,79 @@ def test_with_no_wall_between_two_anchors_the_nearer_region_is_the_one() -> None
     assert near_east is not None and near_east.key == "east"
 
 
+def test_in_deep_water_link_is_in_the_region_he_is_the_shortest_swim_from() -> None:
+    tiles = bytearray([0x01]) * (64 * 64)
+    for row in range(2, 12):
+        for column in range(2, 30):
+            tiles[row * 64 + column] = 0x00 if column < 10 else 0x08
+    grid = TileGrid(Plane.LIGHT_WORLD, 2048, 2560, 64, 64, (bytes(tiles),))
+    graph = parse_graph(
+        TWO_PARTS.replace("room 0104", "overworld 2C")
+        .replace('[regions.yard]\nplace = "overworld 2C"', '[regions.yard]\nplace = "room 0001"')
+        .replace("[2080, 8224]", "[2080, 2592]")  # on the bank
+        .replace("[2160, 8224]", "[2240, 2592]")  # out in the water
+    )
+
+    def where(x: int, action: int, flippers: int) -> str | None:
+        values = {"link_x": x, "link_y": 2600, "link_state": action, "flippers": flippers}
+        region = graph.locate(state(OUTSIDE_VALUES, **values), grid)
+        return region.key if region else None
+
+    assert where(2090, 0, 0) == where(2090, 0, 1) == "west"
+    assert where(2220, mm.LINK_SWIMMING, 1) == "east"
+    assert where(2130, mm.LINK_SWIMMING, 1) == "west"
+    assert where(2220, 0, 0) is None
+
+
+def test_a_passage_is_an_exit_only_the_graph_knows_of() -> None:
+    graph = load_graph()
+    edge = next(edge for edge in graph.edges if edge.target == "under_bridge" and edge.side)
+    assert edge.kind is ExitKind.PASSAGE and edge.swims
+    tiles = bytes([0x08]) * (64 * 64)
+    grid = TileGrid(Plane.LIGHT_WORLD, 2560, 2560, 64, 64, (tiles,))
+    found = passage(edge, NavGrid(grid, SWIMMING).reach((2960, 2856, 0)))
+    assert found is not None and (found.spot, found.button) == (edge.at, Button.LEFT)
+    assert passage(edge, NavGrid(grid).reach((2960, 2856, 0))) is None  # no way but to swim
+    for missing in ('side = "left"', "at = [1, 1]"):
+        text = TWO_PARTS.replace('by = "walk"', 'by = "passage"\nside = "left"\nat = [1, 1]')
+        with pytest.raises(GraphError, match="needs at and side"):
+            parse_graph(text.replace(missing, ""))
+
+
+def test_an_edge_by_the_mirror_is_used_where_it_says_with_the_mirror_on_y() -> None:
+    edge = next(edge for edge in load_graph().edges if edge.kind is ExitKind.MIRROR)
+    assert (edge.source, edge.target) == ("dark_mountain", "spectacle_rock")
+    assert "mirror" in edge.needs
+    assert step_text(Equipping("mirror")) == "put the mirror on Y"
+    text = TWO_PARTS.replace('by = "walk"', 'by = "mirror"')
+    with pytest.raises(GraphError, match="by the mirror, so it needs at"):
+        parse_graph(text)
+
+
+def test_death_mountain_is_climbed_through_the_dark_cave() -> None:
+    """Issue 66: the glove lifts the rock before the cave, the lamp lights it, and
+    the mirror is wanted only for Spectacle Rock and the Tower of Hera."""
+    graph = load_graph()
+    have = ["zelda_rescued", "sword", "gloves", "lamp"]
+    for region in ("old_man_home", "spectacle_cave"):
+        there = graph.route("links_house", region, have)
+        assert isinstance(there, Plan), region
+        assert isinstance(graph.route(region, "links_house", have), Plan), region
+        for without in ("gloves", "lamp"):
+            less = [each for each in have if each != without]
+            assert isinstance(graph.route("links_house", region, less), Blocked), (region, without)
+    for region in ("spectacle_rock", "hera_entrance"):
+        assert isinstance(graph.route("links_house", region, have), Blocked), region
+        there = graph.route("links_house", region, [*have, "mirror"])
+        assert isinstance(there, Plan) and "dark_mountain" in str(there), region
+        assert isinstance(graph.route(region, "links_house", [*have, "mirror"]), Plan), region
+
+
+def test_the_old_man_following_is_read_from_who_follows_link() -> None:
+    held = having(state(follower=mm.FOLLOWER_OLD_MAN))
+    assert "old_man_following" in held and "no_follower" not in held
+
+
 def test_a_region_reached_one_way_only_is_not_mistaken_for_where_link_came_from() -> None:
     # Outdoors, a ledge to jump down: from the top both anchors can be walked
     # to, and from the bottom only the lower one.
@@ -886,7 +968,7 @@ def test_the_command_line_lists_the_graph_and_plans_across_it(
     assert "links_house          room 0104     Link's house" in listing
     assert "    ok -> house_yard           by door 0" in listing
     assert "       -> house_east           by edge right  needs zelda_rescued" in listing
-    assert "131 regions, 251 edges, 80 of them checked" in listing and "problem" not in listing
+    assert "166 regions, 320 edges, 80 of them checked" in listing and "problem" not in listing
 
     assert main(["graph", "route", "links_house", "throne_room", "--have", "sword, lamp"]) == 0
     steps = capsys.readouterr().out
@@ -935,8 +1017,57 @@ def test_an_edge_can_bomb_a_cracked_wall_outdoors_or_fight_first() -> None:
     assert parse_graph(LOCKED.replace("{ unlock = 2 }", "{ fight = [] }")).edges[2].first == (
         Fighting(),
     )
-    with pytest.raises(GraphError, match="bomb takes only"):
+    with pytest.raises(GraphError, match="bomb takes where"):
         parse_graph(LOCKED.replace("{ unlock = 2 }", '{ bomb = [1, 2], to = "up" }'))
+
+
+def test_the_hookshot_the_hammer_and_a_thrown_bomb_are_things_to_do_first() -> None:
+    """Issue 66: the broken bridge, the pegs of the upper one, and Paradox Cave's switch."""
+    for text, step, says in (
+        (
+            '{ hook = [2816, 736], to = "right" }',
+            Hooking((2816, 736), Button.RIGHT),
+            "hookshot right from (2816,736)",
+        ),
+        (
+            '{ pound = [3048, 192], to = "left" }',
+            Pounding((3048, 192), Button.LEFT),
+            "hammer the peg left of (3048,192)",
+        ),
+        (
+            '{ bomb = [8056, 7320], throw = "up" }',
+            Bombing((8056, 7320), Button.UP),
+            "throw a bomb up from (8056,7320)",
+        ),
+    ):
+        edge = parse_graph(LOCKED.replace("{ unlock = 2 }", text)).edges[2]
+        assert edge.first == (step,) and step_text(step) == says
+    for wrong in ("{ hook = [1, 2] }", '{ pound = [1, 2], to = "north" }'):
+        with pytest.raises(GraphError, match="takes where Link stands and to"):
+            parse_graph(LOCKED.replace("{ unlock = 2 }", wrong))
+    with pytest.raises(GraphError, match="throw = one of"):
+        parse_graph(LOCKED.replace("{ unlock = 2 }", '{ bomb = [1, 2], throw = "north" }'))
+
+
+def test_the_east_of_death_mountain_is_come_to_by_the_hookshot_or_the_hammer() -> None:
+    """Issue 66. The broken bridge is crossed one way only: back is over the pegs,
+    or by a restart."""
+    graph = load_graph()
+    west = ["zelda_rescued", "no_follower", "sword", "gloves", "lamp"]
+    for region in ("spiral_cave", "paradox_lower", "paradox_upper"):
+        for tools in (["hookshot"], ["mirror", "hammer"]):
+            have = [*west, "bombs", *tools]
+            assert isinstance(graph.route("links_house", region, have), Plan), (region, tools)
+        assert isinstance(graph.route("links_house", region, [*west, "bombs"]), Blocked), region
+    hooked = [*west, "hookshot"]
+    back = graph.route("east_mountain", "mountain", hooked)
+    assert isinstance(back, Plan) and any(edge.restarts for edge in back.edges)
+    over = graph.route("east_mountain", "hera_grounds", [*hooked, "hammer"])
+    assert isinstance(over, Plan) and not any(edge.restarts for edge in over.edges)
+    # The chests past the blue blocks and the bomb wall take bombs; Spiral Cave does not.
+    assert isinstance(graph.route("east_mountain", "spiral_cave", hooked), Plan)
+    for region in ("paradox_lower", "paradox_upper"):
+        assert isinstance(graph.route("east_mountain", region, hooked), Blocked), region
 
 
 def test_the_cape_and_a_medallion_are_things_to_do_first() -> None:

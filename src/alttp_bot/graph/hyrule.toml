@@ -27,6 +27,12 @@ start = 1
 needs = ["zelda_rescued", "no_follower"]
 frames = 500
 
+[[restarts]]
+to = "old_man_home"
+start = 2
+needs = ["zelda_rescued", "no_follower", "old_man_rescued"]
+frames = 500
+
 # =====================================================================================
 # Part 1. Walked by the validator.
 # =====================================================================================
@@ -598,6 +604,129 @@ name = "the ground north of the pond, below the mountain"
 place = "overworld 0A"
 anchor = [1424, 984]
 
+[regions.mountain_mouth]
+name = "the ledge before the cave up the mountain"
+place = "overworld 0A"
+anchor = [1448, 720]
+
+[regions.old_man_cave]
+name = "the cave where the old man is lost"
+place = "room 00F0"
+
+[regions.old_man_passage]
+name = "the cave up to the mountain"
+place = "room 00F1"
+
+[regions.mountain]
+name = "Death Mountain, below the Tower of Hera"
+place = "overworld 03"
+anchor = [1656, 776]
+
+[regions.old_man_home]
+name = "the old man's home"
+place = "room 00E4"
+
+[regions.spectacle_cave_foot]
+name = "the foot of the cave in Spectacle Rock"
+place = "room 00FA"
+
+[regions.spectacle_cave]
+name = "the top of the cave in Spectacle Rock"
+place = "room 00EA"
+
+[regions.dark_mountain]
+name = "the Dark World's mountain, below Ganon's Tower"
+place = "overworld 43"
+anchor = [2304, 384]
+
+[regions.spectacle_rock]
+name = "the top of Spectacle Rock"
+place = "overworld 03"
+anchor = [1984, 336]
+
+[regions.hera_grounds]
+name = "the ground before the Tower of Hera"
+place = "overworld 03"
+anchor = [2200, 208]
+
+[regions.hera_entrance]
+name = "the entrance of the Tower of Hera"
+place = "room 0077"
+dungeon = 20
+
+[regions.bridge_foot]
+name = "the ground before the broken bridge"
+place = "overworld 05"
+anchor = [2576, 856]
+
+[regions.upper_bridge]
+name = "the ground before the bridge east of the Tower of Hera"
+place = "overworld 05"
+anchor = [2576, 120]
+
+[regions.east_mountain]
+name = "East Death Mountain, below the cliffs"
+place = "overworld 05"
+anchor = [2960, 736]
+
+[regions.east_mountain_top]
+name = "the top of East Death Mountain"
+place = "overworld 05"
+anchor = [3512, 248]
+
+[regions.spiral_cave_top]
+name = "the top of Spiral Cave"
+place = "room 00EE"
+
+[regions.spiral_cave]
+name = "the ledge in Spiral Cave"
+place = "room 00FE"
+anchor = [7488, 7880]
+
+[regions.spiral_cave_foot]
+name = "the foot of Spiral Cave"
+place = "room 00FE"
+anchor = [7544, 8112]
+
+[regions.paradox_foot]
+name = "the foot of Paradox Cave"
+place = "room 00EF"
+anchor = [7928, 7616]
+
+[regions.paradox_top]
+name = "the top of Paradox Cave"
+place = "room 00DF"
+
+[regions.paradox_shop]
+name = "the cave below Paradox Cave's shop"
+place = "room 00FF"
+anchor = [8056, 8128]
+
+[regions.paradox_middle]
+name = "the middle of Paradox Cave"
+place = "room 00FF"
+anchor = [8056, 8016]
+
+[regions.paradox_upper]
+name = "the room of two chests in Paradox Cave"
+place = "room 00FF"
+anchor = [8056, 7776]
+
+[regions.paradox_walkway]
+name = "the walkway over the pit in Paradox Cave"
+place = "room 00EF"
+anchor = [8120, 7472]
+
+[regions.paradox_blocks]
+name = "the blue blocks in Paradox Cave"
+place = "room 00EF"
+anchor = [8056, 7344]
+
+[regions.paradox_lower]
+name = "the five chests in Paradox Cave"
+place = "room 00EF"
+anchor = [8096, 7256]
+
 [regions.lumberjacks]
 name = "the lumberjacks' clearing"
 place = "overworld 02"
@@ -807,6 +936,51 @@ name = "Zora's Domain"
 place = "overworld 81"
 anchor = [672, 984]
 
+[regions.zoras_ledge]
+name = "the ledge in Zora's Domain"
+place = "overworld 81"
+anchor = [1200, 616]
+
+[regions.falls_foot]
+name = "the shallows under the waterfall"
+place = "overworld 0F"
+anchor = [3680, 544]
+
+[regions.falls_cave]
+name = "the cave behind the waterfall"
+place = "room 0114"
+anchor = [2168, 9152]
+
+[regions.lake_north]
+name = "the lake's north shore"
+place = "overworld 35"
+anchor = [2784, 3080]
+
+[regions.river_mouth]
+name = "the water where the river runs into the lake"
+place = "overworld 35"
+anchor = [3384, 3104]
+
+[regions.river_south]
+name = "the river south of the road to the Eastern Palace"
+place = "overworld 2E"
+anchor = [3384, 3008]
+
+[regions.bridge_moat]
+name = "the water east of the bridge by Link's house"
+place = "overworld 2D"
+anchor = [2920, 2856]
+
+[regions.under_bridge]
+name = "the water under the bridge"
+place = "overworld 80"
+anchor = [464, 128]
+
+[regions.hobo_camp]
+name = "the hobo's camp under the bridge"
+place = "overworld 80"
+anchor = [384, 80]
+
 [regions.moat_east]
 name = "the ground south of the river east of the castle"
 place = "overworld 25"
@@ -814,10 +988,12 @@ place = "overworld 25"
 [regions.house_east]
 name = "the ground east of Link's house"
 place = "overworld 2D"
+anchor = [2576, 2936]
 
 [regions.palace_road]
 name = "the road south of the Eastern Palace"
 place = "overworld 2E"
+anchor = [3088, 2688]
 
 [regions.palace_grounds]
 name = "the grounds of the Eastern Palace"
@@ -2123,6 +2299,596 @@ by = "edge"
 side = "down"
 at = [672, 1000]
 frames = 150
+
+# --- Death Mountain, west of the broken bridge (issue 66) ---
+# Everything on the mountain below the Tower of Hera is one piece of ground: its
+# ladders and ledges are walked. The logic asks for the lamp in the dark caves.
+
+[[edges]]
+from = "mountain_foot"
+to = "mountain_mouth"
+by = "walk"
+first = [{ lift = [1408, 736] }]
+needs = ["gloves"]
+frames = 400
+checked = false
+
+[[edges]]
+from = "mountain_mouth"
+to = "mountain_foot"
+by = "walk"
+first = [{ lift = [1424, 736] }]
+needs = ["gloves"]
+frames = 400
+checked = false
+
+[[edges]]
+from = "mountain_mouth"
+to = "old_man_cave"
+by = "entrance"
+at = [1440, 704]
+needs = ["lamp"]
+frames = 150
+checked = false
+
+[[edges]]
+from = "old_man_cave"
+to = "mountain_mouth"
+by = "door"
+slot = 0
+frames = 600
+checked = false
+
+[[edges]]
+from = "old_man_cave"
+to = "old_man_passage"
+by = "door"
+slot = 1
+needs = ["lamp"]
+frames = 600
+checked = false
+
+[[edges]]
+from = "old_man_passage"
+to = "old_man_cave"
+by = "door"
+slot = 1
+needs = ["lamp"]
+frames = 700
+checked = false
+
+[[edges]]
+from = "old_man_passage"
+to = "mountain"
+by = "door"
+slot = 0
+frames = 700
+checked = false
+
+[[edges]]
+from = "mountain"
+to = "old_man_passage"
+by = "entrance"
+at = [1648, 752]
+needs = ["lamp"]
+frames = 700
+checked = false
+
+[[edges]]
+from = "mountain"
+to = "old_man_home"
+by = "entrance"
+at = [1824, 944]
+frames = 500
+checked = false
+
+[[edges]]
+from = "old_man_home"
+to = "mountain"
+by = "door"
+slot = 0
+frames = 200
+checked = false
+
+[[edges]]
+from = "mountain"
+to = "spectacle_cave_foot"
+by = "entrance"
+at = [1984, 576]
+frames = 1900
+checked = false
+
+[[edges]]
+from = "spectacle_cave_foot"
+to = "mountain"
+by = "door"
+slot = 0
+frames = 400
+checked = false
+
+[[edges]]
+from = "spectacle_cave_foot"
+to = "spectacle_cave"
+by = "stairs"
+side = "up"
+frames = 600
+checked = false
+
+[[edges]]
+from = "spectacle_cave"
+to = "spectacle_cave_foot"
+by = "stairs"
+side = "up"
+frames = 400
+checked = false
+
+[[edges]]
+from = "mountain"
+to = "dark_mountain"
+by = "passage"
+side = "up"
+at = [2304, 392]
+frames = 2100
+checked = false
+
+[[edges]]
+from = "dark_mountain"
+to = "spectacle_rock"
+by = "mirror"
+at = [1984, 336]
+needs = ["mirror"]
+frames = 700
+checked = false
+
+[[edges]]
+from = "spectacle_rock"
+to = "hera_grounds"
+by = "walk"
+frames = 500
+checked = false
+
+[[edges]]
+from = "hera_grounds"
+to = "mountain"
+by = "walk"
+frames = 1200
+checked = false
+
+[[edges]]
+from = "hera_grounds"
+to = "hera_entrance"
+by = "entrance"
+at = [2288, 112]
+frames = 300
+checked = false
+
+[[edges]]
+from = "hera_entrance"
+to = "hera_grounds"
+by = "door"
+side = "down"
+frames = 200
+checked = false
+
+# --- East Death Mountain (issue 66) ---
+# The hookshot crosses the broken bridge eastward only: from its east end there is
+# nothing within reach to bite. The way back is over the upper bridge, by the hammer
+# pegs at its east end, or a restart.
+
+[[edges]]
+from = "mountain"
+to = "bridge_foot"
+by = "edge"
+side = "right"
+at = [2544, 832]
+frames = 900
+checked = false
+
+[[edges]]
+from = "bridge_foot"
+to = "mountain"
+by = "edge"
+side = "left"
+at = [2560, 832]
+frames = 200
+checked = false
+
+[[edges]]
+from = "bridge_foot"
+to = "east_mountain"
+by = "walk"
+first = [{ hook = [2816, 736], to = "right" }]
+needs = ["hookshot"]
+frames = 900
+checked = false
+
+[[edges]]
+from = "hera_grounds"
+to = "upper_bridge"
+by = "edge"
+side = "right"
+at = [2544, 112]
+frames = 400
+checked = false
+
+[[edges]]
+from = "upper_bridge"
+to = "hera_grounds"
+by = "edge"
+side = "left"
+at = [2560, 112]
+frames = 200
+checked = false
+
+[[edges]]
+from = "upper_bridge"
+to = "east_mountain_top"
+by = "walk"
+first = [{ pound = [3000, 192], to = "right" }]
+needs = ["hammer"]
+frames = 1500
+checked = false
+
+[[edges]]
+from = "east_mountain_top"
+to = "upper_bridge"
+by = "walk"
+first = [{ pound = [3048, 192], to = "left" }]
+needs = ["hammer"]
+frames = 1500
+checked = false
+
+[[edges]]
+from = "east_mountain_top"
+to = "east_mountain"
+by = "walk"
+frames = 1200
+checked = false
+
+[[edges]]
+from = "east_mountain_top"
+to = "spiral_cave_top"
+by = "entrance"
+at = [3248, 352]
+frames = 700
+checked = false
+
+[[edges]]
+from = "spiral_cave_top"
+to = "east_mountain"
+by = "door"
+slot = 0
+frames = 300
+checked = false
+
+[[edges]]
+from = "spiral_cave_top"
+to = "spiral_cave"
+by = "hole"
+frames = 1300
+checked = false
+
+[[edges]]
+from = "spiral_cave"
+to = "spiral_cave_foot"
+by = "walk"
+frames = 300
+checked = false
+
+[[edges]]
+from = "spiral_cave_foot"
+to = "east_mountain"
+by = "door"
+slot = 0
+frames = 200
+checked = false
+
+[[edges]]
+from = "east_mountain"
+to = "spiral_cave_foot"
+by = "entrance"
+at = [3264, 512]
+frames = 700
+checked = false
+
+[[edges]]
+from = "east_mountain"
+to = "paradox_foot"
+by = "entrance"
+at = [3520, 864]
+frames = 900
+checked = false
+
+[[edges]]
+from = "paradox_foot"
+to = "east_mountain"
+by = "door"
+slot = 1
+frames = 200
+checked = false
+
+[[edges]]
+from = "paradox_foot"
+to = "paradox_top"
+by = "stairs"
+side = "up"
+frames = 500
+checked = false
+
+[[edges]]
+from = "paradox_top"
+to = "paradox_foot"
+by = "stairs"
+side = "up"
+frames = 500
+checked = false
+
+[[edges]]
+from = "paradox_top"
+to = "east_mountain_top"
+by = "door"
+slot = 0
+frames = 500
+checked = false
+
+[[edges]]
+from = "east_mountain_top"
+to = "paradox_top"
+by = "entrance"
+at = [3504, 240]
+frames = 500
+checked = false
+
+[[edges]]
+from = "paradox_foot"
+to = "paradox_middle"
+by = "hole"
+frames = 400
+checked = false
+
+[[edges]]
+from = "paradox_middle"
+to = "paradox_walkway"
+by = "stairs"
+side = "up"
+frames = 400
+checked = false
+
+[[edges]]
+from = "paradox_walkway"
+to = "paradox_middle"
+by = "hole"
+frames = 300
+checked = false
+
+[[edges]]
+from = "paradox_walkway"
+to = "paradox_blocks"
+by = "walk"
+first = [{ push = [8056, 7472], to = "up", far = 100 }]
+note = "Nothing is pushed: Link walks into the passage between two parts of the room, and the game takes him through."
+frames = 400
+checked = false
+
+[[edges]]
+from = "paradox_blocks"
+to = "paradox_walkway"
+by = "walk"
+first = [{ push = [8056, 7360], to = "down", far = 100 }]
+frames = 400
+checked = false
+
+[[edges]]
+from = "paradox_blocks"
+to = "paradox_lower"
+by = "walk"
+first = [{ bomb = [8056, 7320], throw = "up" }]
+needs = ["bombs"]
+frames = 900
+checked = false
+
+[[edges]]
+from = "paradox_lower"
+to = "paradox_blocks"
+by = "walk"
+frames = 300
+checked = false
+
+[[edges]]
+from = "paradox_middle"
+to = "paradox_upper"
+by = "walk"
+first = [{ blast = 1 }, { lift = [8048, 7808] }]
+needs = [["bombs", "boots"]]
+frames = 900
+checked = false
+
+[[edges]]
+from = "paradox_upper"
+to = "paradox_middle"
+by = "walk"
+frames = 400
+checked = false
+
+[[edges]]
+from = "paradox_middle"
+to = "paradox_shop"
+by = "walk"
+first = [{ push = [8064, 8072], to = "down", far = 16 }]
+frames = 500
+checked = false
+
+[[edges]]
+from = "paradox_shop"
+to = "east_mountain"
+by = "door"
+slot = 2
+frames = 200
+checked = false
+
+[[edges]]
+from = "east_mountain"
+to = "paradox_shop"
+by = "entrance"
+at = [3488, 576]
+frames = 800
+checked = false
+
+# --- Swimming, with the flippers (issue 91) ---
+# A region in deep water has its anchor there, and Link is only ever passing
+# through: he cannot stop on a pixel, fight or be left standing. What needs the
+# flippers is planned across deep water.
+
+[[edges]]
+from = "zoras_domain"
+to = "zoras_ledge"
+by = "walk"
+needs = ["flippers"]
+frames = 2500
+checked = false
+
+[[edges]]
+from = "zoras_ledge"
+to = "zoras_domain"
+by = "walk"
+needs = ["flippers"]
+frames = 1100
+checked = false
+
+[[edges]]
+from = "falls"
+to = "falls_foot"
+by = "walk"
+needs = ["flippers"]
+frames = 700
+checked = false
+
+[[edges]]
+from = "falls_foot"
+to = "falls"
+by = "walk"
+needs = ["flippers"]
+frames = 800
+checked = false
+
+[[edges]]
+from = "falls_foot"
+to = "falls_cave"
+by = "entrance"
+at = [3680, 528]
+frames = 150
+checked = false
+
+[[edges]]
+from = "falls_cave"
+to = "falls_foot"
+by = "door"
+slot = 1
+frames = 150
+checked = false
+
+[[edges]]
+from = "house_east"
+to = "lake_north"
+by = "edge"
+side = "down"
+at = [2784, 3048]
+frames = 250
+checked = false
+
+[[edges]]
+from = "lake_north"
+to = "house_east"
+by = "edge"
+side = "up"
+at = [2784, 3064]
+frames = 150
+checked = false
+
+[[edges]]
+from = "lake_north"
+to = "river_south"
+by = "edge"
+side = "up"
+at = [3400, 3064]
+needs = ["flippers"]
+frames = 1300
+checked = false
+
+[[edges]]
+from = "river_south"
+to = "river_mouth"
+by = "edge"
+side = "down"
+at = [3400, 3048]
+needs = ["flippers"]
+frames = 700
+checked = false
+
+[[edges]]
+from = "river_mouth"
+to = "lake_north"
+by = "walk"
+needs = ["flippers"]
+frames = 1100
+checked = false
+
+[[edges]]
+from = "river_south"
+to = "bridge_moat"
+by = "edge"
+side = "left"
+at = [3072, 2880]
+needs = ["flippers"]
+frames = 750
+checked = false
+
+[[edges]]
+from = "bridge_moat"
+to = "river_south"
+by = "edge"
+side = "right"
+at = [3056, 2880]
+needs = ["flippers"]
+frames = 400
+checked = false
+
+# The bridge's shadow leads to a place of its own, and nothing in the tiles shows it.
+[[edges]]
+from = "bridge_moat"
+to = "under_bridge"
+by = "passage"
+side = "left"
+at = [2912, 2856]
+needs = ["flippers"]
+frames = 400
+checked = false
+
+[[edges]]
+from = "under_bridge"
+to = "bridge_moat"
+by = "edge"
+side = "right"
+needs = ["flippers"]
+frames = 200
+checked = false
+
+[[edges]]
+from = "under_bridge"
+to = "hobo_camp"
+by = "walk"
+needs = ["flippers"]
+frames = 250
+checked = false
+
+[[edges]]
+from = "hobo_camp"
+to = "bridge_moat"
+by = "edge"
+side = "right"
+needs = ["flippers"]
+frames = 350
+checked = false
 
 # --- East of Link's house (issue 52) ---
 # The castle's grounds have no way east on foot: the moat runs down their east
