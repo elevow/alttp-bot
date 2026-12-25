@@ -28,8 +28,10 @@ from alttp_bot.world import (
     Equipping,
     Fighting,
     GraphError,
+    Hooking,
     Hopping,
     Plan,
+    Pounding,
     Sheltering,
     Shifting,
     Unlocking,
@@ -966,7 +968,7 @@ def test_the_command_line_lists_the_graph_and_plans_across_it(
     assert "links_house          room 0104     Link's house" in listing
     assert "    ok -> house_yard           by door 0" in listing
     assert "       -> house_east           by edge right  needs zelda_rescued" in listing
-    assert "151 regions, 288 edges, 80 of them checked" in listing and "problem" not in listing
+    assert "166 regions, 320 edges, 80 of them checked" in listing and "problem" not in listing
 
     assert main(["graph", "route", "links_house", "throne_room", "--have", "sword, lamp"]) == 0
     steps = capsys.readouterr().out
@@ -1015,8 +1017,57 @@ def test_an_edge_can_bomb_a_cracked_wall_outdoors_or_fight_first() -> None:
     assert parse_graph(LOCKED.replace("{ unlock = 2 }", "{ fight = [] }")).edges[2].first == (
         Fighting(),
     )
-    with pytest.raises(GraphError, match="bomb takes only"):
+    with pytest.raises(GraphError, match="bomb takes where"):
         parse_graph(LOCKED.replace("{ unlock = 2 }", '{ bomb = [1, 2], to = "up" }'))
+
+
+def test_the_hookshot_the_hammer_and_a_thrown_bomb_are_things_to_do_first() -> None:
+    """Issue 66: the broken bridge, the pegs of the upper one, and Paradox Cave's switch."""
+    for text, step, says in (
+        (
+            '{ hook = [2816, 736], to = "right" }',
+            Hooking((2816, 736), Button.RIGHT),
+            "hookshot right from (2816,736)",
+        ),
+        (
+            '{ pound = [3048, 192], to = "left" }',
+            Pounding((3048, 192), Button.LEFT),
+            "hammer the peg left of (3048,192)",
+        ),
+        (
+            '{ bomb = [8056, 7320], throw = "up" }',
+            Bombing((8056, 7320), Button.UP),
+            "throw a bomb up from (8056,7320)",
+        ),
+    ):
+        edge = parse_graph(LOCKED.replace("{ unlock = 2 }", text)).edges[2]
+        assert edge.first == (step,) and step_text(step) == says
+    for wrong in ("{ hook = [1, 2] }", '{ pound = [1, 2], to = "north" }'):
+        with pytest.raises(GraphError, match="takes where Link stands and to"):
+            parse_graph(LOCKED.replace("{ unlock = 2 }", wrong))
+    with pytest.raises(GraphError, match="throw = one of"):
+        parse_graph(LOCKED.replace("{ unlock = 2 }", '{ bomb = [1, 2], throw = "north" }'))
+
+
+def test_the_east_of_death_mountain_is_come_to_by_the_hookshot_or_the_hammer() -> None:
+    """Issue 66. The broken bridge is crossed one way only: back is over the pegs,
+    or by a restart."""
+    graph = load_graph()
+    west = ["zelda_rescued", "no_follower", "sword", "gloves", "lamp"]
+    for region in ("spiral_cave", "paradox_lower", "paradox_upper"):
+        for tools in (["hookshot"], ["mirror", "hammer"]):
+            have = [*west, "bombs", *tools]
+            assert isinstance(graph.route("links_house", region, have), Plan), (region, tools)
+        assert isinstance(graph.route("links_house", region, [*west, "bombs"]), Blocked), region
+    hooked = [*west, "hookshot"]
+    back = graph.route("east_mountain", "mountain", hooked)
+    assert isinstance(back, Plan) and any(edge.restarts for edge in back.edges)
+    over = graph.route("east_mountain", "hera_grounds", [*hooked, "hammer"])
+    assert isinstance(over, Plan) and not any(edge.restarts for edge in over.edges)
+    # The chests past the blue blocks and the bomb wall take bombs; Spiral Cave does not.
+    assert isinstance(graph.route("east_mountain", "spiral_cave", hooked), Plan)
+    for region in ("paradox_lower", "paradox_upper"):
+        assert isinstance(graph.route("east_mountain", region, hooked), Blocked), region
 
 
 def test_the_cape_and_a_medallion_are_things_to_do_first() -> None:

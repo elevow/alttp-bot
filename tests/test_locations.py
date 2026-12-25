@@ -181,6 +181,22 @@ def test_what_is_dug_up_says_where_link_stands_and_faces() -> None:
     assert check.stands is not None and check.faces == "left"
 
 
+def test_the_east_of_the_mountain_and_the_ether_tablet_have_their_checks() -> None:
+    """Issue 66."""
+    lower = {f"Paradox Cave Lower - {end}" for end in ("Far Left", "Left", "Right", "Far Right")}
+    for name in lower | {"Paradox Cave Lower - Middle"}:
+        check = NAMED[name].check()
+        assert check is not None and check.region == "paradox_lower" and check.chest is not None
+    for slot, side in enumerate(("Left", "Right")):
+        assert NAMED[f"Paradox Cave Upper - {side}"].check() == Check("paradox_upper", chest=slot)
+    assert NAMED["Spiral Cave"].check() == Check("spiral_cave", chest=0)
+    tablet = NAMED["Ether Tablet"].check()
+    assert tablet == Check("hera_grounds", read=True, stands=(1712, 80), faces="up")
+    assert (
+        tablet.goal(load_graph()).name == "read the tablet in the ground before the Tower of Hera"
+    )
+
+
 def test_the_old_man_is_brought_home_and_the_rest_of_the_mountain_picked_up() -> None:
     """Issue 66."""
     graph = load_graph()

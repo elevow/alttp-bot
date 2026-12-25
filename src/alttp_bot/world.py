@@ -61,7 +61,14 @@ def step_text(step: "Step") -> str:
     if isinstance(step, Hopping):
         return f"hop {_SIDE_NAMES[step.way]} off the ledge from ({step.at[0]},{step.at[1]})"
     if isinstance(step, Bombing):
+        if step.throw is not None:
+            way = _SIDE_NAMES[step.throw]
+            return f"throw a bomb {way} from ({step.at[0]},{step.at[1]})"
         return f"bomb the cracked wall from ({step.at[0]},{step.at[1]})"
+    if isinstance(step, Hooking):
+        return f"hookshot {_SIDE_NAMES[step.way]} from ({step.at[0]},{step.at[1]})"
+    if isinstance(step, Pounding):
+        return f"hammer the peg {_SIDE_NAMES[step.way]} of ({step.at[0]},{step.at[1]})"
     if isinstance(step, Cloaking):
         return f"put the cape on at ({step.at[0]},{step.at[1]})"
     if isinstance(step, Equipping):
@@ -160,9 +167,30 @@ class Hopping:
 @dataclass(frozen=True)
 class Bombing:
     """A cracked wall outdoors to bomb before an edge can be taken: Link puts a
-    bomb down at `at` and gets clear. The game keeps the wall open after."""
+    bomb down at `at` and gets clear. The game keeps the wall open after. With
+    `throw` it is a bomb thrown that way, in a room too: at a crystal switch out
+    of the sword's reach, as in Paradox Cave."""
 
     at: Point
+    throw: Button | None = None
+
+
+@dataclass(frozen=True)
+class Hooking:
+    """A gap to cross with the hookshot: Link goes to `at`, walks `way` as far as
+    he can, and shoots it that way. It pulls him over to what it bites."""
+
+    at: Point
+    way: Button
+
+
+@dataclass(frozen=True)
+class Pounding:
+    """A hammer peg to pound down before an edge can be taken. Link goes to `at`
+    and walks `way` up against it. It is up again when the screen is come back to."""
+
+    at: Point
+    way: Button
 
 
 @dataclass(frozen=True)
@@ -253,6 +281,8 @@ type Step = (
     | Bonking
     | Hopping
     | Bombing
+    | Hooking
+    | Pounding
     | Cloaking
     | Equipping
     | Casting
@@ -806,9 +836,16 @@ def parse_steps(raw: object, where: str) -> tuple[Step, ...]:
             first.append(_hopping(clear, where))
             continue
         if isinstance(clear, dict) and "bomb" in clear:
-            if set(clear) != {"bomb"}:
-                raise GraphError(f"{where}: bomb takes only where Link puts the bomb down")
-            first.append(Bombing(_point(clear["bomb"], f"{where}'s bomb")))
+            if not set(clear) <= {"bomb", "throw"} or clear.get("throw", "up") not in _SIDES:
+                raise GraphError(
+                    f"{where}: bomb takes where Link puts the bomb down, "
+                    f"and to throw it, throw = one of {', '.join(_SIDES)}"
+                )
+            throw = _SIDES[clear["throw"]] if "throw" in clear else None
+            first.append(Bombing(_point(clear["bomb"], f"{where}'s bomb"), throw))
+            continue
+        if isinstance(clear, dict) and ("hook" in clear or "pound" in clear):
+            first.append(_against(clear, where))
             continue
         if isinstance(clear, dict) and "cape" in clear:
             if set(clear) != {"cape"}:
@@ -873,6 +910,7 @@ def parse_steps(raw: object, where: str) -> tuple[Step, ...]:
                 "{unlock = door number}, {gate = [x, y]}, {blast = door number}, "
                 '{push = [x, y], to = "up"} or {pull = ...}, with far = pixels if need be, '
                 '{bonk = [x, y], to = "up"} or {hop = [x, y], to = "up"}, {bomb = [x, y]}, '
+                '{hook = [x, y], to = "up"} or {pound = [x, y], to = "up"}, '
                 '{cape = [x, y]}, {cast = ["bombos", "quake"]}, '
                 "{fight = [[x, y, width, height], ...]}, {shelter = [[x, y], ...]} "
                 "or {wait = frames}"
@@ -990,6 +1028,16 @@ def _hopping(raw: dict[str, Any], where: str) -> Hopping:
             f"{where}: hop takes where Link stands and to = one of {', '.join(_SIDES)}"
         )
     return Hopping(_point(raw["hop"], f"{where}'s hop"), _SIDES[raw["to"]])
+
+
+def _against(raw: dict[str, Any], where: str) -> Hooking | Pounding:
+    verb = "hook" if "hook" in raw else "pound"
+    if set(raw) != {verb, "to"} or raw["to"] not in _SIDES:
+        raise GraphError(
+            f"{where}: {verb} takes where Link stands and to = one of {', '.join(_SIDES)}"
+        )
+    at, way = _point(raw[verb], f"{where}'s {verb}"), _SIDES[raw["to"]]
+    return Hooking(at, way) if verb == "hook" else Pounding(at, way)
 
 
 def _shifting(raw: dict[str, Any], where: str) -> Shifting:

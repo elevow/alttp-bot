@@ -69,7 +69,7 @@ An edge has:
 | `slot` | For a door, its number in the room |
 | `side` | `up`, `down`, `left` or `right`: the way Link walks to go through, when that picks the exit out |
 | `at` | Where the exit is, when a place has several of a kind |
-| `first` | What to do before going: clear a bush, or a pot indoors, with `{ lift = [x, y] }` or a bush with `{ cut = [x, y] }`, unlock a door of the room with `{ unlock = number }`, open a big-key gate that is not a door with `{ gate = [x, y] }`, open a wall that gives way to a bomb or a run with the boots with `{ blast = number }` (see [items](items.md#walls-that-give-way)), run into rocks or the lumberjacks' treetop outdoors with `{ bonk = [x, y], to = "up" }`, standing at that point and running that way (see [items](items.md#rocks-that-give-way)), or push or pull something with `{ push = [x, y], to = "right" }` or `{ pull = [x, y], to = "down" }`: Link stands at that point and walks that way, holding A for a pull, until he has gone `far` pixels (8 if not given), or hop off a ledge the pathfinding does not take for one with `{ hop = [x, y], to = "up" }`: Link stands at that point and walks that way until he has been in the air and has come down (see [the castle](castle.md#the-way-down)), bomb a cracked wall outdoors with `{ bomb = [x, y] }`, putting the bomb down standing at that point; the game keeps the wall open after, so it is not bombed again (the bit `0x02` of the area's overworld flag), put the magic cape on at a point with `{ cape = [x, y] }`, to take the edge in it (it comes off once Link is through), use a medallion with `{ cast = ["bombos", "quake"] }`, the first of them he can use, passed over if Link has not got it or the magic for it, or fight what is in the room with `{ fight = [[x, y, width, height], ...] }`, from each box in turn, Link's body kept inside it (see [tactics](tactics.md#fighting-from-one-place-then-another)); with no boxes, from anywhere |
+| `first` | What to do before going: clear a bush, or a pot indoors, with `{ lift = [x, y] }` or a bush with `{ cut = [x, y] }`, unlock a door of the room with `{ unlock = number }`, open a big-key gate that is not a door with `{ gate = [x, y] }`, open a wall that gives way to a bomb or a run with the boots with `{ blast = number }` (see [items](items.md#walls-that-give-way)), run into rocks or the lumberjacks' treetop outdoors with `{ bonk = [x, y], to = "up" }`, standing at that point and running that way (see [items](items.md#rocks-that-give-way)), or push or pull something with `{ push = [x, y], to = "right" }` or `{ pull = [x, y], to = "down" }`: Link stands at that point and walks that way, holding A for a pull, until he has gone `far` pixels (8 if not given), or hop off a ledge the pathfinding does not take for one with `{ hop = [x, y], to = "up" }`: Link stands at that point and walks that way until he has been in the air and has come down (see [the castle](castle.md#the-way-down)), bomb a cracked wall outdoors with `{ bomb = [x, y] }`, putting the bomb down standing at that point, or picking it up and throwing it with `throw = "up"`, for a crystal switch out of reach; the game keeps the wall open after, so it is not bombed again (the bit `0x02` of the area's overworld flag), put the magic cape on at a point with `{ cape = [x, y] }`, to take the edge in it (it comes off once Link is through), shoot the hookshot across a gap with `{ hook = [x, y], to = "right" }`, hammer down a peg with `{ pound = [x, y], to = "left" }`, use a medallion with `{ cast = ["bombos", "quake"] }`, the first of them he can use, passed over if Link has not got it or the magic for it, or fight what is in the room with `{ fight = [[x, y, width, height], ...] }`, from each box in turn, Link's body kept inside it (see [tactics](tactics.md#fighting-from-one-place-then-another)); with no boxes, from anywhere |
 | `needs` | What Link must have. See below |
 | `frames` | About how long it takes, for choosing between routes. 300 if left out |
 | `checked` | Whether the validator has walked it |
@@ -191,7 +191,7 @@ It loads savestates, so it is a [testing tool](scenarios.md) and no part of play
 
 ## What is in the graph
 
-The file has 151 regions in 98 rooms and areas, and 288 edges. It is in two parts.
+The file has 166 regions in 104 rooms and areas, and 320 edges. It is in two parts.
 
 **Walked: 31 regions and 55 edges.** Link's house and the fields by it, the four regions round the castle, the secret passage, the castle's ground floor, its upper floor, the throne room, the castle dungeon down to Zelda's cell, and the sewers out to the sanctuary. The validator passes the first 33. The dungeon's 14 were walked by the [rescue](castle.md), and the sewers' 8 by the [escape](castle.md#out-to-the-sanctuary), one room at a time and then end to end; they are marked `checked` from that.
 
@@ -221,7 +221,16 @@ The file has 151 regions in 98 rooms and areas, and 288 edges. It is in two part
 
 On seed Rv2lBbp2Gl, with the glove, the lamp, the mirror and five hearts written into memory, the collect loop had all three checks there in 10 runs of 10, each what the spoiler log says. Link died once in three of them, to boulders and deadrocks, and went on from where the game put him. The boulders cost him most on the ladders, where he cannot step aside.
 
-East of the broken bridge, which takes the hookshot, nothing is mapped. The bot does not play the flute to fly, so a seed that gives the flute and no glove or lamp leaves the mountain shut.
+**Death Mountain, east of the broken bridge** (issue 66), 15 regions and 32 edges, none walked by the validator:
+
+- *The two bridges:* the hookshot pulls Link east over the broken bridge. It does not bring him back, as nothing on the west side can be bitten from the east. The upper bridge, by the Tower of Hera, has a peg in the way, which the hammer puts down, and is walked both ways. With the hookshot alone Link leaves the east by a restart.
+- *Spiral Cave:* in by the upper door, down a hole to the ledge with the chest, and out by the lower door.
+- *Paradox Cave:* in at the foot of the mountain. Its two upper chests are behind a wall that takes a bomb. Its five lower ones are past blue blocks, and the crystal switch for them is reached only by a bomb thrown up. A block pushed down lets Link out by the shop's door.
+- *The Ether Tablet* stands before the Tower of Hera, and is read with the book and the master sword.
+
+Not mapped: Mimic Cave, whose ledge is reached only with the mirror from Turtle Rock's ledge in the Dark World (issue 81), and Floating Island, which takes the Titan's Mitt and the east of the Dark World (issue 74).
+
+The bot does not play the flute to fly, so a seed that gives the flute and no glove or lamp leaves the mountain shut.
 
 ## What has not been checked, and what is missing
 

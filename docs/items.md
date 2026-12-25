@@ -59,7 +59,7 @@ class Grapple(Use):
 
 `Use` checks `cannot_use`, runs `Equip`, and then hands each frame to `_use`. `_Aimed` is a `Use` for anything thrown or shot at a sprite: it lines Link up, turns him, presses Y and watches what flies.
 
-## The four items
+## The items
 
 | Action | Does | Results |
 |---|---|---|
@@ -70,6 +70,11 @@ class Grapple(Use):
 | `Cloak(at)` | Puts the magic cape on. It stays on, and drains magic, until the traveller takes it off past the door it was for | |
 | `Cast(medallion)` | Uses a medallion, and waits until what it hit is gone | |
 | `Bomb(at, throw)` | Puts a bomb down, gets clear, and waits for it to go off | `placed`, `thrown`, `hurt` |
+| `Hook(at, facing)` | Shoots the hookshot from the edge Link stands at, and is pulled across. Three shots that bite nothing are a failure | |
+| `Pound(at, facing)` | Hammers down the peg ahead, up to three blows. A peg already down is left | |
+| `Read(at)` | Reads a tablet with the book, facing up, and waits until it has handed over what it has. It takes a master sword or better; with less it is a failure | `given` |
+
+**The bridge and the tablet** (issue 66). `Hook`, `Pound` and `Read` walk Link on from `at` until something stops him, and only then press Y. Vanilla's tablet shows its text first. A seed's says nothing: its scene plays at once, and either counts as an answer.
 
 **Aiming.** `aim(reach, box, layer, near, far)` finds where to stand: in line with the target on a row or column, `near` to `far` pixels away, with no wall on the line (`clear_line`), on whichever side is quickest to walk to. A narrow passage may not let Link stand dead in line, so up to 8 pixels to one side is allowed. If he is already in line, he fires from where he stands. If the target has moved across the line in the last 8 frames he holds fire for up to a second and a half, because it will have gone by the time the shot arrives.
 

@@ -35,7 +35,7 @@ from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import Facing, GameState, Screen, Sprite
 from alttp_bot.interact import Action, Approach, Buy, Drops, Lift, OpenChest, Pull, Shift, Talk
-from alttp_bot.items import Dig
+from alttp_bot.items import Dig, Read
 from alttp_bot.journey import Traveller
 from alttp_bot.movement import BUTTON
 from alttp_bot.pathfinding import Costs, Navigator, sprite_boxes
@@ -370,7 +370,8 @@ class Revive(Task):
 
     With `sanctuary`, it saves and quits, loads the same file again from the
     title screen, and starts at the sanctuary: save and continue would put
-    Link back at his house, far from the middle of the world.
+    Link back at his house, far from the middle of the world. If a fairy from a
+    bottle brings him back, there is no menu, and he goes on from where he fell.
     """
 
     roams = True
@@ -388,7 +389,8 @@ class Revive(Task):
             cursor = mm.GAME_OVER_CURSOR.read(look.emulator) if quitting else 0
             buttons = self._continue.update(state, cursor)
             self.reason = self._continue.reason
-            if self._continue.done and (self._continue.problem or not self._continue.quit):
+            answer = self._continue
+            if answer.done and (answer.problem or answer.revived or not answer.quit):
                 self.done, self.problem = True, self._continue.problem
             return buttons
         buttons = self._reload.update(look.emulator, state)
@@ -1079,6 +1081,28 @@ def dig_up(graph: WorldGraph, region: str, stands: Point, faces: str) -> Goal:
         needs=needs,
         budget=3000,
         tries=2,
+        lasting=True,
+    )
+
+
+def read_tablet(graph: WorldGraph, region: str, stands: Point, faces: str) -> Goal:
+    """Read a stone tablet with the book, and take what it gives. `stands` and
+    `faces` say where Link stands to read it, and which way he faces."""
+    place = graph.region(region).place
+
+    def needs(look: Look) -> str | None:
+        if look.place != place:
+            return f"Link is in {look.place}, not {place}"
+        if look.state.inventory.level("sword") < 2:
+            return "the tablet gives nothing without a sword better than the first"
+        return None
+
+    return Goal(
+        f"read the tablet in {graph.region(region).name}",
+        task=lambda look: Act(Read(stands, Facing[faces.upper()])),
+        needs=needs,
+        budget=4000,
+        tries=3,
         lasting=True,
     )
 

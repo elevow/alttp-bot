@@ -75,6 +75,8 @@ It stops when Link's health is full, or when there is nothing left to try. What 
 
 `Continue(quit=True)` moves the cursor down to save and quit instead, and is done when the title screen comes up. The executor's `Revive` does that once Zelda is in the sanctuary and Link died outdoors: it loads the same file again, and the game asks where to start, Link's house or the sanctuary. It starts at the sanctuary, which is nearer the middle of the world. In a dungeon it saves and continues, which puts Link at the dungeon's door.
 
+With a fairy in a bottle there is no menu: she brings Link back where he fell. `Continue` is then done, with `revived` set, once he is in control again, and `Revive` does not reload.
+
 `Persistent(graph, goal, tiles, entrances)` follows a route across the [world graph](world.md) with a [traveller](recovery.md#the-traveller-try-again-then-go-another-way). When Link dies it continues, finds which region the game has put him in, and plans again from there. After three deaths it gives up. Unless `careful=False`, it takes every exit with `Careful`.
 
 No savestate is used for any of this. Dying and continuing is the game's own way back.

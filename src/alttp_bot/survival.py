@@ -448,6 +448,9 @@ class Continue:
     With `quit`, it saves and quits instead, the menu's second line, and is
     done once the title screen is up: a file loaded from there can start at
     the sanctuary. `update` is then given the menu's cursor.
+
+    With a fairy in a bottle no menu comes: she brings Link back where he fell,
+    and it is done, with `revived` set, once he is in control again.
     """
 
     def __init__(self, quit: bool = False) -> None:
@@ -456,6 +459,8 @@ class Continue:
         self.problem: str | None = None
         self.reason = "dying"
         self.frames = 0
+        self.revived = False
+        self._died = False
         self._menu = 0
         self._steady = 0
         self._talked = 0
@@ -469,6 +474,7 @@ class Continue:
             self.done, self.problem = True, f"not back in the game {_REVIVE} frames after dying"
             return Button.NONE
         if state.screen is Screen.DYING:
+            self._died = True
             self.reason = "dying"
             return Button.NONE
         if state.screen is Screen.GAME_OVER:
@@ -498,7 +504,10 @@ class Continue:
             self.reason = "getting Link up"
             beat = (self._held - _IN_BED) % 30
             return Button.A if beat < 2 else Button.RIGHT if 15 <= beat < 17 else Button.NONE
-        if self._menu and self._steady >= 3:
+        if self._died and not self._menu and self._steady >= 3:
+            self.done = self.revived = True
+            self.reason = "brought back by a fairy"
+        elif self._menu and self._steady >= 3:
             self.done = True
             self.reason = f"back in {state.location.name}"
         else:

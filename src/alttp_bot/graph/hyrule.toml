@@ -654,6 +654,79 @@ name = "the entrance of the Tower of Hera"
 place = "room 0077"
 dungeon = 20
 
+[regions.bridge_foot]
+name = "the ground before the broken bridge"
+place = "overworld 05"
+anchor = [2576, 856]
+
+[regions.upper_bridge]
+name = "the ground before the bridge east of the Tower of Hera"
+place = "overworld 05"
+anchor = [2576, 120]
+
+[regions.east_mountain]
+name = "East Death Mountain, below the cliffs"
+place = "overworld 05"
+anchor = [2960, 736]
+
+[regions.east_mountain_top]
+name = "the top of East Death Mountain"
+place = "overworld 05"
+anchor = [3512, 248]
+
+[regions.spiral_cave_top]
+name = "the top of Spiral Cave"
+place = "room 00EE"
+
+[regions.spiral_cave]
+name = "the ledge in Spiral Cave"
+place = "room 00FE"
+anchor = [7488, 7880]
+
+[regions.spiral_cave_foot]
+name = "the foot of Spiral Cave"
+place = "room 00FE"
+anchor = [7544, 8112]
+
+[regions.paradox_foot]
+name = "the foot of Paradox Cave"
+place = "room 00EF"
+anchor = [7928, 7616]
+
+[regions.paradox_top]
+name = "the top of Paradox Cave"
+place = "room 00DF"
+
+[regions.paradox_shop]
+name = "the cave below Paradox Cave's shop"
+place = "room 00FF"
+anchor = [8056, 8128]
+
+[regions.paradox_middle]
+name = "the middle of Paradox Cave"
+place = "room 00FF"
+anchor = [8056, 8016]
+
+[regions.paradox_upper]
+name = "the room of two chests in Paradox Cave"
+place = "room 00FF"
+anchor = [8056, 7776]
+
+[regions.paradox_walkway]
+name = "the walkway over the pit in Paradox Cave"
+place = "room 00EF"
+anchor = [8120, 7472]
+
+[regions.paradox_blocks]
+name = "the blue blocks in Paradox Cave"
+place = "room 00EF"
+anchor = [8056, 7344]
+
+[regions.paradox_lower]
+name = "the five chests in Paradox Cave"
+place = "room 00EF"
+anchor = [8096, 7256]
+
 [regions.lumberjacks]
 name = "the lumberjacks' clearing"
 place = "overworld 02"
@@ -2395,6 +2468,270 @@ to = "hera_grounds"
 by = "door"
 side = "down"
 frames = 200
+checked = false
+
+# --- East Death Mountain (issue 66) ---
+# The hookshot crosses the broken bridge eastward only: from its east end there is
+# nothing within reach to bite. The way back is over the upper bridge, by the hammer
+# pegs at its east end, or a restart.
+
+[[edges]]
+from = "mountain"
+to = "bridge_foot"
+by = "edge"
+side = "right"
+at = [2544, 832]
+frames = 900
+checked = false
+
+[[edges]]
+from = "bridge_foot"
+to = "mountain"
+by = "edge"
+side = "left"
+at = [2560, 832]
+frames = 200
+checked = false
+
+[[edges]]
+from = "bridge_foot"
+to = "east_mountain"
+by = "walk"
+first = [{ hook = [2816, 736], to = "right" }]
+needs = ["hookshot"]
+frames = 900
+checked = false
+
+[[edges]]
+from = "hera_grounds"
+to = "upper_bridge"
+by = "edge"
+side = "right"
+at = [2544, 112]
+frames = 400
+checked = false
+
+[[edges]]
+from = "upper_bridge"
+to = "hera_grounds"
+by = "edge"
+side = "left"
+at = [2560, 112]
+frames = 200
+checked = false
+
+[[edges]]
+from = "upper_bridge"
+to = "east_mountain_top"
+by = "walk"
+first = [{ pound = [3000, 192], to = "right" }]
+needs = ["hammer"]
+frames = 1500
+checked = false
+
+[[edges]]
+from = "east_mountain_top"
+to = "upper_bridge"
+by = "walk"
+first = [{ pound = [3048, 192], to = "left" }]
+needs = ["hammer"]
+frames = 1500
+checked = false
+
+[[edges]]
+from = "east_mountain_top"
+to = "east_mountain"
+by = "walk"
+frames = 1200
+checked = false
+
+[[edges]]
+from = "east_mountain_top"
+to = "spiral_cave_top"
+by = "entrance"
+at = [3248, 352]
+frames = 700
+checked = false
+
+[[edges]]
+from = "spiral_cave_top"
+to = "east_mountain"
+by = "door"
+slot = 0
+frames = 300
+checked = false
+
+[[edges]]
+from = "spiral_cave_top"
+to = "spiral_cave"
+by = "hole"
+frames = 1300
+checked = false
+
+[[edges]]
+from = "spiral_cave"
+to = "spiral_cave_foot"
+by = "walk"
+frames = 300
+checked = false
+
+[[edges]]
+from = "spiral_cave_foot"
+to = "east_mountain"
+by = "door"
+slot = 0
+frames = 200
+checked = false
+
+[[edges]]
+from = "east_mountain"
+to = "spiral_cave_foot"
+by = "entrance"
+at = [3264, 512]
+frames = 700
+checked = false
+
+[[edges]]
+from = "east_mountain"
+to = "paradox_foot"
+by = "entrance"
+at = [3520, 864]
+frames = 900
+checked = false
+
+[[edges]]
+from = "paradox_foot"
+to = "east_mountain"
+by = "door"
+slot = 1
+frames = 200
+checked = false
+
+[[edges]]
+from = "paradox_foot"
+to = "paradox_top"
+by = "stairs"
+side = "up"
+frames = 500
+checked = false
+
+[[edges]]
+from = "paradox_top"
+to = "paradox_foot"
+by = "stairs"
+side = "up"
+frames = 500
+checked = false
+
+[[edges]]
+from = "paradox_top"
+to = "east_mountain_top"
+by = "door"
+slot = 0
+frames = 500
+checked = false
+
+[[edges]]
+from = "east_mountain_top"
+to = "paradox_top"
+by = "entrance"
+at = [3504, 240]
+frames = 500
+checked = false
+
+[[edges]]
+from = "paradox_foot"
+to = "paradox_middle"
+by = "hole"
+frames = 400
+checked = false
+
+[[edges]]
+from = "paradox_middle"
+to = "paradox_walkway"
+by = "stairs"
+side = "up"
+frames = 400
+checked = false
+
+[[edges]]
+from = "paradox_walkway"
+to = "paradox_middle"
+by = "hole"
+frames = 300
+checked = false
+
+[[edges]]
+from = "paradox_walkway"
+to = "paradox_blocks"
+by = "walk"
+first = [{ push = [8056, 7472], to = "up", far = 100 }]
+note = "Nothing is pushed: Link walks into the passage between two parts of the room, and the game takes him through."
+frames = 400
+checked = false
+
+[[edges]]
+from = "paradox_blocks"
+to = "paradox_walkway"
+by = "walk"
+first = [{ push = [8056, 7360], to = "down", far = 100 }]
+frames = 400
+checked = false
+
+[[edges]]
+from = "paradox_blocks"
+to = "paradox_lower"
+by = "walk"
+first = [{ bomb = [8056, 7320], throw = "up" }]
+needs = ["bombs"]
+frames = 900
+checked = false
+
+[[edges]]
+from = "paradox_lower"
+to = "paradox_blocks"
+by = "walk"
+frames = 300
+checked = false
+
+[[edges]]
+from = "paradox_middle"
+to = "paradox_upper"
+by = "walk"
+first = [{ blast = 1 }, { lift = [8048, 7808] }]
+needs = [["bombs", "boots"]]
+frames = 900
+checked = false
+
+[[edges]]
+from = "paradox_upper"
+to = "paradox_middle"
+by = "walk"
+frames = 400
+checked = false
+
+[[edges]]
+from = "paradox_middle"
+to = "paradox_shop"
+by = "walk"
+first = [{ push = [8064, 8072], to = "down", far = 16 }]
+frames = 500
+checked = false
+
+[[edges]]
+from = "paradox_shop"
+to = "east_mountain"
+by = "door"
+slot = 2
+frames = 200
+checked = false
+
+[[edges]]
+from = "east_mountain"
+to = "paradox_shop"
+by = "entrance"
+at = [3488, 576]
+frames = 800
 checked = false
 
 # --- Swimming, with the flippers (issue 91) ---

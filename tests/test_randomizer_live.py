@@ -370,6 +370,55 @@ def test_death_mountain_is_climbed_and_its_three_checks_collected(
     assert cave.frames < 1500 and GameState.read(emulator).location.name == "room 00E4"
 
 
+EAST = (
+    "Paradox Cave Lower - Far Left",
+    "Paradox Cave Lower - Left",
+    "Paradox Cave Lower - Right",
+    "Paradox Cave Lower - Far Right",
+    "Paradox Cave Lower - Middle",
+    "Paradox Cave Upper - Left",
+    "Paradox Cave Upper - Right",
+    "Spiral Cave",
+    "Ether Tablet",
+)
+"""The checks east of the broken bridge, and the tablet before the Tower of Hera."""
+
+
+@pytest.mark.skipif(MOUNTAIN_SEED is None, reason="no seed Rv2lBbp2Gl in the seeds folder")
+def test_the_east_of_death_mountain_and_the_ether_tablet_are_collected(
+    escaped: Callable[[Path], BizHawkEmulator],
+) -> None:
+    """Issue 66: the collect loop crosses the broken bridge with the hookshot, has
+    what is in Paradox Cave and Spiral Cave, and reads the tablet with the book."""
+    seed = MOUNTAIN_SEED
+    assert seed is not None
+    emulator = escaped(seed)
+    kit = _kit(seed)
+    graph = kit.graph
+    assert graph is not None
+    # Test only: what opens the mountain, written into memory, with five hearts.
+    owned = {"gloves": 1, "lamp": 1, "mirror": 2, "sword": 2, "bombs": 10}
+    for name, count in {**owned, "hookshot": 1, "hammer": 1, "book": 1}.items():
+        emulator.poke(mm.ENTRIES[name].address, bytes([count]))
+    emulator.poke(mm.MAGIC.address, bytes([128]))
+    for entry in (mm.MAX_HEALTH, mm.HEALTH):
+        emulator.poke(entry.address, bytes([40]))
+    step(emulator)
+    locations = by_name(load_locations())
+    places = {name: locations[name] for name in EAST}
+    tools = ("ProgressiveGlove", "Lamp", "MagicMirror", "Hookshot", "Hammer", "BookOfMudora")
+    start = (*START, *tools, "ProgressiveSword")
+    targets = place_targets(places.values())
+    work = Collecting(load_logic(), graph, targets, places, Progress("seed"), start=start)
+    executor = pursue(emulator, Executor(collect(work), kit))
+    assert executor.problem is None, executor.log
+    assert [name for name in places if not places[name].collected(emulator)] == []
+    if spoiler_for(seed).is_file():
+        placement = read_seed(spoiler_for(seed), load_logic()).placement
+        for name, got in work.progress.seen.items():
+            assert ITEM_IDS[got] in ids_of(placement[name]), (name, got, placement[name])
+
+
 SWUM = ("Zora's Ledge", "Waterfall Fairy - Left", "Waterfall Fairy - Right", "Hobo")
 """The checks across deep water."""
 

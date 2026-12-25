@@ -19,7 +19,18 @@ from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import GameState, Screen, Sprite
 from alttp_bot.interact import Action, Gate, Shift, Unlock
-from alttp_bot.items import Bomb, Bonk, BreakWall, Cast, Cloak, Equip, Hop, cannot_use
+from alttp_bot.items import (
+    Bomb,
+    Bonk,
+    BreakWall,
+    Cast,
+    Cloak,
+    Equip,
+    Hook,
+    Hop,
+    Pound,
+    cannot_use,
+)
 from alttp_bot.movement import BUTTON, VECTOR, Outcome, Point, Turner
 from alttp_bot.pathfinding import (
     SWIMMING,
@@ -59,10 +70,12 @@ from alttp_bot.world import (
     Edge,
     Equipping,
     Fighting,
+    Hooking,
     Hopping,
     Need,
     Passing,
     Plan,
+    Pounding,
     Sheltering,
     Shifting,
     Spinning,
@@ -295,13 +308,20 @@ class Basher:
 
 
 class Hopper:
-    """Hops off the ledge an edge names, as `Shifter` pushes a block."""
+    """Hops off the ledge an edge names, crosses its gap with the hookshot or pounds
+    its peg down, as `Shifter` pushes a block."""
 
-    def __init__(self, hopping: Hopping) -> None:
-        way = next(facing for facing, button in BUTTON.items() if button is hopping.way)
-        self.action = Hop(hopping.at, way)
+    def __init__(self, step: Hopping | Hooking | Pounding) -> None:
+        way = next(facing for facing, button in BUTTON.items() if button is step.way)
+        self.action: Action
+        if isinstance(step, Hooking):
+            self.action = Hook(step.at, way)
+        elif isinstance(step, Pounding):
+            self.action = Pound(step.at, way)
+        else:
+            self.action = Hop(step.at, way)
         self.problem: str | None = None
-        self.reason = step_text(hopping)
+        self.reason = step_text(step)
         self.reread = False
 
     @property
@@ -321,7 +341,8 @@ class Bomber:
     room. It is done at once if the game says the screen's wall is open already."""
 
     def __init__(self, bombing: Bombing, open_already: bool) -> None:
-        self.action = None if open_already else Bomb(at=bombing.at)
+        throw = next((face for face, button in BUTTON.items() if button is bombing.throw), None)
+        self.action = None if open_already else Bomb(at=bombing.at, throw=throw)
         self.problem: str | None = None
         self.reason = step_text(bombing)
         self.reread = False
@@ -1078,7 +1099,7 @@ class Traveller:
                 self._clearing = Basher(first)
                 self.target = first.at
                 return Button.NONE
-            if isinstance(first, Hopping):
+            if isinstance(first, Hopping | Hooking | Pounding):
                 self._clearing = Hopper(first)
                 self.target = first.at
                 return Button.NONE

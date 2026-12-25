@@ -830,6 +830,7 @@ address = 0x180157
 [[locations]]
 name = "Spiral Cave"
 area = "Death Mountain"
+region = "spiral_cave"
 kind = "chest"
 room = 0xFE
 chest = 0
@@ -848,6 +849,7 @@ address = 0xE9C5
 [[locations]]
 name = "Paradox Cave Lower - Far Left"
 area = "Death Mountain"
+region = "paradox_lower"
 kind = "chest"
 room = 0xEF
 chest = 0
@@ -857,6 +859,7 @@ address = 0xEB2A
 [[locations]]
 name = "Paradox Cave Lower - Left"
 area = "Death Mountain"
+region = "paradox_lower"
 kind = "chest"
 room = 0xEF
 chest = 1
@@ -866,6 +869,7 @@ address = 0xEB2D
 [[locations]]
 name = "Paradox Cave Lower - Right"
 area = "Death Mountain"
+region = "paradox_lower"
 kind = "chest"
 room = 0xEF
 chest = 2
@@ -875,6 +879,7 @@ address = 0xEB30
 [[locations]]
 name = "Paradox Cave Lower - Far Right"
 area = "Death Mountain"
+region = "paradox_lower"
 kind = "chest"
 room = 0xEF
 chest = 3
@@ -884,6 +889,7 @@ address = 0xEB33
 [[locations]]
 name = "Paradox Cave Lower - Middle"
 area = "Death Mountain"
+region = "paradox_lower"
 kind = "chest"
 room = 0xEF
 chest = 4
@@ -893,6 +899,7 @@ address = 0xEB36
 [[locations]]
 name = "Paradox Cave Upper - Left"
 area = "Death Mountain"
+region = "paradox_upper"
 kind = "chest"
 room = 0xFF
 chest = 0
@@ -902,6 +909,7 @@ address = 0xEB39
 [[locations]]
 name = "Paradox Cave Upper - Right"
 area = "Death Mountain"
+region = "paradox_upper"
 kind = "chest"
 room = 0xFF
 chest = 1
@@ -938,6 +946,9 @@ address = 0x180002
 [[locations]]
 name = "Ether Tablet"
 area = "Death Mountain"
+region = "hera_grounds"
+stands = [1712, 80]
+faces = "up"
 kind = "tablet"
 flag = ["npc", 0x100]
 address = 0x180016

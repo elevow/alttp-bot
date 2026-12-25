@@ -357,6 +357,19 @@ def test_to_quit_the_cursor_is_moved_down_to_save_and_quit_and_the_title_screen_
     assert step.done and step.problem is None and step.reason == "saved and quit"
 
 
+def test_a_fairy_from_a_bottle_brings_link_back_with_no_menu() -> None:
+    """Issue 66: on seed Rv2lBbp2Gl the Ether Tablet gives one, and the bot waited
+    for a menu that never came."""
+    fairy = GameState.parse(memory({**DYING_VALUES, mm.SUBMODE: mm.GAME_OVER_MENU + 1}))
+    assert fairy.screen is Screen.CUTSCENE
+    step = Continue(quit=True)
+    for shown in [GameState.parse(memory(DYING_VALUES))] * 50 + [fairy] * 100:
+        assert step.update(shown) == Button.NONE and not step.done
+    for _ in range(3):
+        step.update(GameState.parse(memory(HOUSE_VALUES)))
+    assert step.done and step.revived and step.problem is None
+
+
 def test_being_in_control_before_any_menu_is_not_being_back() -> None:
     step = Continue()
     back = GameState.parse(memory(HOUSE_VALUES))

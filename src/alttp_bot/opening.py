@@ -39,6 +39,7 @@ from alttp_bot.goals import (
     pick_up,
     pull_switch,
     pursue,
+    read_tablet,
     see_item,
     talk_to,
 )
@@ -183,11 +184,16 @@ class Check:
     """Bring `person` from here home, to this region: the old man of the dark cave."""
     dig: bool = False
     """Dig with the shovel, standing at `stands` and facing `faces`."""
+    read: bool = False
+    """Read the stone tablet with the book, standing at `stands` and facing `faces`."""
 
     def goal(self, graph: WorldGraph) -> Goal:
         if self.dig:
             assert self.stands is not None and self.faces is not None
             return dig_up(graph, self.region, self.stands, self.faces)
+        if self.read:
+            assert self.stands is not None and self.faces is not None
+            return read_tablet(graph, self.region, self.stands, self.faces)
         if self.chest is not None:
             return open_chest(graph, self.region, self.chest, first=self.first)
         if self.pot is not None:
