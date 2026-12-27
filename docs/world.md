@@ -230,6 +230,15 @@ On seed Rv2lBbp2Gl, with the glove, the lamp, the mirror and five hearts written
 
 On seed Rv2lBbp2Gl, started at the old man's home with the glove, the lamp, the mirror, the hookshot, the book, the master sword, ten bombs and five hearts written into memory, the collect loop had all nine checks there in 10 runs of 10, five of them without the hammer. Each held what the spoiler log says. Link died once in five of them and went on.
 
+**Played from power-on.** On the same seed `run collect` finds the glove, the lamp, the mirror and the hookshot by itself, and nothing is written into memory. All 11 checks open to it on the mountain (the old man, Spectacle Rock and its cave, Spiral Cave and the seven of Paradox Cave) were made in all 14 finished runs, each what the spoiler log says. The Ether Tablet was not tried, as it needs the master sword. Four of the runs were before [`Rest`](goals.md#interrupts) and ten with it:
+
+| | Runs | Deaths in all | Runs with a death on the mountain |
+|---|---|---|---|
+| Before `Rest` | 4 | 11 | 2 |
+| With `Rest` | 10 | 18 | 3 |
+
+An eleventh, with `Rest`, froze on a lost answer from BizHawk and is not counted. The runs are too few to say how much `Rest` helps. The deaths left on the mountain are of two kinds. Two came while the old man followed Link past the deadrocks, where `Rest` holds off: a death there puts him back in the old man's cave, still followed and with his health back, just as quitting would. The other three were to mini moldorms in Spiral and Paradox Cave, two of them in one run.
+
 Not mapped: Mimic Cave, whose ledge is reached only with the mirror from Turtle Rock's ledge in the Dark World (issue 81), and Floating Island, which takes the Titan's Mitt and the east of the Dark World (issue 74).
 
 The bot does not play the flute to fly, so a seed that gives the flute and no glove or lamp leaves the mountain shut.
