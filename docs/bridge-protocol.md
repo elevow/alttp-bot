@@ -29,6 +29,8 @@ Every message in either direction is framed the way BizHawk's socket API require
 
 A message with length 0 (`0 `) carries nothing. The bridge sends these now and then while idle to find out whether the bot is still there; the bot ignores them. They do not put off its time limit for an answer, so an answer that is lost ends the run with an error rather than leaving both sides waiting. The bot must never send one.
 
+The bot writes a zero in front of the length (`04 ping`). BizHawk waits for a message's first byte with a time limit, and it seems the byte can be lost when it comes just as a wait ends. Without the zero that was the length's first digit, so a request of 275 bytes was read as one of 75. It failed one test in each of two nightlies in December 2026.
+
 ## Requests and responses
 
 A request is one or more commands separated by line feeds. Each command is a name followed by its arguments, separated by tabs. Arguments therefore cannot contain tabs or line breaks.

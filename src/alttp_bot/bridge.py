@@ -116,7 +116,10 @@ class Bridge:
     def _send(self, text: str) -> None:
         payload = text.encode("utf-8")
         try:
-            self._conn.sendall(str(len(payload)).encode("ascii") + b" " + payload)
+            # The zero in front is there to be lost. BizHawk waits for the first byte with
+            # a time limit, and once in many hours that byte is lost, it seems when it comes
+            # just as a wait ends: 275 was then read as 75, and the request cut off there.
+            self._conn.sendall(b"0" + str(len(payload)).encode("ascii") + b" " + payload)
         except OSError as exc:
             raise BridgeError(f"Lost the connection to BizHawk: {exc}") from None
 
