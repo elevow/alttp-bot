@@ -13,6 +13,7 @@ from alttp_bot.emulator import Button
 from alttp_bot.gamestate import GameState, Plane, Position, Screen
 from alttp_bot.goals import (
     Act,
+    Chain,
     Checkpoints,
     Escort,
     Executor,
@@ -24,12 +25,13 @@ from alttp_bot.goals import (
     Kit,
     Look,
     Mend,
+    Spot,
     Task,
     Then,
     pot_below,
     pursue,
 )
-from alttp_bot.interact import Lift, OpenChest, Shift
+from alttp_bot.interact import Drops, Lift, OpenChest, Shift
 from alttp_bot.rooms import Chest, ObjectKind, RoomFlags, RoomObject, RoomObjects
 from alttp_bot.runlog import Trace
 from alttp_bot.states import StateLibrary
@@ -600,6 +602,46 @@ def test_with_health_low_hearts_are_picked_up_first(monkeypatch: pytest.MonkeyPa
     assert game.health == 16 and game.hearts == []
     assert ("go", "interrupt: get health back") in stacks
     assert executor.interrupted == 1  # with nothing more to be had here, it does not ask again
+
+
+# --- items out of doors ---
+
+
+class FarItem(GoalGame):
+    """A heart piece that is put in the game only once Link is near where it stands."""
+
+    lies = (6, 6)  # its column and row
+
+    shown: object = None
+
+    def step(self, buttons: Button = Button.NONE, frames: int = 1) -> None:
+        x, y = at(*self.lies)
+        if self.shown is None and max(abs(self.px - x), abs(self.py - y)) < 60:
+            self.shown = self.drop("heart piece", *self.lies)
+        super().step(buttons, frames)
+
+
+def test_an_item_out_of_sight_is_walked_toward_and_never_taken_for_had() -> None:
+    """On a seed Link reached Zora's Ledge before the item there was in the game, and
+    picked up nothing: the check was made, the place not had, and it was chosen
+    again without end."""
+    start, lies = at(26, 14), at(*FarItem.lies)
+    game = FarItem(ARENA, start)
+    run(game, blind := Executor(Goal("blind", task=lambda look: Act(taking())), kit(game)))
+    assert blind.problem is not None and "nothing to pick up" in blind.problem
+    game = FarItem(ARENA, start)
+    seen = Executor(Goal("go", task=lambda look: Chain(Spot(lies), Act(taking()))), kit(game))
+    run(game, seen)
+    assert seen.problem is None and game.shown is not None and game.loot == []
+
+    empty = GoalGame(ARENA, start)
+    none = Executor(Goal("go", task=lambda look: Spot(lies)), kit(empty))
+    run(empty, none)
+    assert none.problem is not None and "nothing was in sight on the way to" in none.problem
+
+
+def taking() -> Drops:
+    return Drops(strict=True, some=True)
 
 
 # --- dying ---

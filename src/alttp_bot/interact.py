@@ -1089,18 +1089,25 @@ class Drops(Action):
     and it falls before it can be taken. So this waits while anything in the
     room is still dying, and for `wait` frames more, before it says there is
     nothing. `taken` names what was picked up. What cannot be walked to is
-    left, and named in `left`; when `strict`, that ends it with a problem.
+    left, and named in `left`; when `strict`, that ends it with a problem. When
+    `some`, so does there being nothing to pick up.
     Sprites of the kinds in `ignore` are not gone after at all.
     """
 
     timeout = 1500
 
     def __init__(
-        self, wait: int = 20, *, strict: bool = False, ignore: frozenset[int] = frozenset()
+        self,
+        wait: int = 20,
+        *,
+        strict: bool = False,
+        some: bool = False,
+        ignore: frozenset[int] = frozenset(),
     ) -> None:
         super().__init__()
         self.wait = wait
         self.strict = strict
+        self.some = some
         self.ignore = ignore
         self.what = "what was dropped"
         self.taken: list[str] = []
@@ -1147,6 +1154,8 @@ class Drops(Action):
         if self._quiet >= self.wait and state.can_act:
             if self.strict and self.left:
                 return self._fail(f"could not get to the {', '.join(self.left)}")
+            if self.some and not self.taken:
+                return self._fail("there was nothing to pick up")
             things = ", ".join(self.taken) if self.taken else "nothing"
             return self._finish(state, f"picked up {things}")
         self.reason = "waiting to see what is dropped"

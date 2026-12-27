@@ -165,7 +165,8 @@ class Check:
     person: int | None = None
     """For a talk, the sprite kind of whom to talk to, where others are about."""
     stands: tuple[int, int] | None = None
-    """Where that person stands: Link walks toward it until they are in sight."""
+    """Where that person stands, or for `pick` the item: Link walks toward it until
+    they are in sight."""
     faces: str | None = None
     """For a talk, the way Link faces to talk, for someone who speaks only from one side."""
     pull: bool = False
@@ -203,7 +204,7 @@ class Check:
         if self.fight:
             return clear_room(graph, self.region)
         if self.pick:
-            return pick_up(graph, self.region)
+            return pick_up(graph, self.region, self.stands)
         if self.pull:
             return pull_switch(graph, self.region)
         if self.buy:
