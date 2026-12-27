@@ -27,7 +27,7 @@ Every message in either direction is framed the way BizHawk's socket API require
 4 ping
 ```
 
-A message with length 0 (`0 `) carries nothing. The bridge sends these now and then while idle to find out whether the bot is still there; the bot ignores them. The bot must never send one.
+A message with length 0 (`0 `) carries nothing. The bridge sends these now and then while idle to find out whether the bot is still there; the bot ignores them. They do not put off its time limit for an answer, so an answer that is lost ends the run with an error rather than leaving both sides waiting. The bot must never send one.
 
 ## Requests and responses
 

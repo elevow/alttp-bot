@@ -75,7 +75,8 @@ A `Task` is given a frame at a time and gives buttons back. These wrap what the 
 | `Act(action)` | A [single action](interact.md), an [item](items.md), a fight or a [battle](tactics.md) |
 | `Go(region)` | Plans a route across the world graph from where Link is, and follows it with a `Traveller` |
 | `Forage` | Gets health back from the room's hearts and pots |
-| `Revive` | Answers the game over menu and waits to be back in the game. Outdoors after Zelda's rescue it saves, quits and starts the file again at the sanctuary, with the [screens'](opening.md#saving-and-quitting) `Reload`. A fairy in a bottle brings him back with no menu, and that ends it too |
+| `Revive` | Answers the game over menu and waits to be back in the game. Outdoors after Zelda's rescue it saves, quits and starts the file again at the start nearest where Link was going (the sanctuary, or the mountain cave once the old man is home), with the [screens'](opening.md#saving-and-quitting) `Reload`. A fairy in a bottle brings him back with no menu, and that ends it too |
+| `Restart(start)` | Saves, quits and starts the file again at one of the game's starts, for the health the game gives with it |
 | `Fault(task, after)` | Another task, made to fail after so many frames. It is there to test recovery |
 | `Escort(person, follower, region)` | Talks to someone so that they follow Link, and walks toward a region with them until they hand over what they have. If a hit parts them, Link talks to them again |
 | `Chain(*tasks)` | Several tasks, one after another. It fails with the first that fails |
@@ -90,8 +91,11 @@ An interrupt takes over from the task in hand and hands control back. Each frame
 |---|---|---|
 | `Mend` | Health is low and the room has a heart lying in it or a pot to lift | Gets health back, once for each visit to a place |
 | `Fight` | An enemy the [tactics table](tactics.md) gives the sword for is within 28 pixels, or stands in the only way to where the task is heading. It looks every 4 frames | Outdoors, fights that one enemy until a swing lands, then lets the task go on. Indoors, fights it until it is dead, but one fought for being close is let go once it is more than 72 pixels from where Link stood when the fight began: he does not chase it round the room when the way on is clear (issue 88). One he has hit is never let go, since his own blow is what knocked it away, and one in the only way is fought to the end |
+| `Rest` | Health is low on a journey (`Go`) outside the dungeons, and `Mend` has had its chance. Not with a fairy in a bottle, with someone following, with 600 frames or fewer to go, or when the way from the nearest start is more than 3,000 frames longer | Saves, quits and starts the file again at the start nearest where Link is going, with the health the game gives back (`Restart`) |
 
-While an interrupt runs, the goal stack ends in `interrupt: …` and no goal's budget is counted down. Afterwards the task in hand is thrown away and made afresh from where Link now stands, because it was planned from where he stood before. A new task waits until Link can be moved; if a text box is what holds him, the executor presses past it while it waits. The same interrupt then waits 60 frames before it may take over again, or 300 if it ended with a problem. `Fight` does not wait after a fight that worked: the enemy it hit is still alive, and may come back.
+While an interrupt runs, the goal stack ends in `interrupt: …` and no goal's budget is counted down. Afterwards the task in hand is thrown away and made afresh from where Link now stands, because it was planned from where he stood before. A new task waits until Link can be moved; if a text box is what holds him, the executor presses past it while it waits. The same interrupt then waits 60 frames before it may take over again, or 300 if it ended with a problem. `Fight` does not wait after a fight that worked: the enemy it hit is still alive, and may come back. `Rest` waits 3,000 frames, or 600 after a problem.
+
+**Why quit.** Played from power-on on seed Rv2lBbp2Gl, Link set off on walks of thousands of frames with under two hearts, and died on them, on Death Mountain and on the way to Zora's Domain. A death puts him at a start with some health back; quitting does the same without the death. It is the game's own menu, and no savestate is used.
 
 **Why one hit.** A soldier hit by the sword is thrown back some 50 pixels, which is room enough to walk on. Staying to kill it is what cost health on the roads outside: on the way from the sanctuary to Kakariko, Link stood fighting one green guard while two more came at him from behind, and lost half his hearts. Fought for one hit, with the [soldiers' sword point](tactics.md#what-the-game-showed) kept clear of, the same road cost nothing. An enemy that follows is fought again when it comes close. Indoors it is fought to the end, as before: in a castle room a guard thrown back has nowhere to go but straight back at Link, and each new fight costs health. Played from power-on, the first seed's collect run lost 58 health and died once in the castle's dungeon fighting for one hit there, against 34 and no death fighting each guard to the end.
 
@@ -101,7 +105,7 @@ A task can refuse interrupts. A fight does, so a fight is never interrupted by a
 
 ## Dying, and being somewhere else
 
-**Death** is the one interrupt that is built in. The game over menu is answered, and when Link is back in the game, at the sanctuary if he died outdoors once Zelda was rescued, the executor plans again from the outermost goal: he may be anywhere. After `lives` deaths, three unless said otherwise, the run is given up.
+**Death** is the one interrupt that is built in. The game over menu is answered, and when Link is back in the game, at the sanctuary or the start nearest where he was going if he died outdoors once Zelda was rescued, the executor plans again from the outermost goal: he may be anywhere. After `lives` deaths, three unless said otherwise, the run is given up.
 
 **A wrong room.** A task says whether it `roams`. One that does not, such as opening a chest, is taken to stay where it started. If Link is then found in another place, something has gone wrong, and the executor plans again.
 

@@ -24,7 +24,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from alttp_bot import memory_map as mm
-from alttp_bot.goals import BOMBS_PRICE, Goal, Handling, Look, go_to
+from alttp_bot.goals import BOMBS_PRICE, FAIRY, Goal, Handling, Look, go_to
 from alttp_bot.itemids import item_name
 from alttp_bot.itemlogic import Inventory, Logic
 from alttp_bot.locations import Flag, Location
@@ -98,9 +98,6 @@ adds 4000 to any walk past the witch's hut, and is a trip of his own."""
 PRIZE_WORTH = 3.0
 """What a dungeon's prize is worth beyond its places, once its boss is open:
 pendants and crystals are always progress (docs/planner.md, decision 2)."""
-
-FAIRY = 6
-"""A bottle's contents when it holds a fairy, which brings Link back when he dies."""
 
 
 # --- what Link has ---

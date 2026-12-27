@@ -12,7 +12,6 @@ from alttp_bot.collect import (
     BOMBS,
     DUNGEONS,
     ESCAPE_TARGETS,
-    FAIRY,
     POT_KEYS,
     PRIZE_WORTH,
     RACE_AREA,
@@ -39,7 +38,7 @@ from alttp_bot.collect import (
 )
 from alttp_bot.config import load_config
 from alttp_bot.emulator import WRAM_START, Emulator
-from alttp_bot.goals import Goal, Handling, Kit, Look, Seeing
+from alttp_bot.goals import FAIRY, Goal, Handling, Kit, Look, Seeing
 from alttp_bot.itemids import ITEM_IDS
 from alttp_bot.itemlogic import Inventory, load_logic, read_seed
 from alttp_bot.locations import load_locations, spoiler_for
