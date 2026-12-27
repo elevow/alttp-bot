@@ -125,8 +125,8 @@ class Location:
     """For someone to talk to where others are about, as in a village, their
     sprite's kind. Without it the bot talks to whoever is there."""
     stands: tuple[int, int] | None = None
-    """Where that person stands, out of doors, where people are put in the game
-    only once the screen comes near them."""
+    """Where that person or standing item is, out of doors, where they are put in
+    the game only once the screen comes near them."""
     faces: str | None = None
     """For someone who speaks only from one side, the way Link faces to talk to
     them: up, down, left or right."""
@@ -145,7 +145,7 @@ class Location:
         if self.kind == "npc":
             return Check(self.region, person=self.person, stands=self.stands, faces=self.faces)
         if self.kind == "standing":
-            return Check(self.region, pick=True)
+            return Check(self.region, pick=True, stands=self.stands)
         if self.kind == "boss":
             return Check(self.region, boss=True)
         if self.kind == "dig":
@@ -241,9 +241,12 @@ def parse_locations(text: str) -> tuple[Location, ...]:
         if location.person is not None and location.kind != "npc":
             raise LocationError(f"{where}: only someone to talk to has a person")
         if location.stands is not None and (
-            (location.person is None and not digs) or len(location.stands) != 2
+            (location.person is None and location.kind not in ("dig", "standing"))
+            or len(location.stands) != 2
         ):
-            raise LocationError(f"{where}: where a person stands is an x and a y, with the person")
+            raise LocationError(
+                f"{where}: stands is an x and a y, for a person, a standing item or a dig"
+            )
         if chest is not None and location.flag != Flag(
             "room", location.room or 0, mm.chest_bit(chest)
         ):

@@ -12,8 +12,8 @@
 #          numbers a room's chests in
 # screen   the overworld screen it is on
 # person   for someone to talk to where others are about, their sprite's kind
-# stands   where that person stands out of doors, where people are put in the
-#          game only once the screen comes near them
+# stands   where that person or standing item is out of doors, where they are put
+#          in the game only once the screen comes near them
 # price    the rupees it costs, for something bought
 # flag     what marks it as had, in the save data in memory:
 #            ["room", room, mask]       the room's word at $7EF000 + 2 * room
@@ -1010,6 +1010,7 @@ area = "Light World"
 region = "zoras_ledge"
 kind = "standing"
 screen = 0x81
+stands = [944, 608]
 flag = ["overworld", 0x81]
 address = 0x180149
 

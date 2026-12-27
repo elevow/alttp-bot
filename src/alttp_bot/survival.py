@@ -445,6 +445,9 @@ class Continue:
     a frame from the moment he dies. `problem` is set if he is not back in
     control in a minute.
 
+    With a fairy in a bottle there is no menu: she brings him back where he
+    fell. That is being back too, and `revived` is set, with `quit` as well.
+
     With `quit`, it saves and quits instead, the menu's second line, and is
     done once the title screen is up: a file loaded from there can start at
     the sanctuary. `update` is then given the menu's cursor.
@@ -456,6 +459,8 @@ class Continue:
         self.problem: str | None = None
         self.reason = "dying"
         self.frames = 0
+        self.revived = False
+        self._dying = False
         self._menu = 0
         self._steady = 0
         self._talked = 0
@@ -469,6 +474,7 @@ class Continue:
             self.done, self.problem = True, f"not back in the game {_REVIVE} frames after dying"
             return Button.NONE
         if state.screen is Screen.DYING:
+            self._dying = True
             self.reason = "dying"
             return Button.NONE
         if state.screen is Screen.GAME_OVER:
@@ -498,9 +504,10 @@ class Continue:
             self.reason = "getting Link up"
             beat = (self._held - _IN_BED) % 30
             return Button.A if beat < 2 else Button.RIGHT if 15 <= beat < 17 else Button.NONE
-        if self._menu and self._steady >= 3:
-            self.done = True
-            self.reason = f"back in {state.location.name}"
+        if (self._menu or self._dying) and self._steady >= 3:
+            self.done, self.revived = True, not self._menu
+            by = ", by a fairy" if self.revived else ""
+            self.reason = f"back in {state.location.name}{by}"
         else:
             self.reason = "waiting to be put back in the game"
         return Button.NONE

@@ -129,7 +129,7 @@ def test_what_is_across_deep_water_waits_for_the_flippers() -> None:
     targets once the flippers are had, and there is no way to them before."""
     named = {target.name: target for target in place_targets(LOCATIONS.values())}
     checks = {
-        "Zora's Ledge": Check("zoras_ledge", pick=True),
+        "Zora's Ledge": Check("zoras_ledge", pick=True, stands=(944, 608)),
         "Waterfall Fairy - Left": Check("falls_cave", chest=0),
         "Waterfall Fairy - Right": Check("falls_cave", chest=1),
         "Hobo": LOCATIONS["Hobo"].check(),
