@@ -60,7 +60,7 @@ from alttp_bot.rooms import (
     read_room,
 )
 from alttp_bot.runlog import Trace
-from alttp_bot.screens import SANCTUARY, Reload
+from alttp_bot.screens import SANCTUARY, Reload, SaveAndQuit
 from alttp_bot.states import StateLibrary
 from alttp_bot.survival import Careful, Continue, Forager, blocker, low
 from alttp_bot.tactics import WOKEN_BY_TOUCH, Battle, Weapon, swordsman, weapon
@@ -94,6 +94,15 @@ class Kit:
     vanilla: bool = False
     """Count on what the unrandomized game gives on the way. Right only for a
     savestate of that game."""
+
+
+def changes(emulator: Emulator) -> frozenset[str]:
+    """The changes to the world the game's save data keeps, as events of the graph."""
+    flags = emulator.read(mm.OVERWORLD_FLAGS.address, mm.OVERWORLD_FLAGS.count)
+    found = {name for name, (screen, bit) in CHANGES.items() if flags[screen] & bit}
+    if emulator.read(mm.NPC_FLAGS.address, 1)[0] & mm.NPC_OLD_MAN:
+        found.add(OLD_MAN_RESCUED)
+    return frozenset(found)
 
 
 class Look:
@@ -146,13 +155,7 @@ class Look:
         """The changes to the world the game keeps for good, as events: the dam's
         floodgate opened (`CHANGES`), and the old man brought home, after which a
         file can be started at his home."""
-        if not self.state.can_act:
-            return frozenset()
-        flags = self.emulator.read(mm.OVERWORLD_FLAGS.address, mm.OVERWORLD_FLAGS.count)
-        changes = {name for name, (screen, bit) in CHANGES.items() if flags[screen] & bit}
-        if self.emulator.read(mm.NPC_FLAGS.address, 1)[0] & mm.NPC_OLD_MAN:
-            changes.add(OLD_MAN_RESCUED)
-        return frozenset(changes)
+        return changes(self.emulator) if self.state.can_act else frozenset()
 
     @property
     def events(self) -> frozenset[str]:
@@ -376,22 +379,63 @@ class Shelters(Task):
         return buttons
 
 
+def nearest_start(look: Look, region: str) -> tuple[int, int] | None:
+    """Where a file loaded again is best started for a region of the graph, as the
+    line of the game's question, and the frames from quitting to that region. None
+    if Link cannot start anywhere there is a way from, as with someone following."""
+    graph = look.kit.graph
+    if graph is None:
+        return None
+    held = having(look.state) | look.have | changes(look.emulator)
+    ways = []
+    for restart in graph.restarts:
+        if restart.missing(held):
+            continue
+        plan = graph.route(restart.target, region, held, vanilla=look.kit.vanilla)
+        if not isinstance(plan, Blocked):
+            ways.append((restart.frames + plan.frames, restart.slot or 0))
+    if not ways:
+        return None
+    frames, start = min(ways)
+    return start, frames
+
+
+class Restart(Task):
+    """Saves and quits, and loads the file again to start at one of the game's
+    starts: a way to get health back, as the game gives it with the file."""
+
+    roams = True
+    yields = False
+
+    def __init__(self, start: int) -> None:
+        super().__init__()
+        self._quitting = SaveAndQuit(start)
+
+    def update(self, look: Look) -> Button:
+        buttons = self._quitting.update(look.emulator, look.state)
+        self.reason = self._quitting.reason
+        if self._quitting.done:
+            self.done, self.problem = True, self._quitting.problem
+            look.kit.tiles.invalidate()
+        return buttons
+
+
 class Revive(Task):
     """Answers the game over menu and waits to be back in the game, as a task.
 
     With `sanctuary`, it saves and quits, loads the same file again from the
-    title screen, and starts at the sanctuary: save and continue would put
-    Link back at his house, far from the middle of the world. A fairy in a
-    bottle brings him back with no menu, and he goes on from where he fell.
+    title screen, and starts at the sanctuary, or at `start`: save and continue
+    would put Link back at his house, far from the middle of the world. A fairy
+    in a bottle brings him back with no menu, and he goes on from where he fell.
     """
 
     roams = True
     yields = False
 
-    def __init__(self, sanctuary: bool = False) -> None:
+    def __init__(self, sanctuary: bool = False, start: int = SANCTUARY) -> None:
         super().__init__()
         self._continue = Continue(quit=sanctuary)
-        self._reload = Reload(SANCTUARY)
+        self._reload = Reload(start)
 
     def update(self, look: Look) -> Button:
         state = look.state
@@ -1051,6 +1095,8 @@ def buy_bombs(graph: WorldGraph, region: str) -> Goal:
 
 
 FAIRIES = frozenset({0xE3})  # the sprite of a fairy
+FAIRY = 6
+"""A bottle's contents when it holds a fairy, which brings Link back when he dies."""
 
 
 class Spot(Task):
@@ -1308,6 +1354,8 @@ _ALERT = 4  # frames between looks at whether there is something to fight: guard
 _BLOCKING = 16  # frames between looks at whether an enemy stands in the only way: a whole _ALERT
 _NEAR = 28  # pixels: an enemy this close is fought before anything else is gone on with
 _LEASH = 72  # pixels: one fought for being close is let go once this far from where it began
+_NEARLY = 600  # frames to go that are not worth quitting over, however low Link is
+_ROUNDABOUT = 3000  # frames longer that the way from a start may be than the way on
 _REST = (60, 300)  # frames before the same interrupt may take over again: it worked, it did not
 
 
@@ -1411,6 +1459,43 @@ class Mend(Interrupt):
         return "get health back", Forage(forager, look.room)
 
 
+class Rest(Interrupt):
+    """Survival. With health low on a journey outside the dungeons, and nothing here
+    to get it back with, saves and quits and goes on from the nearest start. The
+    game gives health back with the file, and the walk from there is the one Link
+    would have after dying, without the death. Not when he is nearly there, when
+    the way round is much longer, or with a fairy in a bottle to fall back on."""
+
+    rest = (3000, 600)
+
+    def __init__(self) -> None:
+        self._low = 0
+
+    def wants(self, look: Look, task: Task | None) -> tuple[str, Task] | None:
+        state, graph = look.state, look.kit.graph
+        if (
+            not isinstance(task, Go)
+            or graph is None
+            or not low(state.link)
+            or state.location.dungeon is not None
+            or FAIRY in state.inventory.bottles
+        ):
+            self._low = 0
+            return None
+        self._low += 1
+        # `Mend` is given its chance first: it looks every _THINK frames.
+        if self._low % (3 * _THINK) != 0 or look.region is None:
+            return None
+        held, keys = look.toward(task.region)
+        on = graph.route(look.region, task.region, held, vanilla=look.kit.vanilla, keys=keys)
+        if isinstance(on, Blocked) or on.frames <= _NEARLY:
+            return None
+        found = nearest_start(look, task.region)
+        if found is None or found[1] > on.frames + _ROUNDABOUT:
+            return None
+        return "save, quit and go on with health given back", Restart(found[0])
+
+
 # --- checkpoints ---
 
 
@@ -1491,7 +1576,7 @@ class Executor:
     ) -> None:
         self.goal = goal
         self.kit = kit
-        self.interrupts = tuple(interrupts) if interrupts is not None else (Mend(), Fight())
+        self.interrupts = tuple(interrupts) if interrupts is not None else (Mend(), Fight(), Rest())
         self.lives = lives
         self.max_replans = replans
         self.trace = trace
@@ -1648,11 +1733,17 @@ class Executor:
                 self._end(f"Link died {self.deaths} times")
                 return Button.NONE
             # Once Zelda is in the sanctuary, Link starts again there rather than at
-            # his house; but in a dungeon, continuing puts him at its door.
+            # his house, or at the start nearest where he was going; but in a dungeon,
+            # continuing puts him at its door.
             sanctuary = (
                 state.progress >= mm.PROGRESS_ZELDA_RESCUED and state.location.dungeon is None
             )
-            self._interrupt = ("Link died: continue", Revive(sanctuary), None)
+            going = next(
+                (f.task.region for f in reversed(self._stack) if isinstance(f.task, Go)), None
+            )
+            nearest = nearest_start(look, going) if sanctuary and going is not None else None
+            start = nearest[0] if nearest is not None else SANCTUARY
+            self._interrupt = ("Link died: continue", Revive(sanctuary, start), None)
             self.interrupted += 1
             self._note("interrupt", "Link died: continuing", what="died", deaths=self.deaths)
 
