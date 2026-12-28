@@ -205,8 +205,13 @@ SAME_AS: dict[str, frozenset[int]] = {
         "BowAndSilverArrows",
         "SilverArrowUpgrade",
     ),
+    # The log numbers the crystals, and the game hands each over as the same thing.
+    **{f"Crystal{number}": _any("Crystal") for number in range(1, 8)},
 }
 """The ids an item named in a spoiler log may be: the ROM's, and what the game hands over."""
+
+PRIZES = _any("Crystal", "PendantOfCourage", "PendantOfWisdom", "PendantOfPower")
+"""What a dungeon's prize may be handed over as. On the bot's seeds nothing else gives one."""
 
 
 def item_name(item_id: int) -> str:

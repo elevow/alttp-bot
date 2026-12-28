@@ -293,3 +293,28 @@ def test_what_the_bot_got_is_set_beside_the_spoiler_log() -> None:
     assert str(compared[1]) == (
         "DIFFERS  Link's Uncle: got FiveRupees, the spoiler log says OneRupee"
     )
+
+
+def test_a_bosss_item_and_its_dungeons_prize_are_two_places_in_the_log() -> None:
+    """On seed Rv2lBbp2Gl the nightly took the crystal for a second item from the boss."""
+    graph = load_graph()
+    boss = by_name(LOCATIONS)["Eastern Palace - Boss"].check()
+    assert boss is not None
+    spoiler = {
+        "Eastern Palace - Boss": "BottleWithGreenPotion",
+        "Eastern Palace - Prize": "Crystal3",
+    }
+
+    def compared(*items: str) -> list[tuple[str, bool]]:
+        find = Find(boss.goal(graph).name, "overworld 1E", {}, tuple(ITEM_IDS[i] for i in items))
+        found = against_spoiler([find], LOCATIONS, graph, spoiler)
+        return [(each.location.name, each.agrees) for each in found]
+
+    def both(boss: bool, prize: bool) -> list[tuple[str, bool]]:
+        return [("Eastern Palace - Boss", boss), ("Eastern Palace - Prize", prize)]
+
+    assert compared("BottleWithGreenPotion", "Crystal") == both(True, True)
+    assert compared("BottleWithGreenPotion", "PendantOfCourage") == both(True, False)
+    assert compared("BottleWithGreenPotion") == both(True, False)
+    assert compared("Lamp", "Crystal") == both(False, True)
+    assert compared("BottleWithGreenPotion", "Lamp", "Crystal") == both(False, True)
