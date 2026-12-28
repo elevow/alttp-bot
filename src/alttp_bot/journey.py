@@ -1071,10 +1071,11 @@ class Traveller:
                 self._clears.append(Equipping("mirror"))
             self._costs = self._over(state, grid, edge)
             if edge.kind is None and target.anchor is not None:
-                # A walk whose way is already open needs nothing cleared.
+                # A walk whose way is already open needs nothing cleared. But what
+                # says how to walk it, `pass`, still holds.
                 reach = plain_grid(grid).reach((link.x, link.y, link.layer))
                 if reach.can_reach(*target.anchor, target.layer):
-                    self._clears = []
+                    self._clears = [each for each in edge.first if isinstance(each, Passing)]
             if self._clears and edge.by == "door" and edge.slot is not None and state.is_indoors:
                 # What opens a door need not be done again once it is open: a switch
                 # that toggles its shutters would shut them (the Eastern Palace's lobby).

@@ -16,6 +16,7 @@ from alttp_bot.tactics import (
     Angle,
     Battle,
     Pass,
+    Swat,
     Weapon,
     angles,
     behind_shield,
@@ -52,6 +53,7 @@ LISTED = {
     "green eyegore": (0x83,),
     "red eyegore": (0x84,),
     "deadrock": (0x27,),
+    "hardhat beetle": (0x26,),
     "rolling cannonball": (0x50,),
     "octorok": (0x08, 0x0A),
     "crab": (0x58,),
@@ -475,3 +477,44 @@ def test_a_deadrock_turned_to_stone_is_no_enemy_until_it_wakes() -> None:
     guard = sprite(3, 0x42, X + 40, Y, health=4)
     other = seen({**guard, mm.SPRITE_HARMLESS.at(3): mm.SPRITE_IS_HARMLESS})
     assert len(other.enemies) == 1
+
+
+# --- floor tiles that fly ---
+
+
+def test_a_flying_tile_is_broken_or_stepped_out_of_the_way_of() -> None:
+    """Issue 68: the room under the Tower of Hera whose floor flies at Link."""
+    game = TacticGame(ARENA, START, [])
+    swat = Swat(START)
+    here = {mm.LINK_X: X, mm.LINK_Y: Y, mm.FACING: 0}
+    above = seen({**here, **sprite(0, 0x94, X, Y - 20, health=1, speed=(0, 32))})
+    assert swat.update(above, game.grid) is Button.B and swat.swings == 1
+    lying = seen({**here, **sprite(0, 0x94, X, Y - 80, health=1)})
+    swat = Swat(START)
+    assert swat.update(lying, game.grid) is Button.NONE  # it is above, where he looks
+    beside = seen({**here, **sprite(0, 0x94, X - 80, Y + 4, health=1)})
+    assert swat.update(beside, game.grid) is Button.LEFT
+
+
+def test_a_tile_no_swing_gets_is_stepped_off_the_line_of() -> None:
+    # It comes down at him from the upper right, and he goes from under it, not across.
+    state = seen(
+        {
+            mm.LINK_X: X,
+            mm.LINK_Y: Y,
+            mm.FACING: 0,
+            **sprite(0, 0x94, X + 40, Y - 28, health=1, speed=(-24, 32)),
+        }
+    )
+    tile = next(each for each in state.sprites if each.kind == 0x94)
+    assert Swat._meets(state.link, tile)
+    assert Swat._step_off(state.link, tile) in (Button.LEFT, Button.UP)
+    away = replace(tile, speed=(2.0, -2.0))
+    assert not Swat._meets(state.link, away)
+
+
+def test_the_tiles_are_done_once_none_has_flown_for_a_while() -> None:
+    game = TacticGame(ARENA, START, [])
+    swat = Swat(START)
+    play(game, swat, 400)
+    assert swat.done and swat.problem is None

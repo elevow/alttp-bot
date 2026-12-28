@@ -8,7 +8,7 @@ import pytest
 from alttp_bot import memory_map as mm
 from alttp_bot.emulator import Button, Emulator, EmulatorError
 from alttp_bot.gamestate import GameState, Screen
-from alttp_bot.goals import Act, Executor, Fault, Goal, Kit, Look, Revive
+from alttp_bot.goals import Act, Executor, Fault, Goal, Kit, Look, Revive, Task
 from alttp_bot.interact import OpenChest
 from alttp_bot.itemids import ITEM_IDS
 from alttp_bot.newgame import start_new_game
@@ -39,6 +39,7 @@ from alttp_bot.screens import (
 from alttp_bot.tiles import TileReader
 from alttp_bot.world import Blocked, having, load_graph
 from bootgame import BootGame
+from dumps import state
 from goalgame import GoalGame
 from test_combat import ARENA
 from test_goals import START, kinds, run
@@ -457,3 +458,29 @@ def test_a_heart_piece_taken_without_being_held_up_is_named_from_the_count() -> 
     assert unshown({"heart_pieces": (0, 1)}) == (ITEM_IDS["PieceOfHeart"],)
     assert unshown({"heart_pieces": (3, 0), "max_health": (24, 32)}) == (ITEM_IDS["PieceOfHeart"],)
     assert unshown({"rupees": (0, 20)}) == ()
+
+
+def test_a_small_key_walked_over_is_named_from_the_count() -> None:
+    """Issue 68: the one in the cage under the Tower of Hera lies on the floor."""
+    assert unshown({"keys": (0, 1)}) == (ITEM_IDS["Key"],)
+    assert unshown({"keys": (1, 0)}) == ()
+
+
+def test_what_a_fight_on_the_way_picked_up_counts_for_the_check() -> None:
+    """The task is made afresh after an interrupt, and Link may have the thing by then."""
+    look = looking("links_house")
+    look.state = state(keys=0)
+    finds = Finds()
+    goal = noted(Goal("take the key", task=lambda look: Done()), finds)
+    assert goal.task is not None
+    goal.task(look)  # and then he fights, and walks over the key
+    after = looking("links_house")
+    after.state = state(keys=1)
+    goal.task(after).update(after)
+    assert finds.made[0].items == (ITEM_IDS["Key"],)
+
+
+class Done(Task):
+    def update(self, look: Look) -> Button:
+        self.done = True
+        return Button.NONE

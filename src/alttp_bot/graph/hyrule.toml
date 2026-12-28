@@ -2787,7 +2787,7 @@ checked = false
 from = "hera_big_door"
 to = "hera_second_top"
 by = "walk"
-first = [{ unlock = 0 }]
+first = [{ pass = [] }, { unlock = 0 }]
 needs = ["big_key"]
 frames = 700
 checked = false
@@ -2796,6 +2796,7 @@ checked = false
 from = "hera_second_top"
 to = "hera_big_door"
 by = "walk"
+first = [{ pass = [] }]
 frames = 500
 checked = false
 
@@ -2819,7 +2820,7 @@ checked = false
 from = "hera_third_east"
 to = "hera_third"
 by = "walk"
-first = [{ lift = [3992, 1296] }, { lift = [3976, 1296] }, { lift = [3928, 1352] }]
+first = [{ lift = [3992, 1296] }, { lift = [3976, 1296] }, { lift = [3928, 1352] }, { pass = [] }]
 frames = 700
 checked = false
 
@@ -2827,7 +2828,7 @@ checked = false
 from = "hera_third"
 to = "hera_third_east"
 by = "walk"
-first = [{ lift = [3928, 1352] }, { lift = [3992, 1296] }, { lift = [3976, 1296] }]
+first = [{ lift = [3928, 1352] }, { lift = [3992, 1296] }, { lift = [3976, 1296] }, { pass = [] }]
 frames = 700
 checked = false
 
@@ -2835,7 +2836,7 @@ checked = false
 from = "hera_third"
 to = "hera_third_west"
 by = "walk"
-first = [{ lift = [3736, 1352] }]
+first = [{ lift = [3736, 1352] }, { pass = [] }]
 frames = 500
 checked = false
 
@@ -2843,7 +2844,7 @@ checked = false
 from = "hera_third_west"
 to = "hera_third"
 by = "walk"
-first = [{ lift = [3736, 1352] }]
+first = [{ lift = [3736, 1352] }, { pass = [] }]
 frames = 500
 checked = false
 

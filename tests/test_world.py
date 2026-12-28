@@ -30,10 +30,13 @@ from alttp_bot.world import (
     GraphError,
     Hooking,
     Hopping,
+    Lighting,
     Plan,
     Pounding,
     Sheltering,
     Shifting,
+    Striking,
+    Swatting,
     Unlocking,
     Waiting,
     doors_opened,
@@ -992,7 +995,7 @@ def test_the_command_line_lists_the_graph_and_plans_across_it(
     assert "links_house          room 0104     Link's house" in listing
     assert "    ok -> house_yard           by door 0" in listing
     assert "       -> house_east           by edge right  needs zelda_rescued" in listing
-    assert "172 regions, 342 edges, 80 of them checked" in listing and "problem" not in listing
+    assert "190 regions, 377 edges, 80 of them checked" in listing and "problem" not in listing
 
     assert main(["graph", "route", "links_house", "throne_room", "--have", "sword, lamp"]) == 0
     steps = capsys.readouterr().out
@@ -1190,3 +1193,38 @@ def test_a_cracked_wall_the_game_says_is_open_needs_no_bomb() -> None:
         plan(graph.route(below, behind, rescued | {"bombs"}))
         assert graph.opened({room: 0x8000 >> 1}) == frozenset()  # another door
         plan(graph.route(below, behind, rescued | graph.opened({room: 0x8000})))
+
+
+def test_pegs_flying_tiles_and_torches_are_things_to_do_first() -> None:
+    """Issue 68: what the Tower of Hera's rooms ask."""
+    for text, step, says in (
+        (
+            '{ strike = [896, 1952], up = "blue" }',
+            Striking((896, 1952), "blue"),
+            "have the blue pegs up, by the crystal switch at (896,1952)",
+        ),
+        (
+            "{ swat = [3704, 4264] }",
+            Swatting((3704, 4264)),
+            "break the flying floor tiles from (3704,4264)",
+        ),
+        ("{ light = [0, 1, 3, 2] }", Lighting((0, 1, 3, 2)), "light torches 0, 1, 3, 2"),
+    ):
+        edge = parse_graph(LOCKED.replace("{ unlock = 2 }", text)).edges[2]
+        assert edge.first == (step,) and step_text(step) == says
+    for wrong in ('{ strike = [1, 2], up = "red" }', "{ swat = [1, 2], to = 3 }", "{ light = [] }"):
+        with pytest.raises(GraphError):
+            parse_graph(LOCKED.replace("{ unlock = 2 }", wrong))
+
+
+def test_the_tower_of_hera_is_climbed_with_its_big_key() -> None:
+    """Issue 68: from its door to Moldorm, and to the big chest by the fall."""
+    graph = load_graph()
+    keyed = {"sword", "big_key"}
+    up = graph.route("hera_entrance", "hera_boss", keyed)
+    assert not isinstance(up, Blocked)
+    seen = [edge.target for edge in up.edges]
+    assert seen.index("hera_second_top") < seen.index("hera_fourth") < seen.index("hera_top")
+    assert isinstance(graph.route("hera_entrance", "hera_boss", {"sword"}), Blocked)
+    fall = graph.route("hera_fourth", "hera_big_chest", keyed)
+    assert not isinstance(fall, Blocked) and [edge.by for edge in fall.edges] == ["hole"]

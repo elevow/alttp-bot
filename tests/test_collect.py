@@ -38,7 +38,7 @@ from alttp_bot.collect import (
 )
 from alttp_bot.config import load_config
 from alttp_bot.emulator import WRAM_START, Emulator
-from alttp_bot.goals import FAIRY, Goal, Handling, Kit, Look, Seeing
+from alttp_bot.goals import FAIRY, PRIZE_LEFT, Goal, Handling, Kit, Look, Seeing
 from alttp_bot.itemids import ITEM_IDS
 from alttp_bot.itemlogic import Inventory, load_logic, read_seed
 from alttp_bot.locations import load_locations, spoiler_for
@@ -1011,3 +1011,36 @@ def test_agahnims_tower_waits_for_the_lamp_while_anything_else_can_be_done() -> 
     cape = (*START, "Cape", "ProgressiveSword")
     assert not work.finishable(tower, inventory({"Zelda"}, LOGIC.events, cape))
     assert work.finishable(tower, inventory({"Zelda"}, LOGIC.events, (*cape, "Lamp")))
+
+
+def _handling(*, had: bool = False) -> tuple[Collecting, Goal]:
+    boss = replace(target("c"), name="the boss", check=Check("c", boss=True), place="Boss")
+    work = Collecting(LOGIC, GRAPH, (target("c"),), {}, Progress("x"))
+    look = Look(cast(Emulator, Blank()), state(), None, Kit(TileReader(), GRAPH))
+    look.region = "a"
+    best = work.next(look)
+    assert best is not None
+    work.next = lambda look: replace(best, target=boss)  # type: ignore[method-assign]
+    work.had = lambda look: {"Boss"} if had else set()  # type: ignore[method-assign]
+    loop = collect(work)
+    assert callable(loop.parts)
+    there = loop.parts(look)[0]
+    return work, cast(tuple[Goal, ...], there.parts)[1]
+
+
+def test_thrown_out_of_the_bosss_room_link_takes_the_way_there_again() -> None:
+    """Issue 68: off the edge of Moldorm's floor. A boss has more tries than a chest."""
+    work, fight = _handling()
+    look = Look(cast(Emulator, Blank()), state(), None, Kit(TileReader(), GRAPH))
+    assert fight.on_fail is not None
+    assert look.place != GRAPH.region("c").place
+    assert fight.on_fail(look, "Link was thrown off the edge", 1) is Handling.FAIL
+    assert not work.progress.gave_up("the boss")
+
+
+def test_a_prize_left_behind_is_gone_back_for_with_the_bosss_item_had() -> None:
+    fight = _handling(had=True)[1]
+    look = Look(cast(Emulator, Blank()), state(), None, Kit(TileReader(), GRAPH))
+    assert fight.on_fail is not None
+    assert fight.on_fail(look, "anything else", 1) is Handling.SKIP
+    assert fight.on_fail(look, f"{PRIZE_LEFT} in room 0007", 1) is Handling.FAIL

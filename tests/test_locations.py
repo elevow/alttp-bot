@@ -148,7 +148,10 @@ def test_a_chest_is_marked_by_its_slots_bit() -> None:
         ('kind = "npc"\nflag = ["npc", 1]\nperson = 0x75\nescort = "x"', "brought home"),
         ('kind = "npc"\nflag = ["npc", 1]\nfaces = "north"', "faces is for someone"),
         ('kind = "standing"\nflag = ["npc", 1]\nfaces = "up"', "faces is for someone"),
-        ('kind = "npc"\nflag = ["npc", 1]\nfirst = [{fight = []}]', "only a chest has"),
+        (
+            'kind = "npc"\nflag = ["npc", 1]\nfirst = [{fight = []}]',
+            "only a chest or a standing item has",
+        ),
         ('kind = "dig"\nregion = "house_yard"\nflag = ["npc", 1]\nfaces = "up"', "dig"),
         (
             'kind = "chest"\nchest = 0\nroom = 5\nflag = ["room", 5, 0x10]\nfirst = [{wait = 0}]',

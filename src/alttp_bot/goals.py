@@ -25,7 +25,7 @@ import enum
 import json
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
-from functools import cached_property, partial
+from functools import cached_property
 
 from alttp_bot import memory_map as mm
 from alttp_bot.bosses import boss_for
@@ -643,11 +643,42 @@ _FIRST = 3600
 """Frames more for a chest with things to do first: a fight takes most of them."""
 
 
-def _torch(slot: int, look: Look) -> Task:
-    """Lighting one of the room's torches, by its number."""
-    room = look.room
-    assert room is not None
-    return Act(LightTorch(next(torch for torch in room.torches if torch.slot == slot)))
+class Lights(Task):
+    """Lights torches of the room, by their numbers, until all of them burn at once.
+    One that has gone out meanwhile is lit again, so many times in all."""
+
+    def __init__(self, torches: Sequence[int]) -> None:
+        super().__init__()
+        self.torches = tuple(torches)
+        self._left = 3 * len(self.torches)
+        self._one: LightTorch | None = None
+
+    def update(self, look: Look) -> Button:
+        if self._one is None:
+            if look.room is None or look.grid is None:
+                self.reason = "waiting to see the torches"
+                return Button.NONE
+            dark = [torch for torch in look.room.torches if torch.slot in self.torches]
+            dark = [torch for torch in dark if not torch.lit]
+            if not dark:
+                self.done, self.reason = True, "all the torches burn"
+                return Button.NONE
+            if not self._left:
+                return self._fail("the torches went out before the last was lit")
+            self._left -= 1
+            first = min(dark, key=lambda torch: self.torches.index(torch.slot))
+            self._one = LightTorch(first)
+        buttons = self._one.update(look.state, look.grid)
+        if self._one.reread:
+            look.kit.tiles.invalidate()
+        self.reason = self._one.reason
+        if self._one.done:
+            problem, lit = self._one.problem, self._one.lit
+            self._one = None
+            look.kit.tiles.invalidate()
+            if problem is not None and not lit and not self._left:
+                return self._fail(problem)
+        return buttons
 
 
 def step_task(step: Step) -> Task:
@@ -673,7 +704,7 @@ def step_task(step: Step) -> Task:
     if isinstance(step, Swatting):
         return Act(Swat(step.stands))
     if isinstance(step, Lighting):
-        return Then(*(Later(partial(_torch, slot)) for slot in step.torches))
+        return Lights(step.torches)
     if isinstance(step, Sheltering):
         return Shelters(step)
     raise ValueError(f"{type(step).__name__} is not done in a room before a check")
@@ -975,6 +1006,10 @@ class Beat(Task):
             if not self.fight.done:
                 # As off the edge of Moldorm's floor, down to the one below.
                 return self._fail(f"Link is out of {self.place}, and the boss is not beaten")
+            if look.state.location.dungeon is not None:
+                # The prize would have put him outside. He fell before he had it, and
+                # it comes down again once he is back.
+                return self._fail(f"{PRIZE_LEFT} in {self.place}")
             # Out of the boss's room: the prize was taken, and the scene has played.
             self.done, self.reason = True, f"out of {self.place} with the prize"
             return Button.NONE
@@ -1018,6 +1053,7 @@ class Beat(Task):
         return Button.NONE
 
 
+PRIZE_LEFT = "the boss is beaten, but the prize was left"
 _PRIZE_WAIT = 120  # frames to wait for something more to come down after the boss
 PRIZE = 0x29
 """The ancilla a pendant or a crystal is, lying in the boss's room once what the
@@ -1154,6 +1190,32 @@ class Spot(Task):
         return buttons
 
 
+class Taking(Task):
+    """Another task, to pick up a thing. If that fails but Link has more keys than
+    the `keys` he had before, he walked over it on the way, in a fight say, and it
+    was had."""
+
+    def __init__(self, task: Task, keys: int) -> None:
+        super().__init__()
+        self.task = task
+        self.roams = task.roams
+        self.keys = keys
+
+    @property
+    def heading(self) -> Point | None:
+        return self.task.heading
+
+    def update(self, look: Look) -> Button:
+        buttons = self.task.update(look)
+        self.reason, self.have = self.task.reason, self.task.have
+        self.yields = self.task.yields
+        if self.task.done:
+            self.done = True
+            had = (look.state.inventory.keys or 0) > self.keys
+            self.problem = None if had else self.task.problem
+        return buttons
+
+
 _BESIDE = 16  # how far from its spot an item may be and still be the one that stands there
 
 
@@ -1171,6 +1233,7 @@ def pick_up(
     tree has four.
     """
     place = graph.region(region).place
+    keys: list[int] = []
 
     def needs(look: Look) -> str | None:
         return None if look.place == place else f"Link is in {look.place}, not {place}"
@@ -1179,7 +1242,11 @@ def pick_up(
         taking: Task = Act(Drops(strict=True, some=True, ignore=FAIRIES))
         if stands is not None:
             taking = Chain(Spot(stands), taking)
-        return Then(*(step_task(each) for each in first), taking) if first else taking
+        if first:
+            taking = Then(*(step_task(each) for each in first), taking)
+        if not keys:  # an interrupt has the task made afresh: what he had first counts
+            keys.append(look.state.inventory.keys or 0)
+        return Taking(taking, keys[0])
 
     return Goal(
         f"pick up what lies in {graph.region(region).name}",

@@ -24,7 +24,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from alttp_bot import memory_map as mm
-from alttp_bot.goals import BOMBS_PRICE, FAIRY, Goal, Handling, Look, go_to
+from alttp_bot.goals import BOMBS_PRICE, FAIRY, PRIZE_LEFT, Goal, Handling, Look, go_to
 from alttp_bot.itemids import item_name
 from alttp_bot.itemlogic import Inventory, Logic
 from alttp_bot.locations import Flag, Location
@@ -47,7 +47,7 @@ DUNGEON = {
     "Castle Tower": "A1",
     "Eastern Palace": "P1",
     "Desert Palace": "P2",
-    "Tower Of Hera": "P3",
+    "Tower of Hera": "P3",
     "Dark Palace": "D1",
     "Swamp Palace": "D2",
     "Skull Woods": "D3",
@@ -72,7 +72,7 @@ DUNGEONS = {
     "Misery Mire": 0x0E,
     "Skull Woods": 0x10,
     "Ice Palace": 0x12,
-    "Tower Of Hera": 0x14,
+    "Tower of Hera": 0x14,
     "Thieves Town": 0x16,
     "Turtle Rock": 0x18,
     "Ganons Tower": 0x1A,
@@ -964,7 +964,8 @@ def collect(
 
     def give_up(target: Target, there: bool = False) -> Callable[[Look, str, int], Handling]:
         def handle(look: Look, problem: str, failures: int) -> Handling:
-            if target.place is not None and target.place in work.had(look):
+            prize = target.check.boss and PRIZE_LEFT in problem
+            if target.place is not None and target.place in work.had(look) and not prize:
                 # The game says it was had, whatever the check made of it.
                 if work.trace is not None:
                     work.trace.event("had all the same", target=target.name, problem=problem)

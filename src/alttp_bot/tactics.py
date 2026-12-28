@@ -446,6 +446,17 @@ class Swat(Action):
         near = body(link.x, link.y)
         if flying:
             tile = min(flying, key=lambda tile: gap(tile.box, near))
+            for facing in sorted(Facing, key=lambda each: each is not link.facing):
+                turn = 0 if facing is link.facing else _TILE_TURN
+                if any(
+                    self._breaks(link, tile, facing, turn + wait) for wait in range(_TILE_AHEAD)
+                ):
+                    return Button.NONE if facing is link.facing else BUTTON[facing]
+            if self._meets(link, tile):
+                # No swing gets it: step out of its way, off the line it flies along.
+                self.reason = "stepping out of a tile's way"
+                return self._step_off(link, tile)
+            return Button.NONE
         else:
             tile = min(tiles, key=lambda tile: tile.timer)
         x, y, width, height = tile.box
@@ -457,17 +468,61 @@ class Swat(Action):
         return Button.NONE if facing is link.facing else BUTTON[facing]
 
     @staticmethod
-    def _breaks(link: Link, tile: Sprite) -> bool:
-        """Whether a swing begun now would break a tile before it is on him."""
+    def _meets(link: Link, tile: Sprite) -> bool:
+        """Whether a tile will fly into him if he stays where he is."""
         x, y, width, height = tile.box
         near = body(link.x, link.y)
+        return any(
+            overlap(
+                (x + round(tile.speed[0] * on), y + round(tile.speed[1] * on), width, height), near
+            )
+            for on in range(_TILE_AHEAD)
+        )
+
+    @staticmethod
+    def _step_off(link: Link, tile: Sprite) -> Button:
+        """The way to walk that keeps him clear of a tile longest, and farthest from it."""
+        x, y, width, height = tile.box
+
+        def clear(way: tuple[int, int]) -> tuple[int, float]:
+            nearest = float("inf")
+            for on in range(_TILE_AHEAD):
+                gone = round(_WALK * max(on - 1, 0))
+                near = body(link.x + way[0] * gone, link.y + way[1] * gone)
+                now = (x + round(tile.speed[0] * on), y + round(tile.speed[1] * on), width, height)
+                if overlap(now, near):
+                    return on, 0
+                nearest = min(nearest, gap(now, near))
+            return _TILE_AHEAD, nearest
+
+        ways = {
+            Button.UP: (0, -1),
+            Button.DOWN: (0, 1),
+            Button.LEFT: (-1, 0),
+            Button.RIGHT: (1, 0),
+        }
+        return max(ways, key=lambda button: clear(ways[button]))
+
+    @staticmethod
+    def _breaks(link: Link, tile: Sprite, facing: Facing | None = None, wait: int = 0) -> bool:
+        """Whether a swing begun now, or `wait` frames on, would break a tile before
+        it is on him."""
+        facing = link.facing if facing is None else facing
+        x, y, width, height = tile.box
+        near = body(link.x, link.y)
+        for on in range(wait):
+            if overlap(
+                (x + round(tile.speed[0] * on), y + round(tile.speed[1] * on), width, height), near
+            ):
+                return False
+        x, y = x + round(tile.speed[0] * wait), y + round(tile.speed[1] * wait)
         for ahead in range(1, _TILE_STEPS.stop + 1):
             now = (x + round(tile.speed[0] * ahead), y + round(tile.speed[1] * ahead))
             if overlap((*now, width, height), near):
                 return False
             if ahead - 1 not in _TILE_STEPS:
                 continue
-            blade = swing_box(link.facing, link.x, link.y, ahead - 1)
+            blade = swing_box(facing, link.x, link.y, ahead - 1)
             core = (
                 now[0] + _TILE_BITE,
                 now[1] + _TILE_BITE,
@@ -479,7 +534,10 @@ class Swat(Action):
         return False
 
 
-_AT_HOME = 3  # pixels from where he is to stand that will do
+_TILE_TURN = 3  # frames it takes to turn before a swing
+_TILE_AHEAD = 60  # how many frames on a tile's flight is looked at
+_WALK = 1.5  # pixels a frame
+_AT_HOME = 6  # pixels from where he is to stand that will do
 
 
 class Battle(Action):

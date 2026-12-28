@@ -10,6 +10,7 @@ from alttp_bot.combat import Fighter
 from alttp_bot.emulator import Button
 from alttp_bot.gamestate import Facing, GameState, Screen
 from alttp_bot.interact import (
+    CRYSTAL_SWITCH,
     Action,
     Buy,
     Collect,
@@ -21,6 +22,7 @@ from alttp_bot.interact import (
     Push,
     Shift,
     StepOn,
+    Strike,
     Talk,
     Under,
     Unlock,
@@ -33,7 +35,7 @@ from alttp_bot.interact import (
 from alttp_bot.items import Hop
 from alttp_bot.rooms import Side
 from alttp_bot.tiles import Terrain, TileGrid, TileReader, terrain
-from dumps import HOUSE_VALUES, state
+from dumps import HOUSE_VALUES, sprite, state
 from fightgame import Enemy
 from test_combat import ARENA
 from test_pathfinding import X0, Y0, at
@@ -757,3 +759,36 @@ def test_someone_who_answers_from_one_side_is_talked_to_from_it() -> None:
     link = GameState.read(game).link
     assert action.problem is None and person.spoken == 1
     assert link.facing is Facing.UP and link.y > person.y
+
+
+def _by_the_switch(up: int, **more: int) -> GameState:
+    x, y = at(19, 14)
+    values = {**HOUSE_VALUES, mm.LINK_X: x, mm.LINK_Y: y, mm.FACING: 0, mm.SWORD: 1, mm.PEGS: up}
+    return state({**values, **sprite(0, CRYSTAL_SWITCH, x - 1, y - 18, health=1)}, **more)
+
+
+def test_a_crystal_switch_is_struck_only_if_the_other_pegs_are_up() -> None:
+    """Issue 68: the Tower of Hera's pegs. 1 has the orange ones up."""
+    grid = ThingGame(ARENA, START).grid
+    x, y = at(19, 14)
+    there = Strike((x - 1, y - 18), "orange")
+    there.update(_by_the_switch(1), grid)
+    assert there.done and there.problem is None and there.struck == 0
+    strike = Strike((x - 1, y - 18), "orange")
+    pressed = [strike.update(_by_the_switch(0), grid) for _ in range(12)]
+    assert Button.B in pressed and strike.struck == 1 and not strike.done
+    for _ in range(60):
+        strike.update(_by_the_switch(1), grid)  # they have turned
+    assert strike.done and strike.problem is None
+
+
+def test_a_crystal_switch_wants_a_sword_and_gives_up_if_it_does_nothing() -> None:
+    grid = ThingGame(ARENA, START).grid
+    x, y = at(19, 14)
+    bare = Strike((x - 1, y - 18), "orange")
+    bare.update(_by_the_switch(0, sword=0), grid)
+    assert bare.done and "no sword" in str(bare.problem)
+    stuck = Strike((x - 1, y - 18), "orange", tries=2)
+    for _ in range(600):
+        stuck.update(_by_the_switch(0), grid)
+    assert stuck.done and "did not turn the pegs" in str(stuck.problem)

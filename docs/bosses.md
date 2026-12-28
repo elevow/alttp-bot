@@ -1,6 +1,6 @@
 # Bosses
 
-[`bosses.py`](../src/alttp_bot/bosses.py) beats bosses. There is one so far: the Armos Knights, at the end of the Eastern Palace (issue 30). `boss_for(room)` gives the fight for a boss room, and the goal `beat_boss` (`goals.py`) plays it, takes what falls and the prize, and is done when Link is outside again.
+[`bosses.py`](../src/alttp_bot/bosses.py) beats bosses. There are two so far: the Armos Knights, at the end of the Eastern Palace (issue 30), and Moldorm, at the top of the Tower of Hera (issue 68). `boss_for(room)` gives the fight for a boss room, and the goal `beat_boss` (`goals.py`) plays it, takes what falls and the prize, and is done when Link is outside again.
 
 ```python
 from alttp_bot.bosses import ArmosKnights
@@ -34,6 +34,18 @@ How they behave is the game's own code, read in the zelda3 reimplementation (`Sp
 - **Without arrows** the sword is used, with the sword's own `Fighter`.
 - **Arrows are never bought.** Those in the quiver, from pots and enemies, are all there is.
 - **After the fight** the heart container falls. It is an item of the seed, and on seed 6v1abk3dv7 it was the Quake medallion. Link takes what falls, then the pendant (ancilla 0x29). A long scene follows, and he is left outside on screen 0x1E at (3920, 1579). The boss's flag (room 0xC8, bit 0x800) is set then.
+
+## Moldorm
+
+Only its tail can be hurt, by the sword. Its body does nothing. Its head hurts Link and throws him about 60 pixels, off the floor if he is near its edge or the hole in the middle, and a swing that meets the head throws him too. Its code (`Sprite_09_Giant_Moldorm` in zelda3) was read, and then watched in the game.
+
+- **Where the tail will be is known.** The tail goes where the head went 48 steps before. Link keeps the head's path as he sees it.
+- **Where the head may go is worked out** 48 frames ahead, for each way it may turn. It goes straight, turns a sixteenth every four frames, and every third time turns at Link and lunges. It turns back at the floor's edges.
+- **Link tries every walk** one way and then another against those, and takes the one that keeps clear of the head in all of them and brings him soonest to where his blade meets the tail.
+- **On its last hits** it goes half as fast again, and its tail follows two steps a frame.
+- **Coming in,** Link waits in the passage below until the head is not about to be at the top of it.
+- **Thrown off,** he lands on the fourth floor. The check fails, and the collect loop takes the way back up. Moldorm has its health again by then. A boss is tried six times before it is given up.
+- **After the fight** he takes what stands there, then the crystal or pendant. If he falls before he has the prize, `Beat` fails with `PRIZE_LEFT`, and the loop goes back for it though the boss's item is had.
 
 ## How it was tested
 
