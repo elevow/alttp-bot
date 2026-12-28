@@ -1,6 +1,7 @@
 """Goals and the executor, on the made-up game: order, failure, interrupts, death, checkpoints."""
 
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
@@ -12,6 +13,7 @@ from alttp_bot import memory_map as mm
 from alttp_bot.emulator import Button
 from alttp_bot.gamestate import GameState, Plane, Position, Screen
 from alttp_bot.goals import (
+    FAIRY,
     Act,
     Chain,
     Checkpoints,
@@ -19,21 +21,26 @@ from alttp_bot.goals import (
     Executor,
     Fault,
     Fight,
+    Go,
     Goal,
     Handling,
     Interrupt,
     Kit,
     Look,
     Mend,
+    Rest,
+    Restart,
     Spot,
     Task,
     Then,
+    nearest_start,
     pot_below,
     pursue,
 )
 from alttp_bot.interact import Drops, Lift, OpenChest, Shift
 from alttp_bot.rooms import Chest, ObjectKind, RoomFlags, RoomObject, RoomObjects
 from alttp_bot.runlog import Trace
+from alttp_bot.screens import MOUNTAIN_CAVE, SANCTUARY
 from alttp_bot.states import StateLibrary
 from alttp_bot.tactics import Battle, Pass
 from alttp_bot.tiles import TileReader
@@ -44,6 +51,7 @@ from alttp_bot.world import (
     Shifting,
     Waiting,
     WorldGraph,
+    having,
     load_graph,
 )
 from dumps import HOUSE_VALUES, ancilla, state
@@ -956,3 +964,83 @@ def test_an_escort_fails_when_whoever_it_is_for_is_not_there(
     made[0].done, made[0].problem = True, "the old man is not here"
     escort.update(seen())
     assert escort.done and escort.problem == "the old man is not here"
+
+
+# --- starting again for the health ---
+
+
+def abroad(
+    region: str = "mountain",
+    *,
+    health: int = 8,
+    rescued: bool = True,
+    follower: int = 0,
+    bottle: int = 0,
+    dungeon: int | None = None,
+) -> Look:
+    """Link somewhere on Death Mountain or in the castle, five hearts to his name."""
+    values = {
+        **HOUSE_VALUES,
+        mm.HEALTH: health,
+        mm.MAX_HEALTH: 40,
+        mm.PROGRESS: mm.PROGRESS_ZELDA_RESCUED,
+        mm.FOLLOWER: follower,
+        mm.ENTRIES["gloves"]: 1,
+        mm.ENTRIES["lamp"]: 1,
+    }
+    seen = state(values)
+    seen = replace(
+        seen,
+        inventory=replace(seen.inventory, bottles=(bottle,)),
+        location=replace(seen.location, dungeon=dungeon),
+    )
+
+    def read(address: int, count: int) -> bytes:
+        home = mm.NPC_OLD_MAN if rescued and address == mm.NPC_FLAGS.address else 0
+        return bytes([home] * count)
+
+    held = having(seen) | ({"old_man_rescued"} if rescued else set())
+    kit = SimpleNamespace(graph=GRAPH, vanilla=False)
+    look = SimpleNamespace(
+        state=seen,
+        kit=kit,
+        region=region,
+        have=frozenset(),
+        emulator=SimpleNamespace(read=read),
+        toward=lambda goal: (held, 0),
+    )
+    return cast(Look, look)
+
+
+GRAPH = load_graph()
+
+
+def test_the_nearest_start_is_the_mountain_only_once_the_old_man_is_home() -> None:
+    to = "spectacle_cave"
+    found = nearest_start(abroad(), to)
+    assert found is not None and found[0] == MOUNTAIN_CAVE
+    before = nearest_start(abroad(rescued=False), to)
+    assert before is not None and before[0] == SANCTUARY and before[1] > found[1]
+    # With someone following him, Link would lose them.
+    assert nearest_start(abroad(follower=mm.FOLLOWER_OLD_MAN), to) is None
+
+
+def rests(look: Look, task: Task | None = None) -> Task | None:
+    rest = Rest()
+    for _ in range(100):
+        found = rest.wants(look, task or Go("spectacle_cave"))
+        if found is not None:
+            return found[1]
+    return None
+
+
+def test_low_on_a_journey_link_quits_and_starts_again_with_health_given_back() -> None:
+    """On seed Rv2lBbp2Gl Link went on from the old man's door with under two hearts,
+    and died on the way up."""
+    assert isinstance(rests(abroad()), Restart)
+    assert rests(abroad(health=24)) is None
+    assert rests(abroad(bottle=FAIRY)) is None  # a fairy brings him back where he falls
+    assert rests(abroad(dungeon=4)) is None  # he would be put out of the dungeon
+    assert rests(abroad(follower=mm.FOLLOWER_OLD_MAN)) is None
+    assert rests(abroad(), Wait()) is None  # what is at hand is finished first
+    assert rests(abroad("spectacle_cave")) is None  # he is there

@@ -2,6 +2,7 @@
 
 import socket
 import threading
+import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -178,6 +179,39 @@ def test_no_answer_times_out(fake: FakeBizHawk) -> None:
     fake._respond = lambda _: b""
     with pytest.raises(BridgeError, match="did not answer"):
         bridge.request([("ping",)], timeout=0.1)
+
+
+def test_a_lost_answer_times_out_though_bizhawk_goes_on_checking_we_are_alive(
+    fake: FakeBizHawk,
+) -> None:
+    """A real run on seed Rv2lBbp2Gl stood still for eight hours: an answer was lost,
+    and each check from BizHawk began the wait again."""
+    bridge = Bridge(fake.peer)
+
+    def only_checks(_request: str) -> bytes:
+        for _check in range(20):
+            fake._sock.sendall(frame(""))
+            time.sleep(0.05)
+        return frame("ok\t")
+
+    fake._respond = only_checks
+    with pytest.raises(BridgeError, match="did not answer"):
+        bridge.request([("ping",)], timeout=0.2)
+
+
+def test_a_request_is_whole_though_its_first_byte_is_lost() -> None:
+    """Two nightly tests failed on a request BizHawk had cut short, its length read
+    without the first digit."""
+    ours, theirs = socket.socketpair()
+    with ours, theirs:
+        theirs.sendall(frame(HELLO))
+        bridge = Bridge(ours)
+        with pytest.raises(BridgeError, match="did not answer"):
+            bridge.request([("read", "WRAM", 16, 149)] * 20, timeout=0.05)
+        sent = theirs.recv(65536)
+    for arrived in (sent, sent[1:]):
+        length, _, payload = arrived.partition(b" ")
+        assert int(length) == len(payload)
 
 
 def test_closed_connection_is_reported(fake: FakeBizHawk) -> None:
