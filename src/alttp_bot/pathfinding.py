@@ -1077,6 +1077,22 @@ def _off_ledges(grid: TileGrid, link: Link, buttons: Button) -> Button:
     return buttons & ~held[0] if len(held) == 1 else buttons
 
 
+def _turned(way: Button) -> Button:
+    pairs = ((Button.UP, Button.DOWN), (Button.LEFT, Button.RIGHT))
+    back = Button.NONE
+    for one, other in pairs:
+        back |= (other if one in way else Button.NONE) | (one if other in way else Button.NONE)
+    return back
+
+
+_BACK = {
+    across | along: _turned(across | along)
+    for across in (Button.NONE, Button.LEFT, Button.RIGHT)
+    for along in (Button.NONE, Button.UP, Button.DOWN)
+}
+"""The way back from each way Link can be walked."""
+
+
 class Navigator:
     """Takes Link to a position by the quickest way, one frame at a time.
 
@@ -1275,6 +1291,11 @@ class Navigator:
             and self._walking is not Button.NONE
         ):
             # A pit's edge draws Link in. Walked on steadily he gets by; let go, he falls.
+            # But not if the way he is walked leads right into the pit.
+            if self._into_pit(state.link, grid):
+                self._walking = _BACK[self._walking]
+                self.reason = "stepping back from the pit's edge"
+                return self._walking
             self.reason = "walking on past the pit's edge"
             return self._walking
         self._walking = Button.NONE
@@ -1309,6 +1330,25 @@ class Navigator:
         if not self._plan(state, grid, avoid):
             return self._no_way(state, grid, avoid)
         return self._walk_on(self._advance(state, grid, avoid))
+
+    def _into_pit(self, link: Link, grid: TileGrid) -> bool:
+        """Whether walking on takes Link's feet over the pit, and walking back off it,
+        when a pit is not where he is to go."""
+        if self._over_pit(grid, self.goal, self.goal_layer):
+            return False
+        across = (Button.RIGHT in self._walking) - (Button.LEFT in self._walking)
+        down = (Button.DOWN in self._walking) - (Button.UP in self._walking)
+        ahead = all(
+            self._over_pit(grid, (link.x + across * far, link.y + down * far), link.layer)
+            for far in (12, 20)
+        )
+        back = (link.x - across * 16, link.y - down * 16)
+        return ahead and not self._over_pit(grid, back, link.layer)
+
+    @staticmethod
+    def _over_pit(grid: TileGrid, spot: Point, layer: int | None) -> bool:
+        """Whether the middle of Link's feet would be over a pit at a position."""
+        return grid.terrain_at(spot[0] + 8, spot[1] + 20, min(layer or 0, 1)) is Terrain.PIT
 
     def _walk_on(self, buttons: Button) -> Button:
         """Note the way Link is walked, to keep on it should a pit's edge take hold of him."""

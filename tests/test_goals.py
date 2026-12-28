@@ -1109,3 +1109,36 @@ def test_a_fall_from_a_beaten_bosss_room_is_not_the_prize_won() -> None:
         )
         assert beat.done
         assert (beat.problem is not None and goals.PRIZE_LEFT in beat.problem) is left
+
+
+def test_link_walks_well_onto_the_prize() -> None:
+    """At twelve pixels above its corner he stood by the crystal and never had it."""
+    prize = SimpleNamespace(kind=goals.PRIZE, position=SimpleNamespace(x=2200, y=8400))
+    look = SimpleNamespace(
+        state=SimpleNamespace(
+            screen=Screen.PLAY, ancillae=(prize,), link=state().link, sprites=(), location=None
+        ),
+        place="room 0007",
+        ready=True,
+        grid=object(),
+    )
+    fight = SimpleNamespace(done=True, problem=None, reason="")
+    beat = goals.Beat(cast(Any, fight), "room 0007")
+    beat.drops = cast(Any, SimpleNamespace(done=True))
+    walked: list[tuple[tuple[int, int], int]] = []
+
+    class Walk:
+        goal, reason, reread, done = (0, 0), "", False, False
+
+        def __init__(self, goal: tuple[int, int], layer: int, tolerance: int) -> None:
+            walked.append((goal, tolerance))
+
+        def update(self, *_: object) -> Button:
+            return Button.UP
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(goals, "Navigator", Walk)
+        patch.setattr(goals, "sprite_boxes", lambda _: ())
+        assert beat.update(cast(Look, look)) is Button.UP
+    ((_, y), tolerance) = walked[0]
+    assert abs(y - 8400) + tolerance <= 10

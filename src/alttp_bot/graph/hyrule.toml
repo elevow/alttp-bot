@@ -744,6 +744,12 @@ place = "room 0027"
 anchor = [3640, 1152]
 dungeon = 20
 
+[regions.hera_third_middle]
+name = "the walled middle of the Tower of Hera's third floor, under a hole in the fourth"
+place = "room 0027"
+anchor = [3680, 1176]
+dungeon = 20
+
 [regions.hera_big_chest]
 name = "the Tower of Hera's big chest"
 place = "room 0027"
@@ -2849,6 +2855,15 @@ frames = 500
 checked = false
 
 [[edges]]
+from = "hera_third_middle"
+to = "hera_third_west"
+by = "walk"
+first = [{ lift = [3712, 1224] }, { pass = [] }]
+frames = 200
+checked = false
+note = "Where Link lands when the fourth floor's hardhat beetles knock him into the hole there."
+
+[[edges]]
 from = "hera_third_west"
 to = "hera_fourth"
 by = "stairs"
@@ -2869,7 +2884,7 @@ from = "hera_fourth"
 to = "hera_big_chest"
 by = "hole"
 at = [3824, 656]
-first = [{ push = [3664, 748], to = "down", far = 28, rest = false }, { push = [3832, 600], to = "down", far = 4, rest = false }, { pass = [] }]
+first = [{ pass = [] }, { push = [3664, 748], to = "down", far = 28, rest = false }, { push = [3832, 600], to = "down", far = 4, rest = false }]
 frames = 500
 checked = false
 note = "The hole is there once Link has stepped on the star tile. He goes in from above: from below he lands short of the chest."

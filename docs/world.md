@@ -243,13 +243,13 @@ Not mapped: Mimic Cave, whose ledge is reached only with the mirror from Turtle 
 
 The bot does not play the flute to fly, so a seed that gives the flute and no glove or lamp leaves the mountain shut.
 
-**The Tower of Hera** (issue 68), 18 regions and 35 edges, none walked by the validator:
+**The Tower of Hera** (issue 68), 19 regions and 36 edges, none walked by the validator:
 
 - *Pegs:* crystal switches put the blue pegs up and the orange ones down, or the other way round, in every room at once (`$7EC172`), and Link comes in with the blue ones up. An edge between pegs says which colour it wants up and by which switch. A region is a piece of floor with all pegs up, so where some are down, two regions are one floor and Link counts as in the nearest.
 - *The basement:* the west part's floor tiles fly at Link, 22 of them, one every 96 frames, and the shutter to the east opens once the last has flown. Its pots, thrown, turn the switch by themselves. In the room of torches the big key's chest shows once four burn at once.
 - *The second floor:* a shutter opens once three hardhat beetles are dead. They hurt little and throw Link far, and all round are pits down to the lobby, from where he climbs again.
 - *The big chest* is on an island on the third floor. On the fourth, a star tile opens a hole; Link drops through it from above, since from below he lands on a star tile that shuts him off from the chest. The star tiles are back as they were each time a room is come into.
-- *The fourth floor and the way up* are walked past the beetles, a bumper and a fire bar, with `{ pass = [] }`: fighting there killed Link in three tries of six, and passing in none of fifteen.
+- *The fourth floor and the way up* are walked past the beetles, a bumper and a fire bar, with `{ pass = [] }`: fighting there killed Link in three tries of six, and passing in none of fifteen. A beetle can knock him into the hole there, down to a walled room on the third floor, whose way out is under a pot.
 
 The bot leaves the basement's east side, once it has the big key, by saving and quitting, which costs about 4000 frames. The mirror would be quicker, and is not used inside dungeons yet.
 

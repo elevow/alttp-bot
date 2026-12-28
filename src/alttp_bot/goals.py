@@ -1033,10 +1033,11 @@ class Beat(Task):
         prize = next((thing for thing in look.state.ancillae if thing.kind == PRIZE), None)
         if prize is not None and look.grid is not None:
             # The pendant or crystal is drawn as an ancilla, not a sprite, so it is
-            # walked onto: its position is its top left, as Link's is.
-            spot = (prize.position.x, prize.position.y - 8)
+            # walked onto: its position is its top left, as Link's is. Ten pixels above
+            # that it is taken, and twelve it is not, so stop well onto it.
+            spot = (prize.position.x, prize.position.y - 4)
             if self._to_prize is None or self._to_prize.goal != spot:
-                self._to_prize = Navigator(spot, look.state.link.layer, tolerance=4)
+                self._to_prize = Navigator(spot, look.state.link.layer, tolerance=2)
             buttons = self._to_prize.update(look.state, look.grid, sprite_boxes(look.state))
             self.reason = f"going to take the prize: {self._to_prize.reason}"
             if self._to_prize.reread:
