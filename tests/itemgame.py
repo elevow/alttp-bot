@@ -59,6 +59,8 @@ class ItemGame(ThingGame):
         self.menu = 0
         """0 shut; counts up to `_SLIDE` coming up; `_SLIDE` open; above it, going away."""
         self.torches_lit = 0
+        self.torch_slots: list[int] = []
+        self.dark = True  # only in a dark room does the game count its torches
         self.lit: list[tuple[int, int]] = []
         self.flying: list[dict[str, float]] = []
         """Things in the air: a kind, a place, a speed, and how long they have left."""
@@ -118,7 +120,8 @@ class ItemGame(ThingGame):
                 thing = self._thing_at(self._ahead(reach))
                 if thing is not None and thing.kind == "torch" and thing.box[:2] not in self.lit:
                     self.lit.append(thing.box[:2])
-                    self.torches_lit += 1
+                    self.torches_lit += self.dark
+                    self.torch_slots.append(self.things.index(thing) + 1)
                     break
         elif self.equipped == "boomerang" and not any(f["kind"] == BOOMERANG for f in self.flying):
             self.flying.append(
@@ -268,6 +271,8 @@ class ItemGame(ThingGame):
             mm.MENU_ITEMS.index(self.cursor) + 1 if self.cursor in mm.MENU_ITEMS else 0
         )
         values[mm.TORCHES_LIT] = self.torches_lit
+        for slot in self.torch_slots:
+            values[mm.TORCH_TIMERS.at(slot)] = 0xC0
         values[mm.A_ACTION] = mm.A_CARRYING if self.carrying else 0
         if self.menu:
             values[mm.MODE], values[mm.SUBMODE] = mm.MODE_TEXT, mm.TEXT_ITEM_MENU

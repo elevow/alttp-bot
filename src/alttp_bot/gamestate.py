@@ -79,6 +79,7 @@ STATE_ENTRIES: tuple[mm.Entry, ...] = (
     mm.EQUIPPED,
     mm.A_ACTION,
     mm.TORCHES_LIT,
+    mm.TORCH_TIMERS,
     mm.PEGS,
     mm.RECEIVED_ITEM,
     mm.SPRITE_Y_LOW,
@@ -634,7 +635,10 @@ class GameState:
     cloaked: bool = False
     """Link wears the magic cape: nothing sees or hurts him, and his magic drains."""
     torches_lit: int = 0
-    """How many torches burn in the room, as the game counts them."""
+    """How many torches burn in the room, as the game counts them. It counts them only
+    in a dark room: in the Tower of Hera's room of torches this stays 0."""
+    burning: frozenset[int] = frozenset()
+    """The slots of the torches Link has lit that still burn, in any room."""
     orange_up: bool = False
     """The orange crystal pegs are up and the blue ones down. A crystal switch turns
     it round, and it stays so from room to room."""
@@ -723,6 +727,9 @@ class GameState:
             carrying=value(mm.A_ACTION) & mm.A_CARRYING != 0,
             cloaked=value(mm.CLOAKED) != 0,
             torches_lit=value(mm.TORCHES_LIT),
+            burning=frozenset(
+                slot for slot, left in enumerate(memory.values(mm.TORCH_TIMERS)) if left
+            ),
             orange_up=value(mm.PEGS) != 0,
             received=value(mm.RECEIVED_ITEM),
             menu_cursor=(

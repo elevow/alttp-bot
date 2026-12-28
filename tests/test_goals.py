@@ -1111,6 +1111,16 @@ def test_a_fall_from_a_beaten_bosss_room_is_not_the_prize_won() -> None:
         assert (beat.problem is not None and goals.PRIZE_LEFT in beat.problem) is left
 
 
+def test_one_enemy_that_will_not_die_may_be_left() -> None:
+    """In the Tower of Hera a stalfos in a gap jumped back from every swing, and Link
+    gave the chest up with it, though the torches could have been lit."""
+    assert isinstance(goals.step_task(Fighting(every=False)), goals.Spared)
+    look = cast(Look, SimpleNamespace())
+    spared = goals.Spared(Failing())
+    spared.update(look)
+    assert spared.done and spared.problem is None and "nothing was there" in spared.reason
+
+
 def test_link_walks_well_onto_the_prize() -> None:
     """At twelve pixels above its corner he stood by the crystal and never had it."""
     prize = SimpleNamespace(kind=goals.PRIZE, position=SimpleNamespace(x=2200, y=8400))

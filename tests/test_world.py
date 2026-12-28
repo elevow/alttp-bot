@@ -1128,6 +1128,8 @@ def test_an_edge_can_fight_one_part_of_a_room_or_cross_from_refuge_to_refuge() -
     the shutters shut, and the balls of its hall are crossed from nook to nook."""
     fought = parse_graph(LOCKED.replace("{ unlock = 2 }", "{ fight = [], within = [1, 2, 3, 4] }"))
     assert fought.edges[2].first == (Fighting((), (1, 2, 3, 4)),)
+    some = parse_graph(LOCKED.replace("{ unlock = 2 }", "{ fight = [], every = false }"))
+    assert some.edges[2].first == (Fighting(every=False),)
     sheltered = parse_graph(
         LOCKED.replace("{ unlock = 2 }", "{ shelter = [[1, 2], [3, 4]], lanes = [5, 6] }")
     )

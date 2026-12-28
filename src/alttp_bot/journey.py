@@ -411,6 +411,7 @@ class Brawler:
             def wanted(sprite: Sprite) -> bool:
                 return gap(sprite.box, within) == 0
 
+        self.every = fighting.every
         self.action = Battle(wanted, areas=fighting.areas, timeout=_FIGHT)
         self.problem: str | None = None
         self.reason = step_text(fighting)
@@ -423,7 +424,7 @@ class Brawler:
     def update(self, state: GameState, grid: TileGrid | None) -> Button:
         buttons = self.action.update(state, grid)
         self.reread, self.reason = self.action.reread, self.action.reason
-        if self.action.done:
+        if self.action.done and self.every:
             self.problem = self.action.problem
         return buttons
 

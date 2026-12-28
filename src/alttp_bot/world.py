@@ -230,10 +230,13 @@ class Fighting:
     that opens only once they are dead. With `areas`, Link stands only in those
     boxes to fight, one after another (see `tactics.Battle`). With `within`,
     only the enemies in that box are fought: in a room in parts, those of
-    another part cannot be got at and do not keep its shutters shut."""
+    another part cannot be got at and do not keep its shutters shut. Without
+    `every`, one still alive after a while is left: they are fought to be out of
+    the way, and nothing waits for the last of them to die."""
 
     areas: tuple[tuple[int, int, int, int], ...] = ()
     within: tuple[int, int, int, int] | None = None
+    every: bool = True
 
 
 @dataclass(frozen=True)
@@ -1068,21 +1071,24 @@ def _is_box(box: object) -> bool:
 
 def _fighting(raw: dict[str, Any], where: str) -> Fighting:
     areas = raw["fight"]
-    within = raw.get("within")
+    within, every = raw.get("within"), raw.get("every", True)
     if (
-        not set(raw) <= {"fight", "within"}
+        not set(raw) <= {"fight", "within", "every"}
         or not isinstance(areas, list)
         or not all(_is_box(box) for box in areas)
         or (within is not None and not _is_box(within))
+        or not isinstance(every, bool)
     ):
         raise GraphError(
             f"{where}: fight takes a list of the boxes Link fights from, "
             "each [x, y, width, height], or an empty list for anywhere; "
-            "and within = the box whose enemies are fought, if not all the room's"
+            "within = the box whose enemies are fought, if not all the room's, "
+            "and every = false if one may be left alive"
         )
     return Fighting(
         tuple((box[0], box[1], box[2], box[3]) for box in areas),
         None if within is None else (within[0], within[1], within[2], within[3]),
+        every,
     )
 
 

@@ -681,6 +681,30 @@ class Lights(Task):
         return buttons
 
 
+_ENOUGH = 1200  # frames to fight those that need not all die
+
+
+class Spared(Task):
+    """A fight that may leave an enemy alive, as one in a gap in the Tower of Hera's
+    room of torches that jumps back from every swing."""
+
+    def __init__(self, fight: Task) -> None:
+        super().__init__()
+        self.fight = fight
+        self.yields = fight.yields
+
+    @property
+    def heading(self) -> Point | None:
+        return self.fight.heading
+
+    def update(self, look: Look) -> Button:
+        buttons = self.fight.update(look)
+        self.done, self.reason = self.fight.done, self.fight.reason
+        if self.fight.problem is not None:
+            self.reason = f"{self.fight.problem}, and going on"
+        return buttons
+
+
 def step_task(step: Step) -> Task:
     """A thing to do first, as the graph names it, as a task in the room: a pot
     to lift, something to push or pull, a crystal switch to strike, torches to
@@ -698,6 +722,8 @@ def step_task(step: Step) -> Task:
             def wanted(sprite: Sprite) -> bool:
                 return gap(sprite.box, within) == 0
 
+        if not step.every:
+            return Spared(Act(Battle(wanted, areas=step.areas, timeout=_ENOUGH)))
         return Act(Battle(wanted, areas=step.areas))
     if isinstance(step, Striking):
         return Act(Strike(step.at, step.up))
