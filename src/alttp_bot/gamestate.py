@@ -473,6 +473,9 @@ class Sprite:
     stone: bool = False
     """A deadrock a hit has turned to stone: for some 500 frames it stands where it
     is, in the way, and its touch does no harm."""
+    heading: int = 0
+    """The number behind `facing`, whatever this kind means by it: for Moldorm, the
+    sixteenth of a turn it goes in, clockwise from right."""
 
     @property
     def name(self) -> str:
@@ -572,6 +575,7 @@ def _sprites(memory: mm.MemoryView, plane: Plane) -> tuple[Sprite, ...]:
             timer=timers[slot],
             pose=poses[slot],
             stone=kinds[slot] == mm.DEADROCK and harmless[slot] & mm.SPRITE_IS_HARMLESS != 0,
+            heading=faces[slot],
         )
         for slot in range(mm.SPRITE_SLOTS)
         if states[slot] != mm.SPRITE_EMPTY

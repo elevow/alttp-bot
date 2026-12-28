@@ -146,6 +146,13 @@ TACTICS: tuple[Tactic, ...] = (
         "fight from the middle strip, then the left, then the right.",
     ),
     Tactic(
+        "hardhat beetle",
+        (0x26,),
+        _SWORD,
+        Angle.ANY,
+        "Three hits with the first sword, and each throws Link back as far as it does the beetle.",
+    ),
+    Tactic(
         "armos statue",
         (0x51,),
         _SWORD,
@@ -326,6 +333,16 @@ def stand_off(enemy: Sprite) -> int:
     return 0
 
 
+_THROWS = {0x26: 40}
+"""How far, in pixels, an enemy struck throws Link back: the hardhat beetle, two
+pixels a frame for 16 frames (`Sprite_CheckDamageFromLink`), and a little over."""
+
+
+def throws(enemy: Sprite) -> int:
+    """How far an enemy throws Link back when he strikes it. 0 for most."""
+    return _THROWS.get(enemy.kind, 0)
+
+
 def swordsman(
     wanted: Callable[[Sprite], bool] | None = None,
     *,
@@ -347,6 +364,7 @@ def swordsman(
         sword_point=sword_point,
         shield=behind_shield,
         stand_off=stand_off,
+        throws=throws,
     )
 
 

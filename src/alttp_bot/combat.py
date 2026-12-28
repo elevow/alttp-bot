@@ -24,7 +24,7 @@ from alttp_bot.gamestate import Facing, GameState, Link, Screen, Sprite
 from alttp_bot.movement import BUTTON, VECTOR, Point, clear_line
 from alttp_bot.pathfinding import NavGrid, Navigator, Reach
 from alttp_bot.rom import read_rom
-from alttp_bot.tiles import TileGrid, TileReader
+from alttp_bot.tiles import Terrain, TileGrid, TileReader, terrain
 from alttp_bot.tracking import SpriteTracker
 
 type Box = tuple[int, int, int, int]
@@ -203,6 +203,7 @@ _REFRESH = 20  # frames after which what Link can walk to is worked out again
 _PATIENCE = 60  # frames of there being no way to an enemy before it counts as out of reach
 _CHARGE_ROOM = 72  # pixels: with every enemy at least this far off there is time to charge
 _STICK = 16  # pixels nearer another enemy has to be before Link turns from his target to it
+_HAVEN = 56  # pixels from every pit that is far enough to be thrown back in
 _GONE = 20  # frames with no enemy left before the fight is called over
 
 
@@ -241,8 +242,14 @@ class Fighter:
         one_hit: bool = False,
         area: Box | None = None,
         leash: int | None = None,
+        throws: Callable[[Sprite], int] | None = None,
     ) -> None:
         self.wanted = wanted
+        self.throws = throws
+        """How far, in pixels, an enemy throws Link back when he strikes it, if it does
+        (0 for most). He strikes one that does only where that way back is floor or
+        a wall, not a pit, and otherwise draws it away from the edge."""
+        self._haven: tuple[TileGrid, Point] | None = None
         self.leash = leash
         """How far, in pixels, an enemy may be from where Link stood when the fight
         began and still be fought, if not anywhere: one that goes farther is let go,
@@ -357,6 +364,59 @@ class Fighter:
                 return True
         return False
 
+    def _lands(self, enemy: Sprite, box: Box, x: int, y: int, grid: TileGrid, layer: int) -> bool:
+        """Whether striking an enemy whose hitbox is `box` then, from a position, leaves
+        Link on the floor: thrown straight away from it, he meets no pit."""
+        far = self.throws(enemy) if self.throws is not None else 0
+        if not far:
+            return True
+        dx = x + 8 - (box[0] + box[2] / 2)
+        dy = y + 16 - (box[1] + box[3] / 2)
+        size = max(abs(dx), abs(dy), 1.0)
+        for gone in range(4, far + 1, 4):
+            bx, by = round(x + dx / size * gone), round(y + dy / size * gone)
+            under = [
+                grid.terrain_at(bx + cx, by + 8 + cy, layer)
+                for cx in (0, 8, 15)
+                for cy in (0, 8, 15)
+            ]
+            if any(each.solid for each in under):
+                return True  # a wall stops him first
+            if Terrain.PIT in under:
+                return False
+        return True
+
+    def _to_haven(self, state: GameState, grid: TileGrid, target: Sprite) -> Button:
+        """Toward the place furthest from any pit, for an enemy to follow Link there."""
+        link = state.link
+        layer = min(link.layer, 1)
+        if self._haven is None or self._haven[0] is not grid:
+            pits = [
+                (x + 4, y + 4) for x, y, tile in grid.tiles(layer) if terrain(tile) is Terrain.PIT
+            ]
+            reach = self._reach(link, grid)
+
+            def worth(spot: Point) -> tuple[float, float]:
+                x, y = spot[0] + 8, spot[1] + 16
+                room = min((max(abs(px - x), abs(py - y)) for px, py in pits), default=0)
+                return -min(room, _HAVEN), reach.frames_to(*spot, layer) or 0.0
+
+            spots = list(reach.points(layer))
+            if not spots:
+                return Button.NONE
+            self._haven = (grid, min(spots, key=worth))
+            self._navigator = None
+        spot = self._haven[1]
+        self.reason = f"drawing the {target.name} away from the edge"
+        if gap((*spot, 1, 1), (link.x, link.y, 1, 1)) <= 4:
+            return Button.NONE
+        navigator = self._navigator
+        if navigator is None or navigator.goal != spot:
+            navigator = Navigator(spot, layer, tolerance=3)
+        buttons = navigator.update(state, grid)
+        self._navigator = None if navigator.done else navigator
+        return buttons
+
     def _turned_aside(self, facing: Facing, enemy: Sprite, body: Box, x: int, y: int) -> bool:
         """Whether a swing from a stance would meet the enemy's sword before its body,
         the enemy standing where `body` is."""
@@ -452,15 +512,19 @@ class Fighter:
 
         # 1. Anything a swing would reach, the way Link faces now: swing.
         for enemy in sorted(enemies, key=lambda enemy: gap(body, enemy.box)):
-            if self._hits(link, link.facing, enemy, link.x, link.y):
+            if self._hits(link, link.facing, enemy, link.x, link.y) and self._lands(
+                enemy, enemy.box, link.x, link.y, grid, min(link.layer, 1)
+            ):
                 return self._swing(f"swinging at the {enemy.name}")
         # 2. Anything a swing would reach if he faced another way: turn to it.
         for enemy in (nearest, target):
             for facing in Facing:
                 dx, dy = VECTOR[facing]
                 # A turn is a step, which carries him a pixel or two that way.
-                if facing is not link.facing and self._hits(
-                    link, facing, enemy, link.x + dx, link.y + dy
+                if (
+                    facing is not link.facing
+                    and self._hits(link, facing, enemy, link.x + dx, link.y + dy)
+                    and self._lands(enemy, enemy.box, link.x, link.y, grid, min(link.layer, 1))
                 ):
                     self._navigator = None
                     self.reason = f"turning {facing.name.lower()} to the {enemy.name}"
@@ -609,10 +673,14 @@ class Fighter:
         reach = self._reach(link, grid)
         allowed = set(Facing) if self.angles is None else set(self.angles(target))
         spots = []
+        edgy = False
         for facings in (allowed, set(Facing) - allowed):
             for facing in sorted(facings):
                 for x, y in stances(facing, ahead):
                     if self._turned_aside(facing, target, ahead, x, y):
+                        continue
+                    if not self._lands(target, ahead, x, y, grid, layer):
+                        edgy = True
                         continue
                     frames = reach.frames_to(x, y, layer)
                     if frames is not None:
@@ -620,6 +688,8 @@ class Fighter:
                         break
             if spots:
                 break
+        if not spots and edgy:
+            return self._to_haven(state, grid, target)
         if not spots:
             # No way to anywhere a swing would reach it from. Only if that lasts is it left alone.
             count = self._no_way.get(target.slot, 0) + 1
