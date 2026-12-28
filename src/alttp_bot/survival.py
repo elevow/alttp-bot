@@ -22,7 +22,7 @@ from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import GameState, Link, Screen, Sprite
 from alttp_bot.journey import Clearing, Traveller
 from alttp_bot.movement import Outcome, Point
-from alttp_bot.pathfinding import NavGrid, Navigator, Reach, plain_grid, sprite_boxes
+from alttp_bot.pathfinding import Costs, NavGrid, Navigator, Reach, plain_grid, sprite_boxes
 from alttp_bot.recovery import Recovery
 from alttp_bot.rooms import RoomObject, RoomObjects, read_room
 from alttp_bot.runlog import Trace
@@ -445,6 +445,9 @@ class Continue:
     a frame from the moment he dies. `problem` is set if he is not back in
     control in a minute.
 
+    With a fairy in a bottle there is no menu: she brings him back where he
+    fell. That is being back too, and `revived` is set, with `quit` as well.
+
     With `quit`, it saves and quits instead, the menu's second line, and is
     done once the title screen is up: a file loaded from there can start at
     the sanctuary. `update` is then given the menu's cursor.
@@ -456,6 +459,8 @@ class Continue:
         self.problem: str | None = None
         self.reason = "dying"
         self.frames = 0
+        self.revived = False
+        self._dying = False
         self._menu = 0
         self._steady = 0
         self._talked = 0
@@ -469,6 +474,7 @@ class Continue:
             self.done, self.problem = True, f"not back in the game {_REVIVE} frames after dying"
             return Button.NONE
         if state.screen is Screen.DYING:
+            self._dying = True
             self.reason = "dying"
             return Button.NONE
         if state.screen is Screen.GAME_OVER:
@@ -498,9 +504,10 @@ class Continue:
             self.reason = "getting Link up"
             beat = (self._held - _IN_BED) % 30
             return Button.A if beat < 2 else Button.RIGHT if 15 <= beat < 17 else Button.NONE
-        if self._menu and self._steady >= 3:
-            self.done = True
-            self.reason = f"back in {state.location.name}"
+        if (self._menu or self._dying) and self._steady >= 3:
+            self.done, self.revived = True, not self._menu
+            by = ", by a fairy" if self.revived else ""
+            self.reason = f"back in {state.location.name}{by}"
         else:
             self.reason = "waiting to be put back in the game"
         return Button.NONE
@@ -539,8 +546,10 @@ class Careful:
         fightable: frozenset[int] = FIGHTABLE,
         room: RoomObjects | None = None,
         trace: Trace | None = None,
+        costs: Costs | None = None,
     ) -> None:
         self.exit = exit_
+        self.costs = costs
         self.room = room
         self.trace = trace
         self.talk = talk
@@ -557,7 +566,7 @@ class Careful:
         self.swings = 0
         self.gained = 0
         self.log: list[tuple[int, Choice, str]] = []
-        self._crossing = Crossing(exit_, talk=talk)
+        self._crossing = Crossing(exit_, talk=talk, costs=costs)
         self._fighter: Fighter | None = None
         self._forager: Forager | None = None
         self._retreat: Retreat | None = None
@@ -593,7 +602,7 @@ class Careful:
 
     def _restart(self) -> None:
         """Start the walk to the exit afresh, from wherever Link now is."""
-        self._crossing = Crossing(self.exit, talk=self.talk)
+        self._crossing = Crossing(self.exit, talk=self.talk, costs=self.costs)
         self.reread = True
 
     def update(self, state: GameState, grid: TileGrid | None, avoid: Sequence[Box] = ()) -> Button:
@@ -637,7 +646,9 @@ class Careful:
             return self.wary.steer(state, grid, buttons)
 
         here = self._crossing.left in (None, state.location.name)
-        if here and grid is not None and state.can_act and self.frames % _THINK == 1:
+        # Swimming, he can neither fight nor stand and wait: he goes on.
+        ashore = not state.link.swimming
+        if here and ashore and grid is not None and state.can_act and self.frames % _THINK == 1:
             choice, threat = self._look(state, grid, room)
             if choice is Choice.HEAL:
                 self._forager = Forager(self.wary)
@@ -833,8 +844,8 @@ class Persistent:
             return self._fail(problem)
         return buttons
 
-    def _careful(self, exit_: Exit, room: RoomObjects | None) -> Careful:
-        return Careful(exit_, room=room, trace=self.trace)
+    def _careful(self, exit_: Exit, room: RoomObjects | None, costs: Costs | None) -> Careful:
+        return Careful(exit_, room=room, trace=self.trace, costs=costs)
 
     def _died(self) -> Button:
         self.deaths += 1

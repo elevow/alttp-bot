@@ -10,9 +10,9 @@ from alttp_bot.cli import main
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.fixtures import ROUTES, load_route
 from alttp_bot.gamestate import GameState, Plane, Position
-from alttp_bot.journey import Clearing, Traveller, first_bush, shut_shutter
+from alttp_bot.journey import Clearing, Traveller, first_bush, passage, shut_shutter
 from alttp_bot.newgame import LINKS_HOUSE
-from alttp_bot.pathfinding import Costs, NavGrid
+from alttp_bot.pathfinding import SWIMMING, Costs, NavGrid
 from alttp_bot.rooms import Door, RoomObjects, Side
 from alttp_bot.tiles import ROOM_TILES, TileGrid, TileReader, room_grid
 from alttp_bot.transitions import Exit, ExitKind
@@ -735,6 +735,45 @@ def test_with_no_wall_between_two_anchors_the_nearer_region_is_the_one() -> None
     assert near_east is not None and near_east.key == "east"
 
 
+def test_in_deep_water_link_is_in_the_region_he_is_the_shortest_swim_from() -> None:
+    tiles = bytearray([0x01]) * (64 * 64)
+    for row in range(2, 12):
+        for column in range(2, 30):
+            tiles[row * 64 + column] = 0x00 if column < 10 else 0x08
+    grid = TileGrid(Plane.LIGHT_WORLD, 2048, 2560, 64, 64, (bytes(tiles),))
+    graph = parse_graph(
+        TWO_PARTS.replace("room 0104", "overworld 2C")
+        .replace('[regions.yard]\nplace = "overworld 2C"', '[regions.yard]\nplace = "room 0001"')
+        .replace("[2080, 8224]", "[2080, 2592]")  # on the bank
+        .replace("[2160, 8224]", "[2240, 2592]")  # out in the water
+    )
+
+    def where(x: int, action: int, flippers: int) -> str | None:
+        values = {"link_x": x, "link_y": 2600, "link_state": action, "flippers": flippers}
+        region = graph.locate(state(OUTSIDE_VALUES, **values), grid)
+        return region.key if region else None
+
+    assert where(2090, 0, 0) == where(2090, 0, 1) == "west"
+    assert where(2220, mm.LINK_SWIMMING, 1) == "east"
+    assert where(2130, mm.LINK_SWIMMING, 1) == "west"
+    assert where(2220, 0, 0) is None
+
+
+def test_a_passage_is_an_exit_only_the_graph_knows_of() -> None:
+    graph = load_graph()
+    edge = next(edge for edge in graph.edges if edge.target == "under_bridge" and edge.side)
+    assert edge.kind is ExitKind.PASSAGE and edge.swims
+    tiles = bytes([0x08]) * (64 * 64)
+    grid = TileGrid(Plane.LIGHT_WORLD, 2560, 2560, 64, 64, (tiles,))
+    found = passage(edge, NavGrid(grid, SWIMMING).reach((2960, 2856, 0)))
+    assert found is not None and (found.spot, found.button) == (edge.at, Button.LEFT)
+    assert passage(edge, NavGrid(grid).reach((2960, 2856, 0))) is None  # no way but to swim
+    for missing in ('side = "left"', "at = [1, 1]"):
+        text = TWO_PARTS.replace('by = "walk"', 'by = "passage"\nside = "left"\nat = [1, 1]')
+        with pytest.raises(GraphError, match="needs at and side"):
+            parse_graph(text.replace(missing, ""))
+
+
 def test_a_region_reached_one_way_only_is_not_mistaken_for_where_link_came_from() -> None:
     # Outdoors, a ledge to jump down: from the top both anchors can be walked
     # to, and from the bottom only the lower one.
@@ -886,7 +925,7 @@ def test_the_command_line_lists_the_graph_and_plans_across_it(
     assert "links_house          room 0104     Link's house" in listing
     assert "    ok -> house_yard           by door 0" in listing
     assert "       -> house_east           by edge right  needs zelda_rescued" in listing
-    assert "131 regions, 251 edges, 80 of them checked" in listing and "problem" not in listing
+    assert "140 regions, 268 edges, 80 of them checked" in listing and "problem" not in listing
 
     assert main(["graph", "route", "links_house", "throne_room", "--have", "sword, lamp"]) == 0
     steps = capsys.readouterr().out

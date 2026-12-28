@@ -34,11 +34,22 @@ from alttp_bot.combat import Fighter
 from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import Facing, GameState, Screen, Sprite
-from alttp_bot.interact import Action, Approach, Buy, Drops, Lift, OpenChest, Pull, Shift, Talk
+from alttp_bot.interact import (
+    Action,
+    Approach,
+    Buy,
+    Drops,
+    Lift,
+    OpenChest,
+    Pull,
+    Shift,
+    Talk,
+    pickups,
+)
 from alttp_bot.items import Dig
 from alttp_bot.journey import Traveller
 from alttp_bot.movement import BUTTON
-from alttp_bot.pathfinding import Navigator, sprite_boxes
+from alttp_bot.pathfinding import Costs, Navigator, sprite_boxes
 from alttp_bot.recovery import Watchdog
 from alttp_bot.rooms import (
     Chest,
@@ -267,8 +278,10 @@ class Go(Task):
     def heading(self) -> Point | None:
         return self.traveller.target if self.traveller is not None else None
 
-    def _cross(self, exit_: Exit, room: RoomObjects | None) -> Careful:
-        return Careful(exit_, fight=self.alone, forage=self.alone, room=room, trace=self.trace)
+    def _cross(self, exit_: Exit, room: RoomObjects | None, costs: Costs | None) -> Careful:
+        return Careful(
+            exit_, fight=self.alone, forage=self.alone, room=room, trace=self.trace, costs=costs
+        )
 
     def update(self, look: Look) -> Button:
         graph = look.kit.graph
@@ -363,7 +376,8 @@ class Revive(Task):
 
     With `sanctuary`, it saves and quits, loads the same file again from the
     title screen, and starts at the sanctuary: save and continue would put
-    Link back at his house, far from the middle of the world.
+    Link back at his house, far from the middle of the world. A fairy in a
+    bottle brings him back with no menu, and he goes on from where he fell.
     """
 
     roams = True
@@ -381,7 +395,8 @@ class Revive(Task):
             cursor = mm.GAME_OVER_CURSOR.read(look.emulator) if quitting else 0
             buttons = self._continue.update(state, cursor)
             self.reason = self._continue.reason
-            if self._continue.done and (self._continue.problem or not self._continue.quit):
+            back = self._continue.revived or not self._continue.quit
+            if self._continue.done and (self._continue.problem or back):
                 self.done, self.problem = True, self._continue.problem
             return buttons
         buttons = self._reload.update(look.emulator, state)
@@ -957,11 +972,50 @@ def buy_bombs(graph: WorldGraph, region: str) -> Goal:
 FAIRIES = frozenset({0xE3})  # the sprite of a fairy
 
 
-def pick_up(graph: WorldGraph, region: str) -> Goal:
+class Spot(Task):
+    """Walks toward where an item stands until it is in sight. Out of doors, it is
+    put in the game only once the picture comes near it, and taken out again when
+    the picture is far away."""
+
+    def __init__(self, stands: Point) -> None:
+        super().__init__()
+        self.stands = stands
+        self.navigator = Navigator(stands)
+
+    @property
+    def heading(self) -> Point | None:
+        return self.stands
+
+    def update(self, look: Look) -> Button:
+        if look.grid is None or not look.state.can_act:
+            self.reason = "waiting to look for what lies here"
+            return Button.NONE
+        x, y = self.stands
+        if any(
+            max(abs(sprite.position.x - x), abs(sprite.position.y - y)) <= _BESIDE
+            for sprite in pickups(look.state)
+        ):
+            self.done, self.reason = True, "what lies here is in sight"
+            return Button.NONE
+        buttons = self.navigator.update(look.state, look.grid, sprite_boxes(look.state))
+        if self.navigator.reread:
+            look.kit.tiles.invalidate()
+        if self.navigator.done:
+            return self._fail(f"nothing was in sight on the way to ({x},{y})")
+        self.reason = f"looking for what lies here: {self.navigator.reason}"
+        return buttons
+
+
+_BESIDE = 16  # how far from its spot an item may be and still be the one that stands there
+
+
+def pick_up(graph: WorldGraph, region: str, stands: Point | None = None) -> Goal:
     """Pick up what lies in the room a region is in: an item left standing there.
 
     What it was is read from the game. Something that cannot be walked to is
-    left, and the goal fails, so that the check is tried again or given up.
+    left, and the goal fails, so that the check is tried again or given up. It
+    fails too if nothing lay there. With `stands`, Link walks toward that spot
+    until the item is in sight.
     Fairies are let be: they fly about, and the cave under the lumberjacks'
     tree has four.
     """
@@ -970,9 +1024,13 @@ def pick_up(graph: WorldGraph, region: str) -> Goal:
     def needs(look: Look) -> str | None:
         return None if look.place == place else f"Link is in {look.place}, not {place}"
 
+    def task(look: Look) -> Task:
+        taking = Act(Drops(strict=True, some=True, ignore=FAIRIES))
+        return taking if stands is None else Chain(Spot(stands), taking)
+
     return Goal(
         f"pick up what lies in {graph.region(region).name}",
-        task=lambda look: Act(Drops(strict=True, ignore=FAIRIES)),
+        task=task,
         needs=needs,
         budget=3000,
         tries=2,
@@ -1500,7 +1558,9 @@ class Executor:
 
         leaf = self._stack[-1]
         task = leaf.task
-        if look.ready and (task is None or task.yields):
+        # Swimming, Link has no sword and nowhere to stop: what comes is left behind.
+        ashore = not state.link.swimming
+        if look.ready and ashore and (task is None or task.yields):
             for interrupt in self.interrupts:
                 if self.frames < self._rested.get(interrupt, 0):
                     continue

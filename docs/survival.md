@@ -71,7 +71,7 @@ It stops when Link's health is full, or when there is nothing left to try. What 
 
 ## After dying
 
-`Continue` answers the game over menu. The [goal executor](goals.md) uses it too, and plans the whole errand again afterwards. The first line is to save and continue, and the cursor starts on it, so it presses A. The game puts Link back at the last doorway he came in by, with his health given back. In the castle that is the front door, with three hearts. Before Link has been anywhere it is his bed, with the opening of the game played again: the text boxes are pressed past, and once he has been held for four seconds A and Right are tapped until he gets up. That takes about 2,200 frames, so `Continue` gives up only after a minute.
+`Continue` answers the game over menu. The [goal executor](goals.md) uses it too, and plans the whole errand again afterwards. The first line is to save and continue, and the cursor starts on it, so it presses A. The game puts Link back at the last doorway he came in by, with his health given back. In the castle that is the front door, with three hearts. Before Link has been anywhere it is his bed, with the opening of the game played again: the text boxes are pressed past, and once he has been held for four seconds A and Right are tapped until he gets up. That takes about 2,200 frames, so `Continue` gives up only after a minute. With a fairy in a bottle no menu comes up: she brings him back where he fell, and `Continue` is done once he can move (`revived`).
 
 `Continue(quit=True)` moves the cursor down to save and quit instead, and is done when the title screen comes up. The executor's `Revive` does that once Zelda is in the sanctuary and Link died outdoors: it loads the same file again, and the game asks where to start, Link's house or the sanctuary. It starts at the sanctuary, which is nearer the middle of the world. In a dungeon it saves and continues, which puts Link at the dungeon's door.
 
@@ -85,7 +85,8 @@ No savestate is used for any of this. Dying and continuing is the game's own way
 
 1. A fight or a search for hearts already begun is carried on.
 2. Every 15 frames it looks: is health low, is there health to be had, is an enemy in the only way? Then `choose` decides.
-3. Otherwise it walks to the exit with the danger field, and `steer` steps out of the way of anything about to touch him.
+3. While Link swims it does neither: he has no sword in the water and nowhere to stand and wait.
+4. Otherwise it walks to the exit with the danger field, and `steer` steps out of the way of anything about to touch him.
 
 A traveller takes exits this way when it is made with `cross=`, which is what `Persistent` does.
 

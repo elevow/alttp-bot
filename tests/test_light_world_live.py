@@ -1,4 +1,4 @@
-"""Seven places of the Light World, each on the way to somewhere, against the real game.
+"""Places of the Light World, each on the way to somewhere, against the real game.
 
 Run with `pytest --emulator`. Each starts from `zelda_rescued`, plays the escape
 to the sanctuary, and walks from there. What Link needs is written into memory, as
@@ -54,15 +54,18 @@ def equip(emulator: BizHawkEmulator, **held: int) -> None:
         (("Flute Spot",), "grove_south"),
         (("King Zora",), "witch_yard"),
         (("Castle Tower - Room 03",), "castle_hall"),
+        (("Zora's Ledge",), "falls"),
+        (("Hobo",), "house_yard"),
     ],
-    ids=["hut", "aginah", "flute", "zora", "tower"],
+    ids=["hut", "aginah", "flute", "zora", "tower", "ledge", "hobo"],
 )
 def test_the_place_is_walked_to_had_and_left(
     emulator_at: Callable[[str], BizHawkEmulator], places: tuple[str, ...], back: str
 ) -> None:
     emulator = emulator_at("zelda_rescued")
     assert pursue(emulator, Executor(escape(GRAPH), kit())).problem is None
-    equip(emulator, flute=1)
+    # Issue 91: the last two are swum to, and the rest are walked to without the flippers.
+    equip(emulator, flute=1, flippers=int(places[0] in ("Zora's Ledge", "Hobo")))
     before = GameState.read(emulator).inventory
     parts = []
     for name in places:
@@ -81,3 +84,4 @@ def test_the_place_is_walked_to_had_and_left(
         assert all(PLACES[name].collected(emulator) for name in places)
     home = pursue(emulator, Executor(go_to(GRAPH, back), kit()))
     assert home.problem is None, home.log
+    assert not GameState.read(emulator).link.swimming

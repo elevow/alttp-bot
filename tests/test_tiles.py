@@ -1,6 +1,7 @@
 """The tile grid, on tile data built by hand."""
 
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -282,6 +283,22 @@ def test_reading_the_grid_of_where_link_is() -> None:
     assert outdoors.covers(*OUTSIDE.link.position.xy)
     with pytest.raises(ValueError, match="needs the ROM's tables"):
         read_grid(outside_memory(), OUTSIDE)  # type: ignore[arg-type]
+
+
+def test_of_the_map_special_areas_share_only_the_part_in_view_is_read() -> None:
+    """Screen 80 holds the Master Sword's grove and the hobo's camp, side by side
+    on one map with no way between: the tiles past what the picture scrolls to
+    are not where Link is."""
+    memory = outside_memory()
+    shared = replace(OUTSIDE, location=replace(OUTSIDE.location, screen=mm.SHARED_SCREEN))
+    limits = (2560, 2592, 2304, 2304)  # its top edge from 2560 to 2592, its left edge at 2304
+    memory.blocks[mm.VIEW_LIMITS[0]] = b"".join(value.to_bytes(2, "little") for value in limits)
+    whole = read_grid(outside_memory(), OUTSIDE, TABLES)  # type: ignore[arg-type]
+    part = read_grid(memory, shared, TABLES)  # type: ignore[arg-type]
+    assert (part.x, part.y, part.width, part.height) == (2304, 2560, 32, 32)
+    assert not part.covers(2100, 2600) and part.covers(2400, 2600)
+    box = (2304, 2560, 256, 256)
+    assert part.render(box=box) == whole.render(box=box)
 
 
 def test_the_reader_reads_again_only_when_it_should() -> None:

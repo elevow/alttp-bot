@@ -357,6 +357,21 @@ def test_to_quit_the_cursor_is_moved_down_to_save_and_quit_and_the_title_screen_
     assert step.done and step.problem is None and step.reason == "saved and quit"
 
 
+def test_a_fairy_in_a_bottle_brings_link_back_with_no_menu() -> None:
+    """On a seed he stood where the fairy left him, waiting for a menu, until an
+    enemy killed him again."""
+    dying = GameState.parse(memory(DYING_VALUES))
+    fairy = GameState.parse(memory({**DYING_VALUES, mm.SUBMODE: 0x0F}))
+    back = GameState.parse(memory(HOUSE_VALUES))
+    for quitting in (False, True):
+        step = Continue(quit=quitting)
+        for each in [dying] * 50 + [fairy] * 200 + [back] * 2:
+            assert step.update(each) == Button.NONE and not step.done
+        step.update(back)
+        assert step.done and step.problem is None and step.revived
+        assert step.reason == "back in room 0104, by a fairy"
+
+
 def test_being_in_control_before_any_menu_is_not_being_back() -> None:
     step = Continue()
     back = GameState.parse(memory(HOUSE_VALUES))

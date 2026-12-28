@@ -612,6 +612,10 @@ def test_drops_takes_everything_it_can_and_says_what_it_left() -> None:
     play(empty, action)
     assert action.problem is None and action.reason == "picked up nothing" and action.frames < 20
 
+    action = Drops(wait=10, some=True)  # something was to be here
+    play(empty, action)
+    assert action.problem == "there was nothing to pick up"
+
 
 # --- talking ---
 

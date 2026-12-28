@@ -9,6 +9,7 @@ from alttp_bot.emulator import Button
 from alttp_bot.gamestate import Facing, GameState, Plane, Position
 from alttp_bot.movement import Outcome
 from alttp_bot.pathfinding import (
+    SWIMMING,
     Costs,
     LegKind,
     NavGrid,
@@ -429,6 +430,19 @@ def test_a_ledge_above_deep_water_is_not_hopped() -> None:
     down = nav.plan(place(2, 1), at(2, 7))
     assert kinds(down) == [LegKind.WALK]
     assert down is not None and down.frames > 60
+
+
+def test_with_the_flippers_deep_water_is_swum_and_dropped_into() -> None:
+    pool = outdoors(RIVER.replace("#######..#", "#~~~~~~..#"))
+    down = NavGrid(pool, SWIMMING).plan(place(2, 1), at(2, 4))  # off the ledge, into the water
+    assert kinds(down) == [LegKind.HOP]
+    assert NavGrid(pool).plan(place(2, 1), at(2, 4)) is None
+    lake = outdoors(RIVER.replace("#vvvvvv..#", "#~~~~~~..#").replace("#######", "#~~~~~~"))
+    across = NavGrid(lake, SWIMMING).plan(place(2, 1), at(2, 7))
+    assert across is not None and across.waypoints == (at(2, 7),)
+    assert across.frames > 48 / 1.5  # slower than a walk
+    round_it = NavGrid(lake).plan(place(2, 1), at(2, 7))  # without them, the bank
+    assert round_it is not None and round_it.frames > across.frames
 
 
 def test_a_ledge_above_a_pit_is_not_hopped() -> None:

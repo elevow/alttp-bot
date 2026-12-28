@@ -26,10 +26,12 @@ These were measured in the game, and match the speed table in the game's own wal
 | Both of those | 1 | 0.5 |
 | On stairs inside a room | 0.69 | |
 | Dashing | 4 | 2.6 |
+| Swimming, once at speed | 1 | 0.69 |
 
 `pace(link)` and `pace(link, diagonal=True)` give the number for Link as he is now. Three fields of `game.link` feed it: `speed_mode`, `wading` and `stair_drag`.
 
-- Link has no speeding up or slowing down. He stops on the frame the buttons are let go.
+- On land Link has no speeding up or slowing down. He stops on the frame the buttons are let go.
+- In deep water he has both (`link.swimming`). From rest he does not move for about 6 frames, has gone about 9 pixels in 24, and then goes about 1 a frame. Let go, he drifts 30 pixels or more, and one frame's tap carries him about 6. Turning back takes about 20 frames. So he is not asked to stop on a pixel there: an exit in deep water is taken from within 6 pixels of its spot. He cannot use the sword while he swims.
 - A speed of 1.5 is whole pixels in turn: 1, 2, 1, 2 going right or down, and 2, 1, 2, 1 going left or up.
 - The turn starts again after any frame with no direction held. So one frame of pressing, after a frame of nothing, moves Link exactly 1 pixel right or down, or exactly 2 pixels left or up.
 - A diagonal frame moves exactly 1 pixel on each axis.
@@ -129,7 +131,7 @@ Without the game, the same code runs against a small made-up game that moves Lin
 
 - **Rooms with enemies.** Every walk above is in a place where nothing hits Link. A hit throws him back and the walk waits and carries on, but that is tested only on the made-up game.
 - **Tall grass.** The game's code slows Link in grass as in water. Only water was timed.
-- **Staircases between rooms, dashing, ice, conveyors, swimming, and carrying something through water.** Their speeds are from the game's table, and for the first two `pace` is all that exists: nothing here dashes or climbs between floors. Ice and conveyors move Link by themselves, which this module does not allow for.
+- **Staircases between rooms, dashing, ice, conveyors, and carrying something through water.** Their speeds are from the game's table, and for the first two `pace` is all that exists: nothing here dashes or climbs between floors. Ice and conveyors move Link by themselves, which this module does not allow for.
 - **Whether the three new memory entries are right everywhere.** `link_speed`, `stair_drag` and `wading` were seen to change as expected in these tests, but they are not in the [memory map's](memory-map.md) own check, so the map lists them as unverified.
 - **A turn in the open with something close behind.** The pixel or two of drift is handled only on the made-up game.
 - **The Eastern Palace and the Dark World.** No savestate reaches them yet.
