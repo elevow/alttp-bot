@@ -981,6 +981,36 @@ name = "the hobo's camp under the bridge"
 place = "overworld 80"
 anchor = [384, 80]
 
+[regions.lake_pool]
+name = "the water by the whirlpool in the lake"
+place = "overworld 35"
+anchor = [3224, 3720]
+
+[regions.falls_pool]
+name = "the water by the whirlpool below the waterfall"
+place = "overworld 0F"
+anchor = [3720, 784]
+
+[regions.east_pool]
+name = "the water by the whirlpool south-east of the lake"
+place = "overworld 3F"
+anchor = [3672, 3792]
+
+[regions.pond_pool]
+name = "the water by the whirlpool in the pond west of the sanctuary"
+place = "overworld 12"
+anchor = [1272, 1256]
+
+[regions.river_pool]
+name = "the water by the whirlpool in the river below the witch's hut"
+place = "overworld 15"
+anchor = [2832, 1192]
+
+[regions.dam_pond]
+name = "the pond north-west of the dam, with a whirlpool"
+place = "overworld 33"
+anchor = [1880, 3360]
+
 [regions.moat_east]
 name = "the ground south of the river east of the castle"
 place = "overworld 25"
@@ -2888,6 +2918,207 @@ by = "edge"
 side = "right"
 needs = ["flippers"]
 frames = 350
+checked = false
+
+# Whirlpools, each of which lets Link out of its partner. `at` is the whirlpool's own
+# position. The pairs are the game's, from a table in the ROM; no randomizer setting
+# this bot plays moves them. The fourth pair is in the Dark World.
+
+[[edges]]
+from = "lake_north"
+to = "falls_pool"
+by = "whirlpool"
+at = [3216, 3760]
+needs = ["flippers"]
+frames = 1300
+checked = false
+
+[[edges]]
+from = "river_mouth"
+to = "falls_pool"
+by = "whirlpool"
+at = [3216, 3760]
+needs = ["flippers"]
+frames = 1200
+checked = false
+
+[[edges]]
+from = "falls_pool"
+to = "falls"
+by = "walk"
+needs = ["flippers"]
+frames = 750
+checked = false
+
+[[edges]]
+from = "falls_pool"
+to = "falls_foot"
+by = "walk"
+needs = ["flippers"]
+frames = 500
+checked = false
+
+[[edges]]
+from = "falls_pool"
+to = "zoras_domain"
+by = "edge"
+side = "up"
+at = [3920, 504]
+needs = ["flippers"]
+frames = 550
+checked = false
+
+[[edges]]
+from = "falls"
+to = "lake_pool"
+by = "whirlpool"
+at = [3712, 816]
+needs = ["flippers"]
+frames = 750
+checked = false
+
+[[edges]]
+from = "falls_foot"
+to = "lake_pool"
+by = "whirlpool"
+at = [3712, 816]
+needs = ["flippers"]
+frames = 600
+checked = false
+
+[[edges]]
+from = "lake_pool"
+to = "lake_north"
+by = "walk"
+needs = ["flippers"]
+frames = 1200
+checked = false
+
+[[edges]]
+from = "lake_pool"
+to = "lake_east"
+by = "edge"
+side = "right"
+at = [3568, 3888]
+needs = ["flippers"]
+frames = 900
+checked = false
+
+[[edges]]
+from = "west_pond"
+to = "east_pool"
+by = "whirlpool"
+at = [1264, 1280]
+needs = ["flippers"]
+frames = 1200
+checked = false
+
+[[edges]]
+from = "east_pool"
+to = "lake_east"
+by = "walk"
+needs = ["flippers"]
+frames = 1100
+checked = false
+
+[[edges]]
+from = "lake_east"
+to = "pond_pool"
+by = "whirlpool"
+at = [3696, 3776]
+needs = ["flippers"]
+frames = 1100
+checked = false
+
+[[edges]]
+from = "pond_pool"
+to = "west_pond"
+by = "walk"
+needs = ["flippers"]
+frames = 800
+checked = false
+
+[[edges]]
+from = "river_bend"
+to = "dam_pond"
+by = "whirlpool"
+at = [2832, 1168]
+needs = ["flippers"]
+frames = 1050
+checked = false
+
+[[edges]]
+from = "bend_east"
+to = "dam_pond"
+by = "whirlpool"
+at = [2832, 1168]
+needs = ["flippers"]
+frames = 1050
+checked = false
+
+[[edges]]
+from = "dam_pond"
+to = "house_south"
+by = "edge"
+side = "right"
+at = [2032, 3352]
+needs = ["flippers"]
+frames = 450
+checked = false
+
+[[edges]]
+from = "house_south"
+to = "dam_pond"
+by = "edge"
+side = "left"
+at = [2048, 3352]
+needs = ["flippers"]
+frames = 450
+checked = false
+
+[[edges]]
+from = "dam_pond"
+to = "dam_yard"
+by = "edge"
+side = "down"
+at = [1832, 3560]
+needs = ["flippers"]
+frames = 400
+checked = false
+
+[[edges]]
+from = "dam_yard"
+to = "dam_pond"
+by = "edge"
+side = "up"
+at = [1832, 3576]
+needs = ["flippers"]
+frames = 300
+checked = false
+
+[[edges]]
+from = "dam_pond"
+to = "river_pool"
+by = "whirlpool"
+at = [1904, 3360]
+needs = ["flippers"]
+frames = 350
+checked = false
+
+[[edges]]
+from = "river_pool"
+to = "river_bend"
+by = "walk"
+needs = ["flippers"]
+frames = 700
+checked = false
+
+[[edges]]
+from = "river_pool"
+to = "bend_east"
+by = "walk"
+needs = ["flippers"]
+frames = 800
 checked = false
 
 # --- East of Link's house (issue 52) ---

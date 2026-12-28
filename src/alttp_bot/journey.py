@@ -57,6 +57,7 @@ from alttp_bot.transitions import (
     ExitKind,
     beside,
     find_exits,
+    whirlpool,
 )
 from alttp_bot.world import (
     Blocked,
@@ -1162,6 +1163,9 @@ class Traveller:
         room = read_room(emulator, state, grid) if state.is_indoors else None
         if edge.kind in (ExitKind.PASSAGE, ExitKind.MIRROR):
             exit_ = passage(edge, reach)
+        elif edge.kind is ExitKind.WHIRLPOOL:
+            assert edge.at is not None
+            exit_ = whirlpool(edge.at, reach)
         else:
             exit_ = edge.choose(find_exits(reach, state, room, self.entrances))
         if exit_ is None:

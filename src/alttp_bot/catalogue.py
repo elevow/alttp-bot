@@ -601,4 +601,8 @@ BARRIERS: dict[int, tuple[int, int, int, int]] = {
     # The two men at either end of their saw. Their hitbox is the 32 pixels round
     # the tree between them; Link is stopped 34 pixels to its left and 49 to its right.
     0x2C: (-34, 6, 83, 22),
+    # A whirlpool. He can swim over it, but it draws him in, from 8 pixels to the left
+    # of its position to 4 right and from 20 above to 8 above. This keeps him 10 off
+    # that, since he drifts.
+    0xBA: (-2, -6, 16, 16),
 }

@@ -493,6 +493,8 @@ class WorldGraph:
                 raise GraphError(f"edge {edge} goes by '{edge.by}', which is not a way to go")
             if edge.kind is ExitKind.PASSAGE and (edge.at is None or edge.side is None):
                 raise GraphError(f"edge {edge} is a passage, so it needs at and side")
+            if edge.kind is ExitKind.WHIRLPOOL and (edge.at is None or not edge.swims):
+                raise GraphError(f"edge {edge} is a whirlpool, so it needs at and the flippers")
             if edge.kind is None:
                 a, b = self.regions[edge.source], self.regions[edge.target]
                 if a.place != b.place or b.anchor is None:

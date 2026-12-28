@@ -817,6 +817,30 @@ def test_the_old_man_following_is_read_from_who_follows_link() -> None:
     assert "old_man_following" in held and "no_follower" not in held
 
 
+def test_each_whirlpool_needs_the_flippers_and_leads_to_its_partner() -> None:
+    graph = load_graph()
+    pools = [edge for edge in graph.edges if edge.kind is ExitKind.WHIRLPOOL]
+    assert all(edge.swims for edge in pools)
+    # The game's own table, by screen.
+    pairs = {("35", "0F"), ("15", "33"), ("12", "3F")}
+    found = {(graph.region(e.source).place[-2:], graph.region(e.target).place[-2:]) for e in pools}
+    assert found == pairs | {(b, a) for a, b in pairs}
+    assert len({(graph.region(edge.source).place, edge.at) for edge in pools}) == 6
+    for missing in ("at = [1, 1]", 'needs = ["flippers"]'):
+        text = TWO_PARTS.replace(
+            'by = "walk"', 'by = "whirlpool"\nat = [1, 1]\nneeds = ["flippers"]'
+        )
+        with pytest.raises(GraphError, match="needs at and the flippers"):
+            parse_graph(text.replace(missing, ""))
+
+
+def test_the_way_from_zoras_ledge_to_the_lake_is_by_whirlpool() -> None:
+    graph = load_graph()
+    plan = graph.route("zoras_ledge", "lake_north", ["flippers"])
+    assert not isinstance(plan, Blocked) and "lake_pool" in [e.target for e in plan.edges]
+    assert isinstance(graph.route("falls", "lake_pool", ["gloves", "boots"]), Blocked)
+
+
 def test_a_region_reached_one_way_only_is_not_mistaken_for_where_link_came_from() -> None:
     # Outdoors, a ledge to jump down: from the top both anchors can be walked
     # to, and from the bottom only the lower one.
@@ -968,7 +992,7 @@ def test_the_command_line_lists_the_graph_and_plans_across_it(
     assert "links_house          room 0104     Link's house" in listing
     assert "    ok -> house_yard           by door 0" in listing
     assert "       -> house_east           by edge right  needs zelda_rescued" in listing
-    assert "166 regions, 320 edges, 80 of them checked" in listing and "problem" not in listing
+    assert "172 regions, 342 edges, 80 of them checked" in listing and "problem" not in listing
 
     assert main(["graph", "route", "links_house", "throne_room", "--have", "sword, lamp"]) == 0
     steps = capsys.readouterr().out
