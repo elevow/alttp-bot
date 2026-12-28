@@ -25,7 +25,7 @@ import enum
 import json
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
-from functools import cached_property
+from functools import cached_property, partial
 
 from alttp_bot import memory_map as mm
 from alttp_bot.bosses import boss_for
@@ -43,10 +43,11 @@ from alttp_bot.interact import (
     OpenChest,
     Pull,
     Shift,
+    Strike,
     Talk,
     pickups,
 )
-from alttp_bot.items import Dig, Read
+from alttp_bot.items import Dig, LightTorch, Read
 from alttp_bot.journey import Traveller
 from alttp_bot.movement import BUTTON
 from alttp_bot.pathfinding import Costs, Navigator, sprite_boxes
@@ -63,7 +64,7 @@ from alttp_bot.runlog import Trace
 from alttp_bot.screens import SANCTUARY, Reload, SaveAndQuit
 from alttp_bot.states import StateLibrary
 from alttp_bot.survival import Careful, Continue, Forager, blocker, low
-from alttp_bot.tactics import WOKEN_BY_TOUCH, Battle, Weapon, swordsman, weapon
+from alttp_bot.tactics import WOKEN_BY_TOUCH, Battle, Swat, Weapon, swordsman, weapon
 from alttp_bot.threat import Shelter, Wary, body, gap
 from alttp_bot.tiles import TileGrid, TileReader
 from alttp_bot.transitions import Entrances, Exit
@@ -73,9 +74,12 @@ from alttp_bot.world import (
     Blocked,
     Clear,
     Fighting,
+    Lighting,
     Sheltering,
     Shifting,
     Step,
+    Striking,
+    Swatting,
     WorldGraph,
     doors_opened,
     having,
@@ -639,9 +643,17 @@ _FIRST = 3600
 """Frames more for a chest with things to do first: a fight takes most of them."""
 
 
+def _torch(slot: int, look: Look) -> Task:
+    """Lighting one of the room's torches, by its number."""
+    room = look.room
+    assert room is not None
+    return Act(LightTorch(next(torch for torch in room.torches if torch.slot == slot)))
+
+
 def step_task(step: Step) -> Task:
     """A thing to do first, as the graph names it, as a task in the room: a pot
-    to lift, something to push or pull, or a fight."""
+    to lift, something to push or pull, a crystal switch to strike, torches to
+    light, or a fight."""
     if isinstance(step, Clear):
         return Act(Lift(step.block, cut=step.cut, gone=True))
     if isinstance(step, Shifting):
@@ -656,6 +668,12 @@ def step_task(step: Step) -> Task:
                 return gap(sprite.box, within) == 0
 
         return Act(Battle(wanted, areas=step.areas))
+    if isinstance(step, Striking):
+        return Act(Strike(step.at, step.up))
+    if isinstance(step, Swatting):
+        return Act(Swat(step.stands))
+    if isinstance(step, Lighting):
+        return Then(*(Later(partial(_torch, slot)) for slot in step.torches))
     if isinstance(step, Sheltering):
         return Shelters(step)
     raise ValueError(f"{type(step).__name__} is not done in a room before a check")
@@ -954,6 +972,9 @@ class Beat(Task):
 
     def update(self, look: Look) -> Button:
         if look.place != self.place and look.ready:
+            if not self.fight.done:
+                # As off the edge of Moldorm's floor, down to the one below.
+                return self._fail(f"Link is out of {self.place}, and the boss is not beaten")
             # Out of the boss's room: the prize was taken, and the scene has played.
             self.done, self.reason = True, f"out of {self.place} with the prize"
             return Button.NONE
@@ -1136,13 +1157,16 @@ class Spot(Task):
 _BESIDE = 16  # how far from its spot an item may be and still be the one that stands there
 
 
-def pick_up(graph: WorldGraph, region: str, stands: Point | None = None) -> Goal:
+def pick_up(
+    graph: WorldGraph, region: str, stands: Point | None = None, first: Sequence[Step] = ()
+) -> Goal:
     """Pick up what lies in the room a region is in: an item left standing there.
 
     What it was is read from the game. Something that cannot be walked to is
     left, and the goal fails, so that the check is tried again or given up. It
     fails too if nothing lay there. With `stands`, Link walks toward that spot
-    until the item is in sight.
+    until the item is in sight. `first` are things to do in the room before it can
+    be got to, as for `open_chest`.
     Fairies are let be: they fly about, and the cave under the lumberjacks'
     tree has four.
     """
@@ -1152,14 +1176,16 @@ def pick_up(graph: WorldGraph, region: str, stands: Point | None = None) -> Goal
         return None if look.place == place else f"Link is in {look.place}, not {place}"
 
     def task(look: Look) -> Task:
-        taking = Act(Drops(strict=True, some=True, ignore=FAIRIES))
-        return taking if stands is None else Chain(Spot(stands), taking)
+        taking: Task = Act(Drops(strict=True, some=True, ignore=FAIRIES))
+        if stands is not None:
+            taking = Chain(Spot(stands), taking)
+        return Then(*(step_task(each) for each in first), taking) if first else taking
 
     return Goal(
         f"pick up what lies in {graph.region(region).name}",
         task=task,
         needs=needs,
-        budget=3000,
+        budget=3000 + (_FIRST if first else 0),
         tries=2,
         lasting=True,
     )

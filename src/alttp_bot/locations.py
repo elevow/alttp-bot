@@ -136,8 +136,9 @@ class Location:
     price: int = 0
     """The rupees it costs, for something bought."""
     first: tuple[Step, ...] = ()
-    """For a chest, what to do in its room before it shows, written as an edge's
-    `first` is: as in the Eastern Palace's big key room."""
+    """For a chest or a standing item, what to do in its room before it shows or can
+    be got to, written as an edge's `first` is: as in the Eastern Palace's big key
+    room, or for the key in the cage under the Tower of Hera."""
 
     def check(self) -> Check | None:
         """The check the bot makes here, if it can make one yet."""
@@ -154,7 +155,7 @@ class Location:
                 escort=self.escort,
             )
         if self.kind == "standing":
-            return Check(self.region, pick=True, stands=self.stands)
+            return Check(self.region, pick=True, stands=self.stands, first=self.first)
         if self.kind == "boss":
             return Check(self.region, boss=True)
         if self.kind == "dig":
@@ -218,8 +219,8 @@ def parse_locations(text: str) -> tuple[Location, ...]:
         chest = entry.get("chest")
         if (chest is not None) != (entry["kind"] in ("chest", "big_chest")):
             raise LocationError(f"{where}: a chest has a slot, and nothing else has")
-        if "first" in entry and chest is None:
-            raise LocationError(f"{where}: only a chest has things to do first")
+        if "first" in entry and chest is None and entry["kind"] != "standing":
+            raise LocationError(f"{where}: only a chest or a standing item has things to do first")
         try:
             first = parse_steps(entry.get("first", []), where)
         except GraphError as error:

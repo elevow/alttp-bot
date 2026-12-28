@@ -985,6 +985,9 @@ def sprite_boxes(state: GameState, margin: int = 2) -> tuple[Box, ...]:
     return tuple(boxes)
 
 
+_BUMPER = 0x93
+"""A bumper stays where it is, and throws Link across the room if he touches it: off
+the floor, on the Tower of Hera's fourth. So no way goes through one."""
 _LOOK = 15  # frames between plans while the way goes through a box to avoid
 _REMEMBER = 180  # frames to treat a box that stopped Link as solid
 _BACK_OFF = 12  # frames to walk away from whatever stopped Link
@@ -1191,6 +1194,7 @@ class Navigator:
             if until > self.frames and any(_touch(box, other) for other in avoid)
         ]
         solid = [box for box, _ in self._solid]
+        solid += [sprite.box for sprite in state.sprites if sprite.kind == _BUMPER]
         link = state.link
         start = (link.x, link.y, link.layer)
         # Over no switch if there is any other way: a plan that turns aside for

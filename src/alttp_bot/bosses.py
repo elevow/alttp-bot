@@ -680,6 +680,11 @@ def _walks() -> tuple[tuple[Button, float, float], ...]:
     return tuple(ways)
 
 
+_DOORSTEP = (3832, 328)  # where Link has just come up onto its floor, from the south
+_ROOM_TO_LAND = 24  # pixels round there that its head is to keep off as he comes up
+_WAIT_OUT = 600  # frames to wait for that, below
+
+
 class Moldorm(Action):
     """Beats Moldorm with the sword, on its tail, which is all of it that can be hurt.
 
@@ -723,6 +728,7 @@ class Moldorm(Action):
         self._plan: tuple[int, Button] = (0, Button.NONE)
         self._ground: dict[Point, bool] = {}
         self._ground_of: TileGrid | None = None
+        self._waited = 0
 
     @property
     def report(self) -> dict[str, object]:
@@ -878,7 +884,25 @@ class Moldorm(Action):
             self._plan = (0, Button.NONE)
             self.reason = "swinging"
             return Button.NONE
+        if link.y > _DOORSTEP[1]:
+            return self._enter(state, grid, boss)
         return self._fight(state, grid, boss)
+
+    def _enter(self, state: GameState, grid: TileGrid, boss: Sprite) -> Button:
+        """Up onto its floor from the passage below, when its head is not about to be there."""
+        link = state.link
+        if link.y > _DOORSTEP[1] + 40 and self._waited < _WAIT_OUT:
+            step = grown(body_at(*_DOORSTEP), _ROOM_TO_LAND)
+            courses = self.courses(boss, grid, (link.x, link.y))
+            if any(overlap(step, head) for course in courses for head in course):
+                self._waited += 1
+                self.reason = "waiting for its head to go by the way in"
+                return Button.NONE
+        self.reason = "going up onto its floor"
+        off = link.x - _DOORSTEP[0]
+        if abs(off) > 2:
+            return Button.LEFT if off > 0 else Button.RIGHT
+        return Button.UP
 
     def _fight(self, state: GameState, grid: TileGrid, boss: Sprite) -> Button:
         link = state.link

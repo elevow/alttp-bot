@@ -18,7 +18,7 @@ from alttp_bot.combat import SPIN_BOX, Box, overlap
 from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import GameState, Screen, Sprite
-from alttp_bot.interact import Action, Gate, Shift, Unlock
+from alttp_bot.interact import Action, Gate, Shift, Strike, Unlock
 from alttp_bot.items import (
     Bomb,
     Bonk,
@@ -46,7 +46,7 @@ from alttp_bot.rooms import Door, DoorKind, RoomObjects, Side, read_room
 from alttp_bot.runlog import Trace
 from alttp_bot.screens import SaveAndQuit
 from alttp_bot.states import StateLibrary
-from alttp_bot.tactics import SWORD_KINDS, Battle, Weapon, weapon
+from alttp_bot.tactics import SWORD_KINDS, Battle, Swat, Weapon, weapon
 from alttp_bot.threat import Shelter, Wary, gap
 from alttp_bot.tiles import BUSHES, TILE, TileGrid, TileReader
 from alttp_bot.transitions import (
@@ -73,6 +73,7 @@ from alttp_bot.world import (
     Fighting,
     Hooking,
     Hopping,
+    Lighting,
     Need,
     Passing,
     Plan,
@@ -81,6 +82,8 @@ from alttp_bot.world import (
     Shifting,
     Spinning,
     Step,
+    Striking,
+    Swatting,
     Unlocking,
     Waiting,
     WorldGraph,
@@ -425,6 +428,48 @@ class Brawler:
         return buttons
 
 
+class Striker:
+    """Has the pegs of one colour up, by a crystal switch, as an edge asks."""
+
+    def __init__(self, striking: Striking) -> None:
+        self.action = Strike(striking.at, striking.up)
+        self.problem: str | None = None
+        self.reason = step_text(striking)
+        self.reread = False
+
+    @property
+    def done(self) -> bool:
+        return self.action.done
+
+    def update(self, state: GameState, grid: TileGrid | None) -> Button:
+        buttons = self.action.update(state, grid)
+        self.reread, self.reason = self.action.reread, self.action.reason
+        if self.action.done:
+            self.problem = self.action.problem
+        return buttons
+
+
+class Swatter:
+    """Breaks the floor tiles that fly at Link, as an edge asks."""
+
+    def __init__(self, swatting: Swatting) -> None:
+        self.action = Swat(swatting.stands)
+        self.problem: str | None = None
+        self.reason = step_text(swatting)
+        self.reread = False
+
+    @property
+    def done(self) -> bool:
+        return self.action.done
+
+    def update(self, state: GameState, grid: TileGrid | None) -> Button:
+        buttons = self.action.update(state, grid)
+        self.reread, self.reason = self.action.reread, self.action.reason
+        if self.action.done:
+            self.problem = self.action.problem
+        return buttons
+
+
 class Shelterer:
     """Crosses a hall of thrown things from refuge to refuge, as an edge asks."""
 
@@ -647,6 +692,8 @@ class Traveller:
             | Bomber
             | Conjurer
             | Brawler
+            | Striker
+            | Swatter
             | Shelterer
             | Waiter
             | Spinner
@@ -968,7 +1015,9 @@ class Traveller:
             return self._arrived(state, grid)
 
         if (
-            isinstance(self._clearing, Breaker | Basher | Hopper | Bomber | Conjurer | Brawler)
+            isinstance(
+                self._clearing, Breaker | Basher | Hopper | Bomber | Conjurer | Brawler | Swatter
+            )
             and not self._clearing.done
         ):
             # A bomb is equipped through the item menu, and a run with the boots or a hop
@@ -1118,6 +1167,15 @@ class Traveller:
             if isinstance(first, Fighting):
                 self._clearing = Brawler(first)
                 return Button.NONE
+            if isinstance(first, Striking):
+                self._clearing = Striker(first)
+                self.target = first.at
+                return Button.NONE
+            if isinstance(first, Swatting):
+                self._clearing = Swatter(first)
+                return Button.NONE
+            if isinstance(first, Lighting):
+                return self._give_up("torches are lit only for a check, not on a way")
             if isinstance(first, Sheltering):
                 self._clearing = Shelterer(first)
                 return Button.NONE

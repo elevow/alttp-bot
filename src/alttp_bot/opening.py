@@ -175,7 +175,8 @@ class Check:
     """Lift the pot at this spot and pick up what was under it, as the key in a
     pot of the Eastern Palace's dark room."""
     first: tuple[FirstStep, ...] = ()
-    """For a chest, what to do in the room before it shows (see `open_chest`)."""
+    """For a chest or something to `pick`, what to do in the room before it shows or
+    can be got to (see `open_chest`)."""
     buy: bool = False
     """Buy bombs at the shop's counter in the room (#62)."""
     boss: bool = False
@@ -204,7 +205,7 @@ class Check:
         if self.fight:
             return clear_room(graph, self.region)
         if self.pick:
-            return pick_up(graph, self.region, self.stands)
+            return pick_up(graph, self.region, self.stands, self.first)
         if self.pull:
             return pull_switch(graph, self.region)
         if self.buy:

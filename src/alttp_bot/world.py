@@ -75,6 +75,13 @@ def step_text(step: "Step") -> str:
         return f"put the {step.item} on Y"
     if isinstance(step, Casting):
         return f"use the {' or '.join(step.medallions)} medallion, if there is magic for it"
+    if isinstance(step, Striking):
+        x, y = step.at
+        return f"have the {step.up} pegs up, by the crystal switch at ({x},{y})"
+    if isinstance(step, Lighting):
+        return f"light torches {', '.join(map(str, step.torches))}"
+    if isinstance(step, Swatting):
+        return f"break the flying floor tiles from ({step.stands[0]},{step.stands[1]})"
     if isinstance(step, Fighting):
         return "fight what is in the room"
     if isinstance(step, Sheltering):
@@ -230,6 +237,33 @@ class Fighting:
 
 
 @dataclass(frozen=True)
+class Striking:
+    """Pegs of one colour to have up, and so the other colour's down, before an edge
+    can be taken: Link strikes the crystal switch at `at` with his sword, unless
+    they are up already. They stay so from room to room."""
+
+    at: Point
+    up: str
+    """"blue" or "orange"."""
+
+
+@dataclass(frozen=True)
+class Swatting:
+    """Floor tiles that rise and fly at Link, to be broken with the sword until the
+    last has flown and the shutters open. He meets them at `stands`."""
+
+    stands: Point
+
+
+@dataclass(frozen=True)
+class Lighting:
+    """Torches of the room to light with the lamp, by their numbers, one straight
+    after another: they go out again after a while."""
+
+    torches: tuple[int, ...]
+
+
+@dataclass(frozen=True)
 class Sheltering:
     """A hall that thrown things fly along, crossed from one refuge to the next:
     nooks out of their lines, in turn, the last where the hall is left. Link sets
@@ -287,6 +321,9 @@ type Step = (
     | Equipping
     | Casting
     | Fighting
+    | Striking
+    | Swatting
+    | Lighting
     | Sheltering
     | Waiting
     | Passing
@@ -864,6 +901,30 @@ def parse_steps(raw: object, where: str) -> tuple[Step, ...]:
         if isinstance(clear, dict) and "fight" in clear:
             first.append(_fighting(clear, where))
             continue
+        if isinstance(clear, dict) and "strike" in clear:
+            if set(clear) != {"strike", "up"} or clear["up"] not in ("blue", "orange"):
+                raise GraphError(
+                    f"{where}: strike takes where the crystal switch is, and up = the "
+                    'colour of the pegs to have up, "blue" or "orange"'
+                )
+            first.append(Striking(_point(clear["strike"], f"{where}'s strike"), clear["up"]))
+            continue
+        if isinstance(clear, dict) and "swat" in clear:
+            if set(clear) != {"swat"}:
+                raise GraphError(f"{where}: swat takes only where Link stands")
+            first.append(Swatting(_point(clear["swat"], f"{where}'s swat")))
+            continue
+        if isinstance(clear, dict) and "light" in clear:
+            torches = clear["light"]
+            if (
+                set(clear) != {"light"}
+                or not isinstance(torches, list)
+                or not torches
+                or not all(isinstance(torch, int) for torch in torches)
+            ):
+                raise GraphError(f"{where}: light takes a list of the numbers of torches")
+            first.append(Lighting(tuple(torches)))
+            continue
         if isinstance(clear, dict) and "wait" in clear:
             frames = clear["wait"]
             if set(clear) != {"wait"} or not isinstance(frames, int) or frames <= 0:
@@ -914,7 +975,8 @@ def parse_steps(raw: object, where: str) -> tuple[Step, ...]:
                 '{bonk = [x, y], to = "up"} or {hop = [x, y], to = "up"}, {bomb = [x, y]}, '
                 '{hook = [x, y], to = "up"} or {pound = [x, y], to = "up"}, '
                 '{cape = [x, y]}, {cast = ["bombos", "quake"]}, '
-                "{fight = [[x, y, width, height], ...]}, {shelter = [[x, y], ...]} "
+                "{fight = [[x, y, width, height], ...]}, {shelter = [[x, y], ...]}, "
+                '{strike = [x, y], up = "blue"}, {swat = [x, y]}, {light = [torch number, ...]} '
                 "or {wait = frames}"
             )
         ((verb, block),) = clear.items()

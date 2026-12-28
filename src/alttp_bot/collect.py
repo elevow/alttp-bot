@@ -528,6 +528,9 @@ def simulate(
 
 # --- with the game ---
 
+_BOSS_TRIES = 6
+"""Times a boss is gone after before it is given up: one may be lost to a fall off
+the edge of its floor, which costs a walk back up and little else."""
 _RESCUED = ("zelda_rescued",)
 
 ESCAPE_TARGETS = (
@@ -951,17 +954,24 @@ def collect(
     """Make checks, one at a time, the next chosen afresh each time from what Link
     has then, until none is left that can be had and walked to.
 
-    A check that fails twice is given up on, and kept as given up.
+    A check that fails twice is given up on, and kept as given up: a boss's after
+    `_BOSS_TRIES`. Where the failure put Link out of the room, as off the edge of
+    Moldorm's floor, he goes back to it first.
     """
 
-    def give_up(target: Target) -> Callable[[Look, str, int], Handling]:
+    def tries(target: Target) -> int:
+        return _BOSS_TRIES if target.check.boss else 2
+
+    def give_up(target: Target, there: bool = False) -> Callable[[Look, str, int], Handling]:
         def handle(look: Look, problem: str, failures: int) -> Handling:
             if target.place is not None and target.place in work.had(look):
                 # The game says it was had, whatever the check made of it.
                 if work.trace is not None:
                     work.trace.event("had all the same", target=target.name, problem=problem)
                 return Handling.SKIP
-            if failures < 2:
+            if there and look.place != work.graph.region(target.check.region).place:
+                return Handling.FAIL  # and so the way there is taken again
+            if failures < tries(target):
                 return Handling.RETRY
             work.progress.give_up(target.name)
             work.note_finds()
@@ -984,7 +994,7 @@ def collect(
                 dungeon=best.dungeon,
             )
         goal = target.check.goal(work.graph)
-        made = replace(noted(goal, work.finds, work.trace), on_fail=give_up(target))
+        made = replace(noted(goal, work.finds, work.trace), on_fail=give_up(target, True))
         travel = go_to(work.graph, target.check.region)
         # A way there that fails is given up on too: the check is not met by trying
         # it again from one level up, and the levels are many by then.
@@ -992,6 +1002,7 @@ def collect(
             f"get {target.name}",
             parts=(travel, made),
             budget=travel.budget + made.budget,
+            tries=tries(target),
             on_fail=give_up(target),
         )
         return (there, again())
