@@ -149,6 +149,27 @@ def test_what_is_across_deep_water_waits_for_the_flippers() -> None:
         assert isinstance(there, Plan) and isinstance(back, Plan), name
 
 
+def test_death_mountain_waits_for_the_glove_and_the_lamp_and_its_rock_for_the_mirror() -> None:
+    """Issue 66."""
+    named = {target.name for target in place_targets(LOCATIONS.values())}
+    cave, rock = {"Old Man", "Spectacle Rock Cave"}, "Spectacle Rock"
+    assert {*cave, rock} <= named
+    known = {
+        **LOGIC.events,
+        "Link's House": "ProgressiveGlove",
+        "Sanctuary": "Lamp",
+        "Mushroom": "MagicMirror",
+    }
+
+    def reach(*had: str) -> set[str]:
+        return set(LOGIC.reachable(inventory(["Zelda", *had], known), known))
+
+    assert not cave & reach("Link's House") and not cave & reach("Sanctuary")
+    assert cave <= reach("Link's House", "Sanctuary")
+    assert rock not in reach("Link's House", "Sanctuary")
+    assert rock in reach("Link's House", "Sanctuary", "Mushroom")
+
+
 def test_the_lost_woods_need_nothing_once_zelda_is_rescued() -> None:
     """Issue 42: the mushroom and what stands in the thieves' hideout are
     picked up, and the logic opens both with nothing."""

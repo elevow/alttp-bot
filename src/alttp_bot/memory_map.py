@@ -476,7 +476,7 @@ ANCILLA_SLOTS = 10
 
 
 # The first two have only ever been seen holding 0; no savestate reaches a guarded sprite.
-_UNVERIFIED_TABLES = {"sprite_layer", "sprite_z", "sprite_guard"}
+_UNVERIFIED_TABLES = {"sprite_layer", "sprite_z", "sprite_guard", "sprite_harmless"}
 
 
 def _sprite(name: str, address: int, symbol: str, meaning: str) -> Entry:
@@ -550,6 +550,15 @@ SPRITE_GUARD = _sprite(
     "SPR0PROPA",
     "Properties of each sprite; while the 0x40 bit is set nothing hurts it, as a shut-eyed eyegore",
 )
+SPRITE_HARMLESS = _sprite(
+    "sprite_harmless",
+    0x7E0E40,
+    "-",
+    "Properties of each sprite; while the 0x80 bit is set its touch does no harm, as a "
+    "deadrock's that a hit has turned to stone",
+)
+SPRITE_IS_HARMLESS = 0x80
+"""The bit of `SPRITE_HARMLESS` set while a sprite's touch does no harm."""
 SPRITE_GUARDED = 0x40
 """The bit of `SPRITE_GUARD` set while a sprite cannot be hurt."""
 SPRITE_LAYER = _sprite("sprite_layer", 0x7E0F20, "SPR0LAYER", "The layer each sprite is on")
@@ -586,6 +595,7 @@ TROOPER_SPINNING = 2
 TROOPER_THROWING = 3
 """SPRITE_STEP of a ball-and-chain trooper throwing its ball at Link, for 31 frames."""
 GUARDS_WITH_PROBES = frozenset({0x41, 0x42, 0x43})  # blue, green and red guards
+DEADROCK = 0x27  # roams Death Mountain
 SPRITE_ACTIVE = 0x09
 SPRITE_CARRIED = 0x0A  # held over Link's head
 SPRITE_STUNNED = 0x0B
@@ -888,6 +898,9 @@ keeps the item beside each (`SPRITE_SHOWS`); seen on the real game for the heart
 piece at the race game's finish and the item on the library's shelf."""
 ITEM_RECEIPT = 0x22  # the ancilla that holds an item up over Link as he is handed it
 FOLLOWER_ZELDA = 0x01  # seen on the real game once she was spoken to in her cell
+FOLLOWER_OLD_MAN = 0x04  # seen on the real game once he was met in the cave below his home
+FOLLOWS_AS = {0xAD: FOLLOWER_OLD_MAN}
+"""For the sprite kind of someone Link sees home, their number in `FOLLOWER`."""
 PROGRESS_ZELDA_RESCUED = 2  # seen on the real game once the priest had spoken in the sanctuary
 PROGRESS_AGAHNIM_DEFEATED = 3  # what the game sets as Link leaves Agahnim's tower
 
@@ -917,6 +930,8 @@ NPC_FLAGS = _add(
     "-",
     "The people and places that have handed their item over, a bit each. See locations.toml",
 )
+NPC_OLD_MAN = 0x01
+"""The bit of `NPC_FLAGS` set once the old man of Death Mountain has been brought home."""
 ROOM_TAKEN_SHIFT = 4  # ROOM_ITEMS_TAKEN, so shifted, is those bits of the room's word
 OVERWORLD_ITEM_TAKEN = 0x40  # the bit of a screen's OVERWORLD_FLAGS for its item
 OVERWORLD_OVERLAY = (

@@ -37,6 +37,7 @@ _PIT = 0x20
 _WAY_OUT = frozenset({0x8E, 0x8F})  # the floor of a doorway that leads outdoors
 _LEAN = 300  # frames to push at an exit before giving up
 _SETTLE = 900  # frames to wait for the new place to be ready
+_MIRROR_TRY = 60  # frames between presses of Y for the mirror
 _TALK = 600  # frames of text boxes on the way to an exit before giving up
 _TAP = (2, 6)  # a text box wants A pressed for 2 frames, then let go for 6
 _AFLOAT = 6
@@ -51,6 +52,7 @@ class ExitKind(enum.Enum):
     EDGE = "edge"  # the edge of an overworld area
     ENTRANCE = "entrance"  # a doorway outdoors, into a building or cave
     PASSAGE = "passage"  # a place inside an area that leads out of it, as under a bridge
+    MIRROR = "mirror"  # the magic mirror, out of the Dark World where Link stands
 
 
 @dataclass(frozen=True)
@@ -494,6 +496,10 @@ class Crossing:
         if self._leaning > _LEAN:
             return self._fail(f"pushed at it for {_LEAN} frames and nothing happened")
         self.reason = f"going through the {self.exit}"
+        if self.exit.kind is ExitKind.MIRROR:
+            # Y, let go between tries: held, it is one press, which a hit may have lost.
+            press = state.can_act and self._leaning % _MIRROR_TRY < 2
+            return self.exit.button if press else Button.NONE
         # Held even while the game has hold of Link: a pit draws him in only as
         # long as he keeps walking into it.
         return self.exit.button

@@ -16,8 +16,11 @@ from alttp_bot.items import (
     Cloak,
     Dig,
     Equip,
+    Hook,
     Item,
     LightTorch,
+    Pound,
+    Read,
     Shoot,
     Throw,
     aim,
@@ -27,7 +30,7 @@ from alttp_bot.items import (
 )
 from alttp_bot.pathfinding import NavGrid
 from alttp_bot.rooms import Door, Side
-from dumps import HOUSE_VALUES, memory, sprite, state
+from dumps import HOUSE_VALUES, ancilla, memory, sprite, state
 from fightgame import Enemy
 from itemgame import ItemGame, corner
 from test_combat import ARENA
@@ -79,11 +82,11 @@ def test_the_registry_has_the_four_items_and_takes_more() -> None:
     with pytest.raises(ValueError, match="not an item the menu holds"):
         register(Item("sword"))
     try:
-        added = register(Item("hookshot"))
-        assert ITEMS["hookshot"] is added
-        assert cannot_use(state(hookshot=1), "hookshot") is None
+        added = register(Item("powder"))
+        assert ITEMS["powder"] is added
+        assert cannot_use(state(powder=1), "powder") is None
     finally:
-        ITEMS.pop("hookshot", None)
+        ITEMS.pop("powder", None)
 
 
 def test_cannot_use_says_what_is_missing() -> None:
@@ -95,7 +98,8 @@ def test_cannot_use_says_what_is_missing() -> None:
     assert cannot_use(state(bombs=0), "bombs") == "Link has no bombs"
     assert cannot_use(state(bombs=1), "bombs") is None
     assert cannot_use(state(boomerang=1), "boomerang") is None
-    assert cannot_use(state(hammer=1), "hammer") == "the bot does not know how to use the hammer"
+    assert cannot_use(state(hammer=1), "hammer") is None
+    assert cannot_use(state(net=1), "net") == "the bot does not know how to use the net"
 
 
 # --- the menu ---
@@ -352,6 +356,14 @@ def test_a_bomb_is_picked_up_and_thrown() -> None:
     assert not GameState.read(game).carrying
 
 
+def test_a_bomb_can_be_thrown_up() -> None:
+    """Issue 66: up is the game's facing 0, and was once taken for no throw at all."""
+    game = ItemGame(ARENA, START)
+    action = Bomb(throw=Facing.UP)
+    assert "throwing the bomb up" in play(game, action)
+    assert action.problem is None and action.thrown
+
+
 def test_a_bomb_that_cannot_be_picked_up_is_left_and_link_still_gets_clear() -> None:
     game = ItemGame(ARENA, at(10, 12))
     game.put("block", 10, 10)
@@ -537,3 +549,65 @@ def test_on_a_seed_what_is_dug_up_is_a_pickup_that_comes_to_link() -> None:
     assert action.up and not action.done
     told(action, *[here] * 60)
     assert action.done and action.problem is None
+
+
+# --- the hookshot, the hammer and the book (issue 66) ---
+
+
+def test_the_hookshot_is_shot_once_link_stands_still_at_the_edge() -> None:
+    action = Hook(START, Facing.RIGHT)
+    told(action, *[standing("hookshot", facing=6)] * 2)
+    steps = [standing("hookshot", facing=6, link_x=X + step) for step in (0, 2, 4, 5)]
+    assert all(Button.Y not in each for each in told(action, *steps))
+    pressed = told(action, *[steps[-1]] * 10)
+    assert Button.RIGHT in pressed and sum(Button.Y in each for each in pressed) == 2
+    told(action, standing("hookshot", facing=6, link_x=X + 100))
+    assert action.done and action.problem is None and action.reread
+
+
+def test_a_hookshot_that_bites_nothing_is_a_problem() -> None:
+    action = Hook(START, Facing.RIGHT)
+    pressed = told(action, *[standing("hookshot", facing=6)] * 700)
+    assert action.problem == "the hookshot did not pull Link over"
+    assert sum(Button.Y in each for each in pressed) == 6  # three shots, two frames each
+
+
+def test_a_peg_that_is_down_is_done_with_and_one_that_stays_up_is_a_problem() -> None:
+    action = Pound(START, Facing.RIGHT)
+    pressed = told(action, *[standing("hammer", facing=6)] * 100)
+    assert action.done and action.problem is None
+    assert sum(Button.Y in each for each in pressed) == 2
+    stuck = Pound(START, Facing.RIGHT)
+    stuck._ahead = lambda state, grid: True  # type: ignore[method-assign]
+    told(stuck, *[standing("hammer", facing=6)] * 300)
+    assert stuck.problem == "the peg did not go down"
+
+
+def test_a_tablet_is_read_until_it_has_given_what_it_has() -> None:
+    """On a seed it says nothing: its scene plays at once, and it hands the item over."""
+    action = Read(START)
+    ready = standing("book", facing=0)
+    told(action, *[ready] * 10)
+    scene = standing("book", facing=0, cutscene=1)
+    told(action, *[scene] * 200)
+    assert not action.done
+    owned = {"link_x": X, "link_y": Y, "book": 1, "equipped": ready_number("book")}
+    held = {**HOUSE_VALUES, **ancilla(0, mm.ITEM_RECEIPT, X, Y)}
+    told(action, state(held, cutscene=1, **owned))
+    told(action, *[ready] * 60)
+    assert action.done and action.problem is None and action.given
+
+
+def test_a_tablet_that_only_shows_what_it_has_is_a_problem() -> None:
+    action = Read(START)
+    ready = standing("book", facing=0)
+    told(
+        action,
+        *[ready] * 10,
+        *[standing("book", mode=mm.MODE_TEXT, submode=mm.TEXT_DIALOG)] * 20,
+        ready,
+    )
+    assert action.problem == "the tablet gave nothing: it takes a raised sword"
+    silent = Read(START)
+    told(silent, *[ready] * 100)
+    assert silent.problem == "the tablet did not answer"

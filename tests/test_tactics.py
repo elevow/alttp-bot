@@ -51,6 +51,7 @@ LISTED = {
     "anti-fairy": (0x15,),
     "green eyegore": (0x83,),
     "red eyegore": (0x84,),
+    "deadrock": (0x27,),
     "rolling cannonball": (0x50,),
     "octorok": (0x08, 0x0A),
     "crab": (0x58,),
@@ -461,3 +462,16 @@ def test_with_no_shield_there_is_no_standing_behind_it() -> None:
     bare = replace(drawing, inventory=state(sword=1, shield=0).inventory)
     assert behind_shield(drawing, drawing.enemies[0]) is Facing.UP
     assert behind_shield(bare, bare.enemies[0]) is None
+
+
+def test_a_deadrock_turned_to_stone_is_no_enemy_until_it_wakes() -> None:
+    """Issue 66: a hit turns it to stone, and its touch does no harm for a while."""
+    rock = sprite(3, mm.DEADROCK, X + 40, Y, health=255)
+    awake = seen(rock)
+    stone = seen({**rock, mm.SPRITE_HARMLESS.at(3): mm.SPRITE_IS_HARMLESS | 1})
+    assert [enemy.slot for enemy in awake.enemies] == [3] and stone.enemies == ()
+    assert mm.DEADROCK in SWORD_KINDS
+    # The same bit on another kind says nothing here.
+    guard = sprite(3, 0x42, X + 40, Y, health=4)
+    other = seen({**guard, mm.SPRITE_HARMLESS.at(3): mm.SPRITE_IS_HARMLESS})
+    assert len(other.enemies) == 1

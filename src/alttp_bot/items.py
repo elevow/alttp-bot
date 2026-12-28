@@ -3,7 +3,8 @@
 `Equip` opens the item menu, moves the cursor to an item, shuts the menu, and
 checks the game now has that item on Y. The rest are things done with an
 item, each of which equips it first: `LightTorch` with the lamp, `Throw` with
-the boomerang, `Shoot` with the bow, `Bomb` with a bomb, `Dig` with the shovel.
+the boomerang, `Shoot` with the bow, `Bomb` with a bomb, `Dig` with the shovel,
+`Hook` with the hookshot, `Pound` with the hammer, `Read` with the book.
 
 They are actions like those in `interact`: call `update(state, grid)` once a
 frame and hold what it gives until `done`, then look at `problem`.
@@ -99,6 +100,9 @@ register(Item("flute", _no_shovel))  # one place in the menu: the shovel, or els
 register(Item("cape", _low_magic(mm.CAPE_MAGIC, "cape")))
 register(Item("bombos", _low_magic(MEDALLION_MAGIC, "Bombos medallion")))
 register(Item("quake", _low_magic(MEDALLION_MAGIC, "Quake medallion")))
+register(Item("hookshot"))
+register(Item("hammer"))
+register(Item("book"))
 register(Item("bombs"))  # the slot is the count, so owning one is having one
 
 
@@ -644,7 +648,7 @@ class Bomb(Use):
             self.reason = "putting a bomb down"
             if bomb is not None:
                 self.placed = (bomb.position.x, bomb.position.y)
-                self._phase, self._count, self._walk = (2 if self.throw else 4), 0, None
+                self._phase, self._count, self._walk = (2 if self.throw is not None else 4), 0, None
                 return Button.NONE
             if self._count > _NO_SHOW:
                 return self._fail("no bomb came out")
@@ -1118,6 +1122,168 @@ class Hop(Action):
             return self._fail("Link did not come down off the ledge")
         self.reason = "hopping off the ledge"
         return BUTTON[self.facing]
+
+
+_STOPPED = 3  # frames Link has not moved in that mean he is up against something
+_UP_TO = 60  # frames to walk up to it at most
+_HOOKED = 150  # frames a hookshot takes to fly, bite and pull Link over
+_PULLED = 24  # pixels Link has moved by when it did pull him
+_POUNDED = 40  # frames a blow of the hammer takes
+_BLOWS = 3
+
+
+class _Against(Use):
+    """An item used at what Link stands up against: he goes to `at`, walks on
+    `facing` until he moves no further, and presses Y. So `at` can be a spot the
+    pathfinding knows, short of an edge it keeps him clear of."""
+
+    timeout = 1200
+
+    def __init__(self, at: Point, facing: Facing) -> None:
+        super().__init__()
+        self.at = at
+        self.facing = facing
+        self._last: Point | None = None
+        self._still = 0
+        self._walked = 0
+
+    def _choose(self, reach: Reach, state: GameState) -> Spot | None:
+        return reach.spot_at(self.at, state.link.layer, self.facing)
+
+    def _up_to(self, state: GameState, grid: TileGrid | None) -> Button | None:
+        """Get Link up against it. None once he is and Y can be pressed."""
+        if self._walked == 0:
+            walking = self._arrive(state, grid)
+            if walking is not None or self.done:
+                return walking or Button.NONE
+        if self._still < _STOPPED and self._walked < _UP_TO:
+            here = (state.link.x, state.link.y)
+            self._still = self._still + 1 if here == self._last else 0
+            self._last = here
+            self._walked += 1
+            self.reason = f"walking up to {self.what}"
+            return BUTTON[self.facing]
+        return None
+
+    def _again(self) -> None:
+        """Walk to it and press Y once more."""
+        self._y = self._walked = self._still = 0
+        self._last = self._spot = None
+
+
+class Hook(_Against):
+    """Shoots the hookshot across a gap and is pulled over it. Whether it bit is
+    told by where Link is after: a shot at nothing leaves him where he was."""
+
+    item = "hookshot"
+
+    def __init__(self, at: Point, facing: Facing, tries: int = 3) -> None:
+        super().__init__(at, facing)
+        self.what = "the edge to shoot the hookshot from"
+        self._tries = tries
+        self._shots = 0
+        self._from: Point | None = None
+
+    def _use(self, state: GameState, grid: TileGrid | None) -> Button:
+        if self._y == 0:
+            walking = self._up_to(state, grid)
+            if walking is not None:
+                return walking
+            if not state.can_act:
+                return Button.NONE
+            self._from = (state.link.x, state.link.y)
+        assert self._from is not None
+        far = abs(state.link.x - self._from[0]) + abs(state.link.y - self._from[1])
+        if far >= _PULLED and state.can_act:
+            self.reread = True
+            return self._finish(state, "crossed with the hookshot")
+        self.reason = "crossing with the hookshot"
+        if self._y >= _HOOKED:
+            self._shots += 1
+            if self._shots >= self._tries:
+                return self._fail("the hookshot did not pull Link over")
+            self._again()
+            return Button.NONE
+        return self._press_y()
+
+
+class Pound(_Against):
+    """Pounds a hammer peg down, so Link can walk over it. The pegs are up again
+    whenever the screen is come back to."""
+
+    item = "hammer"
+
+    def __init__(self, at: Point, facing: Facing) -> None:
+        super().__init__(at, facing)
+        self.what = "the peg"
+        self._blows = 0
+
+    def _ahead(self, state: GameState, grid: TileGrid) -> bool:
+        """Whether a peg is still up right in front of Link."""
+        dx, dy = VECTOR[self.facing]
+        x, y = state.link.x + 8 + dx * 12, state.link.y + 16 + dy * 12
+        return grid.terrain_at(x, y, state.link.layer) is Terrain.MOVABLE
+
+    def _use(self, state: GameState, grid: TileGrid | None) -> Button:
+        if self._y == 0:
+            walking = self._up_to(state, grid)
+            if walking is not None:
+                return walking
+        self.reason = "pounding the peg down"
+        if self._y < _POUNDED:
+            self.reread = self._y == _POUNDED - 1
+            return self._press_y()
+        if grid is None or not state.can_act:
+            return Button.NONE
+        if not self._ahead(state, grid):
+            self.reread = True
+            return self._finish(state, "pounded the peg down")
+        self._blows += 1
+        if self._blows >= _BLOWS:
+            return self._fail("the peg did not go down")
+        self._again()
+        return Button.NONE
+
+
+_ANSWERS = 60  # frames after Y for the tablet to say something
+_GIVES = 600  # frames after that for it to give what it has
+
+
+class Read(_Against):
+    """Reads a stone tablet with the book. With a raised sword it gives what it
+    has; without one it only shows it, and this ends with a problem."""
+
+    item = "book"
+    timeout = 2400
+
+    def __init__(self, at: Point, facing: Facing = Facing.UP) -> None:
+        super().__init__(at, facing)
+        self.what = "the tablet"
+        self.given = False
+        self._answered = False
+
+    def _use(self, state: GameState, grid: TileGrid | None) -> Button:
+        if self._y == 0:
+            walking = self._up_to(state, grid)
+            if walking is not None:
+                return walking
+        self.reason = "reading the tablet"
+        if any(thing.kind == mm.ITEM_RECEIPT for thing in state.ancillae):
+            self.given = True
+        if state.screen in (Screen.DIALOG, Screen.CUTSCENE):
+            self._answered = True  # a seed's tablet says nothing, and plays its scene at once
+        if state.screen is Screen.DIALOG:
+            self._y += 1
+            return self._tap()
+        if self.given:
+            self.reason = "taking what the tablet gives"
+            done = self._let_go(state)
+            return self._finish(state, "read the tablet") if done else Button.NONE
+        if self._answered and state.can_act:
+            return self._fail("the tablet gave nothing: it takes a raised sword", state)
+        if self._y > (_GIVES if self._answered else _ANSWERS):
+            return self._fail("the tablet did not answer", state)
+        return self._press_y()
 
 
 class Bonk(Action):

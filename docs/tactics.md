@@ -30,6 +30,7 @@ print(battle.report)  # {'swings': 3, 'arrows': 0, 'lost': 0, 'used': ['sword'],
 | anti-fairy | none | keep away | yes | Eight swings of the sword did nothing to it. |
 | green eyegore | bow, then sword | in line along a row or column, from a distance | no | Two arrows. The sword works only while its eye is open, and takes about 25 swings. |
 | red eyegore | bow | in line along a row or column, from a distance | no | Three arrows. Seventeen swings of the sword did nothing. |
+| deadrock | sword | any side | no | It cannot be killed. One hit turns it to stone for some 500 frames: it stands still, and its touch, which costs a heart, does no harm. |
 | rolling cannonball | none | keep away | yes | It cannot be hurt. Keep out of its lane. |
 | octorok | sword | any side | no | One hit. |
 | crab | sword | any side | no | One hit, but a touch costs up to two hearts. Those on the shore by the ice rod's cave killed Link in 3 walks of 14 past them, and in none once he fought. |
@@ -68,6 +69,8 @@ Where the point sits depends on which of its 14 drawings the guard shows, its po
 So the [fighter](combat.md#what-the-fighter-does-each-frame) does not begin a swing that would touch the point before the body, nor walk to a place to swing from where it would. He may come at a guard from any side, head on too: the point sits off to one side of a guard facing him, and a swing from straight in front can pass beside it.
 
 A first try fitted the point by its facing alone, from seven swings, and kept Link off a guard's front entirely. The offsets were several pixels out, and in a narrow passage where the only way in was head on, Link stepped back and forth while the guard hit him. Reading the game's table put that right.
+
+**The deadrocks.** They roam Death Mountain and cannot be killed, and a touch costs a heart. A hit turns one to stone for some 500 frames, and until it wakes the game marks its touch as harmless ([`sprite_harmless`](memory-map.md)); it then counts as no enemy (`Sprite.stone`), only as something in the way. Kept away from, they cost Link 3 to 5 hearts between the cave's mouth and Spectacle Rock; hit first, 0 to 2.
 
 **The rest.** Rats, bats, snakes, stalfos, popos and octoroks all fell to the plain sword without touching Link, in 20 fights of 20 each. Nothing special is done for them.
 
