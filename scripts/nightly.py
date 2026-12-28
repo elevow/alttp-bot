@@ -4,14 +4,21 @@ It runs everything the gate before each commit leaves out: every journey on
 every seed, and the reference tests, with the everyday tier as well. Before
 them it keeps each seed's save data, and afterwards puts back any that a test
 left changed, so a run cut short does not spoil the next. It stops after three
-new failures; those listed in tests/known_failures.txt do not count. What it
-found goes in runs/nightly/<date>/: the tests' output, failures.txt, with each
+new failures; those listed in tests/known_failures.txt do not count.
+
+It cannot always run every test in a night, so each night starts at the test the
+last one did not reach, goes on to the end, and then runs those from the beginning
+up to where it started. runs/nightly/left.txt lists the tests still to run; delete
+it to start from the first test again.
+
+What it found goes in runs/nightly/<date>/: the tests' output, failures.txt, with each
 failure's reason written as it happens, and report.txt, which says first of all
 whether everything passed, and has the failures and the 40 slowest tests.
 
 Run it as .venv/Scripts/python scripts/nightly.py; with pytest arguments after
-it, it runs only those, to try it out. It is started each night by a Windows
-scheduled task, "alttp-bot nightly tests", registered in PowerShell with:
+it, it runs only those, to try it out, and leaves left.txt alone. It is started
+each night by a Windows scheduled task, "alttp-bot nightly tests", registered in
+PowerShell with:
 
     $repo = "<the repository>"
     $action = New-ScheduledTaskAction -Execute "$repo\\.venv\\Scripts\\python.exe" `
@@ -44,6 +51,9 @@ NEW_FAILURES = 3
 # The tests are stopped after this, so the saves are still put back and the
 # report written: the scheduled task's own limit is an hour longer.
 LIMIT = timedelta(hours=10)
+LEFT = ROOT / "runs" / "nightly" / "left.txt"
+# A test's line in the output, once it has finished.
+FINISHED = re.compile(r" (PASSED|FAILED|SKIPPED|ERROR)\b")
 
 
 def read_saves(seeds: list[Path]) -> dict[Path, bytes]:
@@ -74,7 +84,7 @@ def describe(
     """The report's first line and its failures, from pytest's output and failures.txt."""
     # The reasons are indented below each failure: the report names only the tests.
     noted = [line for line in failures if line and not line.startswith(" ")]
-    ran = [line for line in lines if re.search(r" (PASSED|FAILED|SKIPPED|ERROR)\b", line)]
+    ran = [line for line in lines if FINISHED.search(line)]
     counted = [line for line in lines if re.search(r"\d+ (passed|failed|error)", line)]
     if cut_short or not counted:
         why = f"after {LIMIT}" if cut_short else f"by pytest ending with code {returncode}"
@@ -89,6 +99,22 @@ def describe(
     else:
         verdict = "FAILED"
     return f"{verdict}  {counted[-1].strip('= ')}", noted
+
+
+def move_on(path: Path, lines: list[str], cut_short: bool) -> str:
+    """Where the run started and where the next one will, for the report.
+
+    A test that took the whole night by itself is put last, or every night after
+    would be spent on it too.
+    """
+    left = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    if cut_short and left and not any(FINISHED.search(line) for line in lines):
+        left = left[1:] + left[:1]
+        path.write_text("".join(f"{test}\n" for test in left), encoding="utf-8")
+    started = next((line for line in lines if line.startswith("starting at ")), "did not start")
+    if not left:
+        return f"{started}; every test was run, so the next starts at the first"
+    return f"{started}; {len(left)} tests not reached, the next starts at {left[0]}"
 
 
 def main(args: list[str]) -> int:
@@ -108,7 +134,7 @@ def main(args: list[str]) -> int:
     stop = [f"--stop-after-new={NEW_FAILURES}", f"--failures-to={failed}"]
     with output.open("w", encoding="utf-8") as out:
         tests = subprocess.Popen(
-            [sys.executable, "-m", "pytest", *(args or TESTS), *stop],
+            [sys.executable, "-m", "pytest", *(args or [*TESTS, f"--pick-up-from={LEFT}"]), *stop],
             cwd=ROOT,
             stdout=out,
             stderr=subprocess.STDOUT,
@@ -136,12 +162,14 @@ def main(args: list[str]) -> int:
     lines = output.read_text(encoding="utf-8").splitlines()
     noted = failed.read_text(encoding="utf-8").splitlines() if failed.exists() else []
     verdict, failures = describe(lines, noted, returncode, cut_short)
+    order = "only the tests asked for" if args else move_on(LEFT, lines, cut_short)
     slowest = [line for line in lines if re.match(r"\d+\.\d+s ", line) and "::" in line]
     report = [
         verdict,
         f"commit   {git('log', '-1', '--format=%h %s')}",
         f"changes  {git('status', '--short') or 'none'}",
         f"took     {str(took).split('.')[0]}",
+        f"order    {order}",
         f"seeds    {len(seeds)}; saves {saves}",
         "",
         *failures,

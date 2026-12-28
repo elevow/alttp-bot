@@ -15,6 +15,7 @@ from alttp_bot.rom import verify_rom
 from alttp_bot.states import StateLibrary
 from foes import build_foes
 from newfailures import NewFailures, read_known
+from pickup import PickUp
 from tiers import set_reliability
 
 
@@ -56,6 +57,13 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         metavar="FILE",
         help="write each failure and its reason to FILE as it happens",
     )
+    parser.addoption(
+        "--pick-up-from",
+        type=Path,
+        metavar="FILE",
+        help="start at the first test FILE lists, go round to the ones before it, "
+        "and keep in FILE those not yet run",
+    )
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -63,6 +71,8 @@ def pytest_configure(config: pytest.Config) -> None:
     limit, path = config.getoption("--stop-after-new"), config.getoption("--failures-to")
     if limit or path:
         config.pluginmanager.register(NewFailures(read_known(), limit, path))
+    if left := config.getoption("--pick-up-from"):
+        config.pluginmanager.register(PickUp(left))
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
