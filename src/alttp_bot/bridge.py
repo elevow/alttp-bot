@@ -9,6 +9,7 @@ import socket
 import struct
 import sys
 import tempfile
+import time
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -115,11 +116,20 @@ class Bridge:
     def _send(self, text: str) -> None:
         payload = text.encode("utf-8")
         try:
-            self._conn.sendall(str(len(payload)).encode("ascii") + b" " + payload)
+            # The zero in front is there to be lost. BizHawk waits for the first byte with
+            # a time limit, and once in many hours that byte is lost, it seems when it comes
+            # just as a wait ends: 275 was then read as 75, and the request cut off there.
+            self._conn.sendall(b"0" + str(len(payload)).encode("ascii") + b" " + payload)
         except OSError as exc:
             raise BridgeError(f"Lost the connection to BizHawk: {exc}") from None
 
-    def _fill(self) -> None:
+    def _fill(self, deadline: float) -> None:
+        # The time left, not the whole of it: BizHawk's checks that we are alive come
+        # for as long as it waits, and must not put off giving up on a lost answer.
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise BridgeError("BizHawk did not answer in time")
+        self._conn.settimeout(left)
         try:
             chunk = self._conn.recv(65536)
         except TimeoutError:
@@ -132,17 +142,17 @@ class Bridge:
 
     def _receive(self, timeout: float) -> str:
         """Return the next non-empty message. Empty ones are BizHawk checking we are alive."""
-        self._conn.settimeout(timeout)
+        deadline = time.monotonic() + timeout
         while True:
             while b" " not in self._buffer:
-                self._fill()
+                self._fill(deadline)
             prefix, _, rest = self._buffer.partition(b" ")
             try:
                 length = int(prefix)
             except ValueError:
                 raise BridgeError(f"Malformed message from BizHawk: {prefix[:20]!r}") from None
             while len(rest) < length:
-                self._fill()
+                self._fill(deadline)
                 rest = self._buffer.partition(b" ")[2]
             self._buffer = rest[length:]
             if length:
