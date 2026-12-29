@@ -175,7 +175,8 @@ class Check:
     """Lift the pot at this spot and pick up what was under it, as the key in a
     pot of the Eastern Palace's dark room."""
     first: tuple[FirstStep, ...] = ()
-    """For a chest, what to do in the room before it shows (see `open_chest`)."""
+    """For a chest or something to `pick`, what to do in the room before it shows or
+    can be got to (see `open_chest`)."""
     buy: bool = False
     """Buy bombs at the shop's counter in the room (#62)."""
     boss: bool = False
@@ -204,7 +205,7 @@ class Check:
         if self.fight:
             return clear_room(graph, self.region)
         if self.pick:
-            return pick_up(graph, self.region, self.stands)
+            return pick_up(graph, self.region, self.stands, self.first)
         if self.pull:
             return pull_switch(graph, self.region)
         if self.buy:
@@ -273,28 +274,38 @@ class Finds:
 
 _NOT_GOT = frozenset({"health", "magic"})  # these change by themselves
 PIECE_OF_HEART = ITEM_IDS["PieceOfHeart"]
+SMALL_KEY = ITEM_IDS["Key"]
 
 
 def unshown(got: dict[str, tuple[int, int]]) -> tuple[int, ...]:
     """What was had without being held up, from what changed: on the unrandomized
     game a heart piece is taken with only a text box. The fourth piece makes a
-    heart, and the count goes back to none."""
+    heart, and the count goes back to none. A small key lying on the floor, as in
+    the cage under the Tower of Hera, is had by walking over it."""
     if "heart_pieces" in got:
         return (PIECE_OF_HEART,)
-    return ()
+    before, after = got.get("keys", (0, 0))
+    return (SMALL_KEY,) if after > before else ()
 
 
 class Noting(Task):
     """Another task, with what Link has read before and after it, to see what it gave."""
 
-    def __init__(self, task: Task, check: str, finds: Finds, trace: Trace | None = None) -> None:
+    def __init__(
+        self,
+        task: Task,
+        check: str,
+        finds: Finds,
+        trace: Trace | None = None,
+        before: GameState | None = None,
+    ) -> None:
         super().__init__()
         self.task = task
         self.roams, self.yields = task.roams, task.yields
         self.check = check
         self.finds = finds
         self.trace = trace
-        self._before: GameState | None = None
+        self._before = before
         self._items: list[int] = []
         self._showing = False
 
@@ -330,9 +341,12 @@ def noted(goal: Goal, finds: Finds, trace: Trace | None = None) -> Goal:
     """A check's goal, with what it gives written into `finds`."""
     make = goal.task
     assert make is not None
+    before: list[GameState] = []
 
     def task(look: Look) -> Task:
-        return Noting(make(look), goal.name, finds, trace)
+        if not before:  # an interrupt has the task made afresh: he may have it by then
+            before.append(look.state)
+        return Noting(make(look), goal.name, finds, trace, before[0])
 
     return replace(goal, task=task)
 

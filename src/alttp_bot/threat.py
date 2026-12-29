@@ -9,8 +9,10 @@ is too slow for: something is about to touch Link, and he steps out of its way.
 `Wary` keeps the three together for code that walks Link somewhere.
 """
 
+import math
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
+from functools import cache
 
 from alttp_bot.emulator import Button
 from alttp_bot.gamestate import GameState, Link, Sprite
@@ -70,6 +72,33 @@ class Threat:
             return self.path[min(max(round(frames), 0), len(self.path) - 1)]
         x, y, width, height = self.box
         return x + round(self.dx * frames), y + round(self.dy * frames), width, height
+
+
+_FIRE_BARS = {0x7E: -2, 0x7F: 2}
+"""How far each fire bar turns in a frame, in 512ths of a turn: clockwise, and back."""
+_BAR_ARMS = (16, 32, 48, 64)  # pixels from its middle to each of its balls of fire
+_BAR_AHEAD = 60  # frames of its turning worked out
+
+
+@cache
+def _ball(angle: int, arm: int) -> tuple[int, int]:
+    """Where a fire bar's ball is from its middle. At 256 the bar points straight up."""
+    turn = (256 - angle) * math.pi / 256
+    return round(arm * math.sin(turn)), round(-arm * math.cos(turn))
+
+
+def _fire_bar(sprite: Sprite) -> list[Threat]:
+    """The balls of a fire bar, each with its way round worked out."""
+    pace = _FIRE_BARS[sprite.kind]
+    found = []
+    for arm in _BAR_ARMS:
+        path = []
+        for ahead in range(_BAR_AHEAD + 1):
+            dx, dy = _ball((sprite.angle + pace * ahead) % 512, arm)
+            path.append((sprite.position.x + dx + 2, sprite.position.y + dy + 2, 12, 12))
+        speed_x, speed_y = (path[4][0] - path[0][0]) / 4, (path[4][1] - path[0][1]) / 4
+        found.append(Threat(sprite.slot, sprite.name, path[0], speed_x, speed_y, path=tuple(path)))
+    return found
 
 
 BOUNCERS = frozenset({0x15})  # anti-fairies: they go diagonally, and off each wall
@@ -138,6 +167,9 @@ def threats(
     found = []
     for sprite in state.enemies:
         if sprite.slot in skip or min(sprite.layer, 1) != layer:
+            continue
+        if sprite.kind in _FIRE_BARS:
+            found += _fire_bar(sprite)
             continue
         motion = tracker.motion(sprite)
         found.append(

@@ -4,6 +4,7 @@ from collections.abc import Sequence
 
 import pytest
 
+from alttp_bot import memory_map as mm
 from alttp_bot import pathfinding
 from alttp_bot.emulator import Button
 from alttp_bot.gamestate import Facing, GameState, Plane, Position
@@ -1050,6 +1051,44 @@ def test_the_top_of_the_body_may_pass_over_a_pits_edge_and_the_feet_may_not(
     straight = NavGrid(room(PIT_BELOW_WALL.replace("OOOO", "...."))).plan(place(1, 3), at(11, 3))
     assert straight is not None and route.frames > straight.frames
     assert NavGrid(room(PIT_ABOVE_WALL)).plan(place(1, 1), at(11, 1)) is None
+
+
+HOLE_IN_THE_FLOOR = """
+##############
+#............#
+#............#
+#............#
+#....OOOO....#
+#....OOOO....#
+#....OOOO....#
+#....OOOO....#
+#............#
+#............#
+#............#
+##############
+"""
+
+
+@pytest.mark.parametrize(
+    ("column", "way", "back", "goal"),
+    [
+        (6, Button.DOWN, Button.UP, (11, 9)),  # right into it: step back
+        (4, Button.DOWN | Button.RIGHT, Button.UP | Button.LEFT, (11, 9)),
+        (6, Button.RIGHT, Button.RIGHT, (11, 9)),  # along its edge: walk on
+        (6, Button.DOWN, Button.DOWN, (6, 4)),  # it is where he is to go
+    ],
+)
+def test_a_pits_edge_is_walked_along_but_not_over(
+    column: int, way: Button, back: Button, goal: tuple[int, int]
+) -> None:
+    """After Moldorm, on the way to the crystal, Link walked on into the hole in its floor."""
+    grid = room(HOLE_IN_THE_FLOOR)
+    nav = Navigator(at(*goal), 0)
+    x, y = at(column, 2)
+    nav._walking = way
+    caught = state(link_x=x, link_y=y, link_state=mm.LINK_PIT, pit_fall=1)
+    assert nav.update(caught, grid) == back
+    assert nav.update(caught, grid) == back  # and goes on that way
 
 
 def test_the_plain_grid_is_built_once_for_each_grid() -> None:

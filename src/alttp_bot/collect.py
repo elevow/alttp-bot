@@ -24,7 +24,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from alttp_bot import memory_map as mm
-from alttp_bot.goals import BOMBS_PRICE, FAIRY, Goal, Handling, Look, go_to
+from alttp_bot.goals import BOMBS_PRICE, FAIRY, PRIZE_LEFT, Goal, Handling, Look, go_to
 from alttp_bot.itemids import item_name
 from alttp_bot.itemlogic import Inventory, Logic
 from alttp_bot.locations import Flag, Location
@@ -47,7 +47,7 @@ DUNGEON = {
     "Castle Tower": "A1",
     "Eastern Palace": "P1",
     "Desert Palace": "P2",
-    "Tower Of Hera": "P3",
+    "Tower of Hera": "P3",
     "Dark Palace": "D1",
     "Swamp Palace": "D2",
     "Skull Woods": "D3",
@@ -72,7 +72,7 @@ DUNGEONS = {
     "Misery Mire": 0x0E,
     "Skull Woods": 0x10,
     "Ice Palace": 0x12,
-    "Tower Of Hera": 0x14,
+    "Tower of Hera": 0x14,
     "Thieves Town": 0x16,
     "Turtle Rock": 0x18,
     "Ganons Tower": 0x1A,
@@ -528,6 +528,9 @@ def simulate(
 
 # --- with the game ---
 
+_BOSS_TRIES = 6
+"""Times a boss is gone after before it is given up: one may be lost to a fall off
+the edge of its floor, which costs a walk back up and little else."""
 _RESCUED = ("zelda_rescued",)
 
 ESCAPE_TARGETS = (
@@ -951,17 +954,25 @@ def collect(
     """Make checks, one at a time, the next chosen afresh each time from what Link
     has then, until none is left that can be had and walked to.
 
-    A check that fails twice is given up on, and kept as given up.
+    A check that fails twice is given up on, and kept as given up: a boss's after
+    `_BOSS_TRIES`. Where the failure put Link out of the room, as off the edge of
+    Moldorm's floor, he goes back to it first.
     """
 
-    def give_up(target: Target) -> Callable[[Look, str, int], Handling]:
+    def tries(target: Target) -> int:
+        return _BOSS_TRIES if target.check.boss else 2
+
+    def give_up(target: Target, there: bool = False) -> Callable[[Look, str, int], Handling]:
         def handle(look: Look, problem: str, failures: int) -> Handling:
-            if target.place is not None and target.place in work.had(look):
+            prize = target.check.boss and PRIZE_LEFT in problem
+            if target.place is not None and target.place in work.had(look) and not prize:
                 # The game says it was had, whatever the check made of it.
                 if work.trace is not None:
                     work.trace.event("had all the same", target=target.name, problem=problem)
                 return Handling.SKIP
-            if failures < 2:
+            if there and look.place != work.graph.region(target.check.region).place:
+                return Handling.FAIL  # and so the way there is taken again
+            if failures < tries(target):
                 return Handling.RETRY
             work.progress.give_up(target.name)
             work.note_finds()
@@ -984,7 +995,7 @@ def collect(
                 dungeon=best.dungeon,
             )
         goal = target.check.goal(work.graph)
-        made = replace(noted(goal, work.finds, work.trace), on_fail=give_up(target))
+        made = replace(noted(goal, work.finds, work.trace), on_fail=give_up(target, True))
         travel = go_to(work.graph, target.check.region)
         # A way there that fails is given up on too: the check is not met by trying
         # it again from one level up, and the levels are many by then.
@@ -992,6 +1003,7 @@ def collect(
             f"get {target.name}",
             parts=(travel, made),
             budget=travel.budget + made.budget,
+            tries=tries(target),
             on_fail=give_up(target),
         )
         return (there, again())

@@ -9,14 +9,14 @@ from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 
 from alttp_bot import memory_map as mm
-from alttp_bot.combat import BODY, SWING_FRAMES, Fighter, overlap
+from alttp_bot.combat import BODY, SWING_FRAMES, Fighter, overlap, swing_box
 from alttp_bot.emulator import Button
-from alttp_bot.gamestate import Facing, GameState, Screen, Sprite
+from alttp_bot.gamestate import Facing, GameState, Link, Screen, Sprite
 from alttp_bot.interact import Action
 from alttp_bot.items import Shoot, cannot_use
-from alttp_bot.movement import VECTOR, Outcome
+from alttp_bot.movement import BUTTON, VECTOR, Outcome
 from alttp_bot.pathfinding import Navigator, sprite_boxes
-from alttp_bot.threat import PROJECTILES, Wary, gap
+from alttp_bot.threat import PROJECTILES, Wary, body, gap
 from alttp_bot.tiles import TileGrid
 
 type Box = tuple[int, int, int, int]
@@ -144,6 +144,13 @@ TACTICS: tuple[Tactic, ...] = (
         Angle.ANY,
         "One hit each, but a touch costs a heart. In the cave on the lake's south shore, "
         "fight from the middle strip, then the left, then the right.",
+    ),
+    Tactic(
+        "hardhat beetle",
+        (0x26,),
+        _SWORD,
+        Angle.ANY,
+        "Three hits with the first sword, and each throws Link back as far as it does the beetle.",
     ),
     Tactic(
         "armos statue",
@@ -326,6 +333,16 @@ def stand_off(enemy: Sprite) -> int:
     return 0
 
 
+_THROWS = {0x26: 40}
+"""How far, in pixels, an enemy struck throws Link back: the hardhat beetle, two
+pixels a frame for 16 frames (`Sprite_CheckDamageFromLink`), and a little over."""
+
+
+def throws(enemy: Sprite) -> int:
+    """How far an enemy throws Link back when he strikes it. 0 for most."""
+    return _THROWS.get(enemy.kind, 0)
+
+
 def swordsman(
     wanted: Callable[[Sprite], bool] | None = None,
     *,
@@ -347,6 +364,7 @@ def swordsman(
         sword_point=sword_point,
         shield=behind_shield,
         stand_off=stand_off,
+        throws=throws,
     )
 
 
@@ -361,6 +379,165 @@ _DODGES = 60  # frames running of dodging in a sword fight before the fight has 
 
 _WAKE = 20
 """Pixels from an enemy that cannot be hurt yet that Link goes to, to wake it."""
+
+
+_TILE = 0x94
+"""A floor tile that rises and flies at Link. The same sprite is the pirogusu, of
+the Swamp Palace."""
+_TILE_STEPS = range(4, 9)  # the frames of a swing on which the blade is counted on
+_TILE_BITE = 3  # pixels the blade is to go into a tile: grazed, it flies on
+_TILES_OVER = 300  # frames without a tile for them to be done: the first is slow to come
+
+
+class Swat(Action):
+    """Stands in a room whose floor tiles fly at Link, and breaks each as it comes.
+
+    The tiles rise one after another, aim at him as they set off, and go on
+    straight. The room's shutter opens once the last has flown. `stands` is
+    where to wait for them: best with all of them on one side of him, far
+    enough off that he can turn to each.
+    """
+
+    timeout = 4500
+
+    def __init__(self, stands: tuple[int, int]) -> None:
+        super().__init__()
+        self.stands = stands
+        self.swings = 0
+        self._busy = 0
+        self._quiet = 0
+        self._home: Navigator | None = None
+
+    def update(self, state: GameState, grid: TileGrid | None) -> Button:
+        self.reread = False
+        if self.done:
+            return Button.NONE
+        self.frames += 1
+        if self._before is None:
+            self._before = state
+        if self.frames > self.timeout:
+            return self._fail("the tiles kept coming", state)
+        tiles = [sprite for sprite in state.sprites if sprite.kind == _TILE and sprite.alive]
+        self._quiet = 0 if tiles else self._quiet + 1
+        if self._quiet > _TILES_OVER:
+            self.reread = True
+            return self._finish(state, "the tiles are done")
+        self._busy = max(self._busy - 1, 0)
+        link = state.link
+        if not state.can_act or self._busy or link.swinging:
+            return Button.NONE
+        flying = [tile for tile in tiles if max(map(abs, tile.speed)) >= 1]
+        if not flying:
+            away = max(abs(link.x - self.stands[0]), abs(link.y - self.stands[1]))
+            if away > _AT_HOME:
+                if self._home is None or self._home.done:
+                    self._home = Navigator(self.stands, link.layer)
+                self.reason = "going to where the tiles are met"
+                return self._home.update(state, grid)
+        self._home = None
+        self.reason = "waiting for the tiles"
+        if any(self._breaks(link, tile) for tile in flying):
+            self._busy = SWING_FRAMES
+            self.swings += 1
+            self.reason = "breaking a tile"
+            return Button.B
+        if not tiles:
+            return Button.NONE
+        near = body(link.x, link.y)
+        if flying:
+            tile = min(flying, key=lambda tile: gap(tile.box, near))
+            for facing in sorted(Facing, key=lambda each: each is not link.facing):
+                turn = 0 if facing is link.facing else _TILE_TURN
+                if any(
+                    self._breaks(link, tile, facing, turn + wait) for wait in range(_TILE_AHEAD)
+                ):
+                    return Button.NONE if facing is link.facing else BUTTON[facing]
+            if self._meets(link, tile):
+                # No swing gets it: step out of its way, off the line it flies along.
+                self.reason = "stepping out of a tile's way"
+                return self._step_off(link, tile)
+            return Button.NONE
+        else:
+            tile = min(tiles, key=lambda tile: tile.timer)
+        x, y, width, height = tile.box
+        dx, dy = x + width // 2 - (link.x + 8), y + height // 2 - (link.y + 16)
+        if abs(dx) > abs(dy):
+            facing = Facing.RIGHT if dx > 0 else Facing.LEFT
+        else:
+            facing = Facing.DOWN if dy > 0 else Facing.UP
+        return Button.NONE if facing is link.facing else BUTTON[facing]
+
+    @staticmethod
+    def _meets(link: Link, tile: Sprite) -> bool:
+        """Whether a tile will fly into him if he stays where he is."""
+        x, y, width, height = tile.box
+        near = body(link.x, link.y)
+        return any(
+            overlap(
+                (x + round(tile.speed[0] * on), y + round(tile.speed[1] * on), width, height), near
+            )
+            for on in range(_TILE_AHEAD)
+        )
+
+    @staticmethod
+    def _step_off(link: Link, tile: Sprite) -> Button:
+        """The way to walk that keeps him clear of a tile longest, and farthest from it."""
+        x, y, width, height = tile.box
+
+        def clear(way: tuple[int, int]) -> tuple[int, float]:
+            nearest = float("inf")
+            for on in range(_TILE_AHEAD):
+                gone = round(_WALK * max(on - 1, 0))
+                near = body(link.x + way[0] * gone, link.y + way[1] * gone)
+                now = (x + round(tile.speed[0] * on), y + round(tile.speed[1] * on), width, height)
+                if overlap(now, near):
+                    return on, 0
+                nearest = min(nearest, gap(now, near))
+            return _TILE_AHEAD, nearest
+
+        ways = {
+            Button.UP: (0, -1),
+            Button.DOWN: (0, 1),
+            Button.LEFT: (-1, 0),
+            Button.RIGHT: (1, 0),
+        }
+        return max(ways, key=lambda button: clear(ways[button]))
+
+    @staticmethod
+    def _breaks(link: Link, tile: Sprite, facing: Facing | None = None, wait: int = 0) -> bool:
+        """Whether a swing begun now, or `wait` frames on, would break a tile before
+        it is on him."""
+        facing = link.facing if facing is None else facing
+        x, y, width, height = tile.box
+        near = body(link.x, link.y)
+        for on in range(wait):
+            if overlap(
+                (x + round(tile.speed[0] * on), y + round(tile.speed[1] * on), width, height), near
+            ):
+                return False
+        x, y = x + round(tile.speed[0] * wait), y + round(tile.speed[1] * wait)
+        for ahead in range(1, _TILE_STEPS.stop + 1):
+            now = (x + round(tile.speed[0] * ahead), y + round(tile.speed[1] * ahead))
+            if overlap((*now, width, height), near):
+                return False
+            if ahead - 1 not in _TILE_STEPS:
+                continue
+            blade = swing_box(facing, link.x, link.y, ahead - 1)
+            core = (
+                now[0] + _TILE_BITE,
+                now[1] + _TILE_BITE,
+                width - 2 * _TILE_BITE,
+                height - 2 * _TILE_BITE,
+            )
+            if blade is not None and overlap(blade, core):
+                return True
+        return False
+
+
+_TILE_TURN = 3  # frames it takes to turn before a swing
+_TILE_AHEAD = 60  # how many frames on a tile's flight is looked at
+_WALK = 1.5  # pixels a frame
+_AT_HOME = 6  # pixels from where he is to stand that will do
 
 
 class Battle(Action):

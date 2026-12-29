@@ -234,9 +234,9 @@ _LIGHT = 40  # frames after Y for a torch to count as lit
 class LightTorch(Use):
     """Lights a torch with the lamp: stands against it facing it and presses Y.
 
-    `lit` says whether the room's count of burning torches went up. A torch
-    lit by Link burns for a while and goes out. Without magic it ends with a
-    problem before Link moves.
+    `lit` says whether it burns, by its own timer or, in a dark room, the room's
+    count of burning torches. A torch lit by Link burns for a while and goes out.
+    Without magic it ends with a problem before Link moves.
     """
 
     item = "lamp"
@@ -261,7 +261,7 @@ class LightTorch(Use):
             return walking or Button.NONE
         if self._burning is None:
             self._burning = state.torches_lit
-        if state.torches_lit > self._burning:
+        if self.torch.slot in state.burning or state.torches_lit > self._burning:
             self.lit = True
             return self._finish(state, "lit the torch")
         if self._y == 0 or self._y >= _LIGHT:

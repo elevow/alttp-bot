@@ -79,6 +79,8 @@ STATE_ENTRIES: tuple[mm.Entry, ...] = (
     mm.EQUIPPED,
     mm.A_ACTION,
     mm.TORCHES_LIT,
+    mm.TORCH_TIMERS,
+    mm.PEGS,
     mm.RECEIVED_ITEM,
     mm.SPRITE_Y_LOW,
     mm.SPRITE_X_LOW,
@@ -96,6 +98,8 @@ STATE_ENTRIES: tuple[mm.Entry, ...] = (
     mm.SPRITE_STEP,
     mm.SPRITE_PROBE,
     mm.SPRITE_FACING,
+    mm.SPRITE_ANGLE_LOW,
+    mm.SPRITE_ANGLE_HIGH,
     mm.SPRITE_POSE,
     mm.SPRITE_TIMER,
     mm.SPRITE_LAYER,
@@ -473,6 +477,11 @@ class Sprite:
     stone: bool = False
     """A deadrock a hit has turned to stone: for some 500 frames it stands where it
     is, in the way, and its touch does no harm."""
+    heading: int = 0
+    """The number behind `facing`, whatever this kind means by it: for Moldorm, the
+    sixteenth of a turn it goes in, clockwise from right."""
+    angle: int = 0
+    """For a fire bar, how far round it is, in 512ths of a turn: 256 is straight up."""
 
     @property
     def name(self) -> str:
@@ -545,6 +554,7 @@ def _sprites(memory: mm.MemoryView, plane: Plane) -> tuple[Sprite, ...]:
     collision, z = table(mm.SPRITE_COLLISION), table(mm.SPRITE_Z)
     recoil, damage = table(mm.SPRITE_RECOIL), table(mm.SPRITE_DAMAGE_TIMER)
     probes, faces = table(mm.SPRITE_PROBE), table(mm.SPRITE_FACING)
+    angles, turns = table(mm.SPRITE_ANGLE_LOW), table(mm.SPRITE_ANGLE_HIGH)
     steps, timers = table(mm.SPRITE_STEP), table(mm.SPRITE_TIMER)
     poses, guards = table(mm.SPRITE_POSE), table(mm.SPRITE_GUARD)
     harmless = table(mm.SPRITE_HARMLESS)
@@ -572,6 +582,8 @@ def _sprites(memory: mm.MemoryView, plane: Plane) -> tuple[Sprite, ...]:
             timer=timers[slot],
             pose=poses[slot],
             stone=kinds[slot] == mm.DEADROCK and harmless[slot] & mm.SPRITE_IS_HARMLESS != 0,
+            heading=faces[slot],
+            angle=angles[slot] + 256 * (turns[slot] & 1),
         )
         for slot in range(mm.SPRITE_SLOTS)
         if states[slot] != mm.SPRITE_EMPTY
@@ -623,7 +635,13 @@ class GameState:
     cloaked: bool = False
     """Link wears the magic cape: nothing sees or hurts him, and his magic drains."""
     torches_lit: int = 0
-    """How many torches burn in the room, as the game counts them."""
+    """How many torches burn in the room, as the game counts them. It counts them only
+    in a dark room: in the Tower of Hera's room of torches this stays 0."""
+    burning: frozenset[int] = frozenset()
+    """The slots of the torches Link has lit that still burn, in any room."""
+    orange_up: bool = False
+    """The orange crystal pegs are up and the blue ones down. A crystal switch turns
+    it round, and it stays so from room to room."""
     received: int = 0
     """The id of the item Link was last handed (see `itemids`). It stays after, so it
     says what was handed over only while the item is being held up."""
@@ -709,6 +727,10 @@ class GameState:
             carrying=value(mm.A_ACTION) & mm.A_CARRYING != 0,
             cloaked=value(mm.CLOAKED) != 0,
             torches_lit=value(mm.TORCHES_LIT),
+            burning=frozenset(
+                slot for slot, left in enumerate(memory.values(mm.TORCH_TIMERS)) if left
+            ),
+            orange_up=value(mm.PEGS) != 0,
             received=value(mm.RECEIVED_ITEM),
             menu_cursor=(
                 mm.MENU_ITEMS[cursor - 1]

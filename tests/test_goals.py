@@ -4,7 +4,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast
+from typing import Any, cast
 
 import pytest
 
@@ -1044,3 +1044,111 @@ def test_low_on_a_journey_link_quits_and_starts_again_with_health_given_back() -
     assert rests(abroad(follower=mm.FOLLOWER_OLD_MAN)) is None
     assert rests(abroad(), Wait()) is None  # what is at hand is finished first
     assert rests(abroad("spectacle_cave")) is None  # he is there
+
+
+# --- torches, a thing walked over, and a boss's prize ---
+
+
+def _torches(*lit: bool) -> Look:
+    torches = tuple(SimpleNamespace(slot=slot, lit=each) for slot, each in enumerate(lit))
+    kit_ = SimpleNamespace(tiles=SimpleNamespace(invalidate=lambda: None))
+    look = SimpleNamespace(state=state(), room=SimpleNamespace(torches=torches), grid=1, kit=kit_)
+    return cast(Look, look)
+
+
+def test_torches_are_lit_in_turn_and_one_that_goes_out_is_lit_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Issue 68: the chest with the Tower of Hera's big key shows once four burn at once."""
+    lit: list[int] = []
+
+    class Light:
+        reread, reason, problem, lit, done = False, "lighting", None, True, True
+
+        def __init__(self, torch: SimpleNamespace) -> None:
+            lit.append(torch.slot)
+
+        def update(self, state: GameState, grid: object) -> Button:
+            return Button.Y
+
+    monkeypatch.setattr(goals, "LightTorch", Light)
+    lights = goals.Lights((1, 0))
+    lights.update(_torches(False, False))
+    lights.update(_torches(False, True))
+    lights.update(_torches(True, False))  # the first has gone out
+    assert lit == [1, 0, 1] and not lights.done
+    lights.update(_torches(True, True))
+    assert lights.done and lights.problem is None
+    lights = goals.Lights((0,))
+    for _ in range(5):
+        lights.update(_torches(False))
+    assert lights.done and "went out" in str(lights.problem)
+
+
+class Failing(Task):
+    def update(self, look: Look) -> Button:
+        return self._fail("nothing was there")
+
+
+def test_a_key_walked_over_in_a_fight_was_picked_up_all_the_same() -> None:
+    look = cast(Look, SimpleNamespace(state=state(keys=1)))
+    had = goals.Taking(Failing(), 0)
+    had.update(look)
+    assert had.done and had.problem is None
+    not_had = goals.Taking(Failing(), 1)
+    not_had.update(look)
+    assert not_had.done and not_had.problem == "nothing was there"
+
+
+def test_a_fall_from_a_beaten_bosss_room_is_not_the_prize_won() -> None:
+    fight = SimpleNamespace(done=True, problem=None, reason="")
+    for dungeon, left in ((0x14, True), (0xFF, False)):
+        beat = goals.Beat(cast(Any, fight), "room 0007")
+        beat.update(
+            cast(Look, SimpleNamespace(state=state(dungeon=dungeon), place="room 0017", ready=True))
+        )
+        assert beat.done
+        assert (beat.problem is not None and goals.PRIZE_LEFT in beat.problem) is left
+
+
+def test_one_enemy_that_will_not_die_may_be_left() -> None:
+    """In the Tower of Hera a stalfos in a gap jumped back from every swing, and Link
+    gave the chest up with it, though the torches could have been lit."""
+    assert isinstance(goals.step_task(Fighting(every=False)), goals.Spared)
+    look = cast(Look, SimpleNamespace())
+    spared = goals.Spared(Failing())
+    spared.update(look)
+    assert spared.done and spared.problem is None and "nothing was there" in spared.reason
+
+
+def test_link_walks_well_onto_the_prize() -> None:
+    """At twelve pixels above its corner he stood by the crystal and never had it."""
+    prize = SimpleNamespace(kind=goals.PRIZE, position=SimpleNamespace(x=2200, y=8400))
+    look = SimpleNamespace(
+        state=SimpleNamespace(
+            screen=Screen.PLAY, ancillae=(prize,), link=state().link, sprites=(), location=None
+        ),
+        place="room 0007",
+        ready=True,
+        grid=object(),
+    )
+    fight = SimpleNamespace(done=True, problem=None, reason="")
+    beat = goals.Beat(cast(Any, fight), "room 0007")
+    beat.drops = cast(Any, SimpleNamespace(done=True))
+    walked: list[tuple[tuple[int, int], int]] = []
+
+    class Walk:
+        goal, reason, reread, done = (0, 0), "", False, False
+
+        def __init__(self, goal: tuple[int, int], layer: int, tolerance: int) -> None:
+            walked.append((goal, tolerance))
+
+        def update(self, *_: object) -> Button:
+            return Button.UP
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(goals, "Navigator", Walk)
+        patch.setattr(goals, "sprite_boxes", lambda _: ())
+        assert beat.update(cast(Look, look)) is Button.UP
+    ((_, y), tolerance) = walked[0]
+    assert abs(y - 8400) + tolerance <= 10

@@ -35,6 +35,7 @@ print(battle.report)  # {'swings': 3, 'arrows': 0, 'lost': 0, 'used': ['sword'],
 | octorok | sword | any side | no | One hit. |
 | crab | sword | any side | no | One hit, but a touch costs up to two hearts. Those on the shore by the ice rod's cave killed Link in 3 walks of 14 past them, and in none once he fought. |
 | mini moldorm | sword | any side | no | One hit each, but a touch costs a heart. In the cave on the lake's south shore, fight from the middle strip, then the left, then the right. |
+| hardhat beetle | sword | any side | no | Three hits with the first sword, and each throws Link back as far as it does the beetle. |
 | armos statue | sword | any side | no | Four hits with the first sword, each knocking it back. The statues on the path to the Eastern Palace stand where Link has to pass. |
 | buzzblob | bow | in line along a row or column, from a distance | no | One arrow. A sword hit shocks Link and does it no harm: never the sword. |
 
@@ -71,6 +72,10 @@ So the [fighter](combat.md#what-the-fighter-does-each-frame) does not begin a sw
 A first try fitted the point by its facing alone, from seven swings, and kept Link off a guard's front entirely. The offsets were several pixels out, and in a narrow passage where the only way in was head on, Link stepped back and forth while the guard hit him. Reading the game's table put that right.
 
 **The deadrocks.** They roam Death Mountain and cannot be killed, and a touch costs a heart. A hit turns one to stone for some 500 frames, and until it wakes the game marks its touch as harmless ([`sprite_harmless`](memory-map.md)); it then counts as no enemy (`Sprite.stone`), only as something in the way. Kept away from, they cost Link 3 to 5 hearts between the cave's mouth and Spectacle Rock; hit first, 0 to 2.
+
+**The hardhat beetles.** They take many hits, and every hit throws Link and the beetle apart, into a pit if one is near. The fighter counts that throw when it chooses where to stand (`_THROWS`).
+
+**Flying floor tiles.** `Swat(stands)` meets them where he is told. For the nearest one in the air it works out, for each way he can face and each frame to come, whether a swing would break it before it is on him. It turns that way and swings then. If no swing would, he steps off the line it flies along, the way that stays clear longest. In the Tower of Hera's basement he lost two or three hearts a visit by swinging alone, and none in four tries with the step.
 
 **The rest.** Rats, bats, snakes, stalfos, popos and octoroks all fell to the plain sword without touching Link, in 20 fights of 20 each. Nothing special is done for them.
 

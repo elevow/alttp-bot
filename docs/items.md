@@ -22,7 +22,8 @@ Each is an [action](interact.md) like opening a chest: `do` steps the game until
 | `state.menu_cursor` | The item the menu's cursor is on. It stays there when the menu is shut |
 | `state.menu_open` | The item menu is up and taking input |
 | `state.carrying` | Link holds something over his head |
-| `state.torches_lit` | How many torches burn in the room |
+| `state.torches_lit` | How many torches burn in the room, counted by the game in dark rooms only |
+| `state.burning` | The slots of the torches Link has lit that still burn, in any room |
 
 The game numbers the equipped item its own way, which is neither the menu's order nor the inventory's. `memory_map.EQUIP_NUMBERS` holds the number for each of the menu's 20 items, copied from the table in the ROM.
 
@@ -63,7 +64,7 @@ class Grapple(Use):
 
 | Action | Does | Results |
 |---|---|---|
-| `LightTorch(torch)` | Stands against a [torch](rooms.md) facing it and presses Y | `lit`: the room's count of burning torches went up |
+| `LightTorch(torch)` | Stands against a [torch](rooms.md) facing it and presses Y | `lit`: its own timer runs, or the room's count of burning torches went up |
 | `Throw(slot)` | Throws the boomerang at a sprite and waits for it to come back | `stunned` for an enemy; `caught` for a pickup, with `got` |
 | `Shoot(slot)` | Shoots an arrow at a sprite along a row or column | `hit`, `killed`, and the arrows spent in `got` |
 | `Dig(at, facing)` | Digs with the shovel, waits for what comes up to land, and walks onto it. On a seed what comes up is a pickup, and is collected as one | `up` |
@@ -147,7 +148,7 @@ uv run alttp-bot scenario run light_torch --repeat 20
 
 - **Three of the four items were never Link's own.** The boomerang, bow and bombs were written into memory, because the bot cannot yet play to where they are. Everything they did was the real game's doing, but the first time one is really in hand may differ: a different boomerang or bow, other things on the menu.
 - **Dark rooms are not handled, which the issue asked for.** Nothing reads whether a room is dark, and no savestate is in one. The bot finds its way from the game's memory and not from the picture, so darkness should not stop a walk, but that is a guess.
-- **Lighting a torch has opened nothing.** The one torch reached is decoration. A room where torches open a door has not been tried, and nor has how long a torch burns.
+- **Lighting torches** has shown one chest, in the Tower of Hera's room of torches, once all four burned at once. A torch there burns for about 760 frames.
 - **The bow is not reliable against a guard a long way off.** From the far corridor of the passage, where the guard has to walk round to Link, the scenario passed 18 of 20, twice. The failures were misses, running out of time, and no place to aim from within four seconds. The scenario that passes 20 of 20 has the guard close by.
 - **Shooting takes no care of Link.** He stands still to aim. Against the blue guard west of the hall it took three tries to land one arrow and cost a heart and a half. Shooting should be weighed against [fighting](combat.md) and [keeping clear](survival.md), and is not.
 - **One shot, one target.** `Shoot` stops at the first hit. Killing something tougher means calling it again.

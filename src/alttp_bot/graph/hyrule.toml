@@ -652,6 +652,126 @@ anchor = [2200, 208]
 [regions.hera_entrance]
 name = "the entrance of the Tower of Hera"
 place = "room 0077"
+anchor = [3832, 4008]
+layer = 1
+dungeon = 20
+
+[regions.hera_lobby]
+name = "the hall of the Tower of Hera"
+place = "room 0077"
+anchor = [3832, 3912]
+layer = 1
+dungeon = 20
+
+[regions.hera_lobby_left]
+name = "the stairs down in the Tower of Hera's hall"
+place = "room 0077"
+anchor = [3720, 3928]
+layer = 1
+dungeon = 20
+
+[regions.hera_lobby_right]
+name = "the stairs up in the Tower of Hera's hall"
+place = "room 0077"
+anchor = [3944, 3928]
+layer = 1
+dungeon = 20
+
+[regions.hera_lobby_north]
+name = "the far side of the Tower of Hera's hall"
+place = "room 0077"
+anchor = [3704, 3688]
+layer = 1
+dungeon = 20
+
+[regions.hera_cage]
+name = "the Tower of Hera's basement, by the cage"
+place = "room 0087"
+anchor = [3720, 4424]
+dungeon = 20
+
+[regions.hera_basement_west]
+name = "the Tower of Hera's basement, behind the locked door"
+place = "room 0087"
+anchor = [3704, 4160]
+dungeon = 20
+
+[regions.hera_basement_east]
+name = "the Tower of Hera's basement, east of there"
+place = "room 0087"
+anchor = [3896, 4216]
+dungeon = 20
+
+[regions.hera_torches]
+name = "the Tower of Hera's room of torches"
+place = "room 0087"
+anchor = [3960, 4416]
+dungeon = 20
+
+[regions.hera_beetles]
+name = "the Tower of Hera's second floor, among the hardhat beetles"
+place = "room 0031"
+anchor = [872, 1864]
+dungeon = 20
+
+[regions.hera_big_door]
+name = "the Tower of Hera's second floor, below the big key's door"
+place = "room 0031"
+anchor = [632, 1848]
+dungeon = 20
+
+[regions.hera_second_top]
+name = "the Tower of Hera's second floor, past the big key's door"
+place = "room 0031"
+anchor = [952, 1664]
+dungeon = 20
+
+[regions.hera_third_east]
+name = "the Tower of Hera's third floor, by the stairs down"
+place = "room 0027"
+anchor = [4024, 1152]
+dungeon = 20
+
+[regions.hera_third]
+name = "the Tower of Hera's third floor, by the chest"
+place = "room 0027"
+anchor = [3832, 1336]
+dungeon = 20
+
+[regions.hera_third_west]
+name = "the Tower of Hera's third floor, by the stairs up"
+place = "room 0027"
+anchor = [3640, 1152]
+dungeon = 20
+
+[regions.hera_third_middle]
+name = "the walled middle of the Tower of Hera's third floor, under a hole in the fourth"
+place = "room 0027"
+anchor = [3680, 1176]
+dungeon = 20
+
+[regions.hera_big_chest]
+name = "the Tower of Hera's big chest"
+place = "room 0027"
+anchor = [3832, 1112]
+dungeon = 20
+
+[regions.hera_fourth]
+name = "the Tower of Hera's fourth floor"
+place = "room 0017"
+anchor = [3640, 640]
+dungeon = 20
+
+[regions.hera_top]
+name = "the ledge round Moldorm's floor"
+place = "room 0007"
+anchor = [4008, 128]
+dungeon = 20
+
+[regions.hera_boss]
+name = "Moldorm's floor, at the top of the Tower of Hera"
+place = "room 0007"
+anchor = [3832, 392]
 dungeon = 20
 
 [regions.bridge_foot]
@@ -2498,6 +2618,308 @@ to = "hera_grounds"
 by = "door"
 side = "down"
 frames = 200
+checked = false
+
+# --- The Tower of Hera (issue 68) ---
+# Crystal switches put the blue pegs up and the orange ones down, or the other way
+# round, in every room at once. So a way between pegs says which colour is to be up,
+# and by which switch, and Link strikes it only if they are not so already. As he
+# comes in the blue ones are up, all round him. Where the pegs are down two regions
+# are one piece of floor, and he counts as in the nearest.
+
+[[edges]]
+from = "hera_entrance"
+to = "hera_lobby"
+by = "walk"
+first = [{ strike = [3840, 3968], up = "orange" }]
+frames = 150
+checked = false
+
+[[edges]]
+from = "hera_lobby"
+to = "hera_entrance"
+by = "walk"
+first = [{ strike = [3728, 4000], up = "orange" }]
+frames = 200
+checked = false
+
+[[edges]]
+from = "hera_lobby"
+to = "hera_lobby_left"
+by = "walk"
+first = [{ strike = [3728, 4000], up = "orange" }]
+frames = 200
+checked = false
+
+[[edges]]
+from = "hera_lobby_left"
+to = "hera_lobby"
+by = "walk"
+frames = 150
+checked = false
+
+[[edges]]
+from = "hera_lobby"
+to = "hera_lobby_right"
+by = "walk"
+first = [{ strike = [3936, 4000], up = "blue" }]
+frames = 200
+checked = false
+
+[[edges]]
+from = "hera_lobby_right"
+to = "hera_lobby"
+by = "walk"
+frames = 150
+checked = false
+
+[[edges]]
+from = "hera_lobby"
+to = "hera_lobby_north"
+by = "walk"
+first = [{ strike = [3728, 4000], up = "blue" }]
+frames = 400
+checked = false
+
+[[edges]]
+from = "hera_lobby_north"
+to = "hera_lobby"
+by = "walk"
+frames = 400
+checked = false
+
+[[edges]]
+from = "hera_lobby_left"
+to = "hera_cage"
+by = "stairs"
+at = [3720, 3904]
+frames = 150
+checked = false
+
+[[edges]]
+from = "hera_cage"
+to = "hera_lobby_left"
+by = "stairs"
+at = [3720, 4392]
+first = [{ strike = [3648, 4432], up = "orange" }]
+frames = 250
+checked = false
+
+[[edges]]
+from = "hera_lobby_north"
+to = "hera_basement_west"
+by = "stairs"
+at = [3704, 3632]
+first = [{ unlock = 0 }]
+needs = ["small_key"]
+frames = 250
+checked = false
+
+[[edges]]
+from = "hera_basement_west"
+to = "hera_lobby_north"
+by = "stairs"
+at = [3704, 4120]
+first = [{ lift = [3648, 4288] }, { strike = [3632, 4288], up = "blue" }]
+frames = 500
+checked = false
+
+[[edges]]
+from = "hera_basement_west"
+to = "hera_basement_east"
+by = "walk"
+first = [{ swat = [3704, 4264] }, { lift = [3648, 4288] }, { strike = [3632, 4288], up = "orange" }]
+frames = 600
+checked = false
+
+[[edges]]
+from = "hera_basement_east"
+to = "hera_basement_west"
+by = "walk"
+first = [{ strike = [3952, 4160], up = "orange" }]
+frames = 400
+checked = false
+
+[[edges]]
+from = "hera_basement_east"
+to = "hera_torches"
+by = "walk"
+first = [{ strike = [3952, 4160], up = "blue" }]
+frames = 500
+checked = false
+
+[[edges]]
+from = "hera_torches"
+to = "hera_basement_east"
+by = "walk"
+frames = 400
+checked = false
+
+[[edges]]
+from = "hera_lobby_right"
+to = "hera_beetles"
+by = "stairs"
+at = [3944, 3904]
+frames = 150
+checked = false
+
+[[edges]]
+from = "hera_beetles"
+to = "hera_lobby_right"
+by = "stairs"
+at = [872, 1832]
+first = [{ strike = [896, 1952], up = "blue" }]
+frames = 250
+checked = false
+
+[[edges]]
+from = "hera_beetles"
+to = "hera_big_door"
+by = "walk"
+first = [{ fight = [], within = [768, 1792, 256, 256] }, { strike = [896, 1952], up = "orange" }]
+frames = 900
+checked = false
+note = "The shutter opens once the three beetles of this part are dead, and shuts behind Link."
+
+[[edges]]
+from = "hera_big_door"
+to = "hera_lobby"
+by = "hole"
+at = [624, 1936]
+frames = 300
+checked = false
+
+[[edges]]
+from = "hera_big_door"
+to = "hera_second_top"
+by = "walk"
+first = [{ pass = [] }, { unlock = 0 }]
+needs = ["big_key"]
+frames = 700
+checked = false
+
+[[edges]]
+from = "hera_second_top"
+to = "hera_big_door"
+by = "walk"
+first = [{ pass = [] }]
+frames = 500
+checked = false
+
+[[edges]]
+from = "hera_second_top"
+to = "hera_third_east"
+by = "stairs"
+at = [952, 1640]
+frames = 150
+checked = false
+
+[[edges]]
+from = "hera_third_east"
+to = "hera_second_top"
+by = "stairs"
+at = [4024, 1128]
+frames = 150
+checked = false
+
+[[edges]]
+from = "hera_third_east"
+to = "hera_third"
+by = "walk"
+first = [{ lift = [3992, 1296] }, { lift = [3976, 1296] }, { lift = [3928, 1352] }, { pass = [] }]
+frames = 700
+checked = false
+
+[[edges]]
+from = "hera_third"
+to = "hera_third_east"
+by = "walk"
+first = [{ lift = [3928, 1352] }, { lift = [3992, 1296] }, { lift = [3976, 1296] }, { pass = [] }]
+frames = 700
+checked = false
+
+[[edges]]
+from = "hera_third"
+to = "hera_third_west"
+by = "walk"
+first = [{ lift = [3736, 1352] }, { pass = [] }]
+frames = 500
+checked = false
+
+[[edges]]
+from = "hera_third_west"
+to = "hera_third"
+by = "walk"
+first = [{ lift = [3736, 1352] }, { pass = [] }]
+frames = 500
+checked = false
+
+[[edges]]
+from = "hera_third_middle"
+to = "hera_third_west"
+by = "walk"
+first = [{ lift = [3712, 1224] }, { pass = [] }]
+frames = 200
+checked = false
+note = "Where Link lands when the fourth floor's hardhat beetles knock him into the hole there."
+
+[[edges]]
+from = "hera_third_west"
+to = "hera_fourth"
+by = "stairs"
+at = [3640, 1128]
+frames = 150
+checked = false
+
+[[edges]]
+from = "hera_fourth"
+to = "hera_third_west"
+by = "stairs"
+at = [3640, 616]
+frames = 150
+checked = false
+
+[[edges]]
+from = "hera_fourth"
+to = "hera_big_chest"
+by = "hole"
+at = [3824, 656]
+first = [{ pass = [] }, { push = [3664, 748], to = "down", far = 28, rest = false }, { push = [3832, 600], to = "down", far = 4, rest = false }]
+frames = 500
+checked = false
+note = "The hole is there once Link has stepped on the star tile. He goes in from above: from below he lands short of the chest."
+
+[[edges]]
+from = "hera_big_chest"
+to = "hera_third"
+by = "walk"
+first = [{ push = [3832, 1160], to = "down", far = 20, rest = false }]
+frames = 300
+checked = false
+note = "The star tile fills the hole in the way."
+
+[[edges]]
+from = "hera_fourth"
+to = "hera_top"
+by = "stairs"
+at = [4008, 616]
+first = [{ pass = [] }]
+frames = 500
+checked = false
+
+[[edges]]
+from = "hera_top"
+to = "hera_fourth"
+by = "stairs"
+at = [4008, 104]
+frames = 150
+checked = false
+
+[[edges]]
+from = "hera_top"
+to = "hera_boss"
+by = "walk"
+frames = 600
 checked = false
 
 # --- East Death Mountain (issue 66) ---

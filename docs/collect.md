@@ -97,7 +97,7 @@ What Link *has* is not kept there. It is read from the game's save data, by the 
 
 The doors Link unlocked are in the save data too, with their keys spent. A file saved by a death in the castle after its first locked door was opened has no key for that door, and its guard's key is not dropped again. The way on is planned through the open door with no key, as the game shows it ([what Link has](world.md#what-link-has)); before issue 55 the loop found no way to Zelda and stopped. A live test in `tests/test_randomizer_live.py` plays to just past that door, has the game take all of Link's health (a test-only poke), and plays the saved file again: it goes through the door and takes Zelda to the sanctuary. With the doors not read it stops at story value 1, as before.
 
-A target that fails twice is given up, whether the check failed or the way to it: the way there and the check are one goal. One whose place the game itself marks as had is not: it is left as had (`had all the same` in the log). It is tried again once a new place has been seen, since what was in the way or missing may not be any more.
+A target that fails twice, or a boss six times, is given up, whether the check failed or the way to it: the way there and the check are one goal. One whose place the game itself marks as had is not: it is left as had (`had all the same` in the log). It is tried again once a new place has been seen, since what was in the way or missing may not be any more.
 
 ## Without the game
 

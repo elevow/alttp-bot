@@ -123,6 +123,8 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `sprite_speed_y` | `$7E0D40` | 16 x 1 | Each sprite's speed down, signed, in 16ths of a pixel | `SPR0VY` | yes |
 | `sprite_speed_x` | `$7E0D50` | 16 x 1 | Each sprite's speed right, signed, in 16ths of a pixel | `SPR0VX` | yes |
 | `sprite_step` | `$7E0D80` | 16 x 1 | Which step of its own routine each sprite is on; what a number means differs by kind | `SPR0AI` | yes |
+| `sprite_angle_low` | `$7E0D90` | 16 x 1 | For a fire bar, the low byte of how far round it is | `SPR0MISCA` | no |
+| `sprite_angle_high` | `$7E0DA0` | 16 x 1 | For a fire bar, the high bit of how far round it is: 512 to a turn, 256 straight up | `SPR0MISCB` | no |
 | `sprite_probe` | `$7E0DB0` | 16 x 1 | For a guard's sprite, not 0 if it is a probe the guard sent out to look for Link | `SPR0MISCC` | yes |
 | `sprite_pose` | `$7E0DC0` | 16 x 1 | Which of its drawings each sprite shows; for a guard, 0 to 3 face down, 4 to 6 left, 7 to 10 up and 11 to 13 right | `SPR0ANIM` | yes |
 | `sprite_state` | `$7E0DD0` | 16 x 1 | What each slot is doing. See the SPRITE_ values | `SPR0STATE` | yes |
@@ -142,6 +144,7 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `door_tilemaps` | `$7E19A0` | 16 x 2 | Where each door is: twice its tile number in the room, plus 2000 on the lower layer | `DOOR0ATMAPL` | yes |
 | `door_sides` | `$7E19C0` | 16 x 2 | The wall each door is in: north 0, south 1, west 2, east 3 | `DOOR0ADIR` | yes |
 | `message_choice` | `$7E1CE8` | 1 | In a text box with choices, such as where to start a file loaded after Zelda is in the sanctuary: the choice the cursor is on, from 0. There, 0 is Link's house and 1 the sanctuary | `MSGCHOICE` | no |
+| `pegs` | `$7EC172` | 1 | Which crystal pegs are up, in every room: 0 the blue, 1 the orange | `-` | no |
 | `room_flags` | `$7EF000` | 296 x 2 | One word per room, indexed by room number. See the ROOM_FLAG_ values | `RMFLG000 to RMFLG127` | yes |
 | `overworld_flags` | `$7EF280` | 128 x 1 | One byte per overworld screen. Bits: item taken 40, overlay 20, bomb wall 02 | `OWFLG00 to OWFLG7F` | no |
 | `inventory` | `$7EF340` | 28 x 1 | Every inventory slot in memory order. See ITEMS for each one | `BOW to ARMOR` | yes |

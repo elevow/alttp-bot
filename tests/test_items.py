@@ -175,6 +175,17 @@ def test_the_lamp_lights_a_torch_and_spends_magic() -> None:
     assert reasons[-2:] == ["lighting the torch", "lit the torch"]
 
 
+def test_a_torch_in_a_light_room_is_lit_with_one_press() -> None:
+    """In the Tower of Hera's room of torches the game's count stays 0. Link pressed Y
+    three times at each of the four, the first went out meanwhile, and his magic ran out."""
+    game = ItemGame(ARENA, START)
+    game.dark = False
+    action = LightTorch(game.torch(10, 10))
+    play(game, action)
+    assert action.problem is None and action.lit
+    assert game.torches_lit == 0 and game.uses == ["lamp"]
+
+
 def test_the_lamp_without_magic_or_at_a_lit_torch_is_a_problem() -> None:
     game = ItemGame(ARENA, START, magic=3)
     torch = game.torch(10, 10)

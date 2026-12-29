@@ -367,3 +367,23 @@ def test_an_arrow_across_the_way_is_dodged_on_the_made_up_game() -> None:
         touched[name] = (game_.touched, navigator.outcome is not None)
     assert touched["plain"][0] == 1
     assert touched["wary"] == (0, True)
+
+
+def test_a_fire_bar_is_four_balls_going_round() -> None:
+    """Issue 68: at 256 it points straight up, and the clockwise one turns two of
+    512 parts a frame."""
+    bar = {
+        **sprite(0, 0x7E, X, Y),
+        mm.SPRITE_ANGLE_LOW.at(0): 0,
+        mm.SPRITE_ANGLE_HIGH.at(0): 1,
+    }
+    state = game(bar)
+    tracker = SpriteTracker()
+    tracker.update(state)
+    balls = threats(state, tracker)
+    assert len(balls) == 4
+    boxes = [ball.at(0) for ball in balls]
+    assert [box[0] for box in boxes] == [X + 2] * 4
+    assert [Y + 2 - box[1] for box in boxes] == [16, 32, 48, 64]
+    later = balls[3].at(64 - 4)  # nearly a quarter of a turn on
+    assert later[0] > X + 50 and later[1] > Y - 20

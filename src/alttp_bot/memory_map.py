@@ -475,8 +475,16 @@ SPRITE_SLOTS = 16
 ANCILLA_SLOTS = 10
 
 
-# The first two have only ever been seen holding 0; no savestate reaches a guarded sprite.
-_UNVERIFIED_TABLES = {"sprite_layer", "sprite_z", "sprite_guard", "sprite_harmless"}
+# The angles are a fire bar's, and no savestate has one. The layer and the height have only
+# ever been seen holding 0; no savestate reaches a guarded sprite.
+_UNVERIFIED_TABLES = {
+    "sprite_angle_low",
+    "sprite_angle_high",
+    "sprite_layer",
+    "sprite_z",
+    "sprite_guard",
+    "sprite_harmless",
+}
 
 
 def _sprite(name: str, address: int, symbol: str, meaning: str) -> Entry:
@@ -529,6 +537,15 @@ SPRITE_FACING = _sprite(
     0x7E0DE0,
     "SPR0MISCD",
     "For a guard, an archer or a trooper, the way it faces: 0 right, 1 left, 2 down, 3 up",
+)
+SPRITE_ANGLE_LOW = _sprite(
+    "sprite_angle_low", 0x7E0D90, "SPR0MISCA", "For a fire bar, the low byte of how far round it is"
+)
+SPRITE_ANGLE_HIGH = _sprite(
+    "sprite_angle_high",
+    0x7E0DA0,
+    "SPR0MISCB",
+    "For a fire bar, the high bit of how far round it is: 512 to a turn, 256 straight up",
 )
 SPRITE_STATE = _sprite(
     "sprite_state", 0x7E0DD0, "SPR0STATE", "What each slot is doing. See the SPRITE_ values"
@@ -868,6 +885,13 @@ OBJECT_TILEMAPS = _add(
 )
 TORCH_TIMERS = _add(
     "torch_timers", 0x7E04F0, 1, "TORCHTM0", "Not 0 while a torch Link lit is burning", count=16
+)
+PEGS = _add(
+    "pegs",
+    0x7EC172,
+    1,
+    "-",
+    "Which crystal pegs are up, in every room: 0 the blue, 1 the orange",
 )
 TORCHES_LIT = _add("torches_lit", 0x7E045A, 1, "LIGHT", "How many torches are lit in the room")
 FOLLOWER = _add("follower", 0x7EF3CC, 1, "FOLLOWER", "Who follows Link; 0 for nobody")

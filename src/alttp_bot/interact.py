@@ -17,6 +17,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from alttp_bot import memory_map as mm
+from alttp_bot.combat import stances
 from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import MAX_MAGIC, MAX_RUPEES, Facing, GameState, Screen, Sprite
@@ -403,6 +404,78 @@ class Under:
     def __str__(self) -> str:
         things = ", ".join(self.sprites) if self.sprites else "nothing"
         return f"{things}, on {self.tile.value}"
+
+
+CRYSTAL_SWITCH = 0x1E
+"""The sprite of a crystal switch, which turns the pegs round when it is struck."""
+
+_STRIKE = 40  # frames after a swing for the pegs to have turned round
+_PEGS_MOVE = 24  # frames for them to go up and down once they have
+
+
+class Strike(Action):
+    """Strikes a crystal switch with the sword, to have the pegs of one colour up
+    and the other colour's down. With them so already it is done at once.
+
+    `at` is where the switch is, as its sprite's position.
+    """
+
+    def __init__(self, at: Point, up: str, tries: int = 4) -> None:
+        super().__init__()
+        self.at = at
+        self.up = up
+        self.what = f"the crystal switch at ({at[0]},{at[1]})"
+        self.struck = 0
+        self._tries = tries
+        self._count = 0
+        self._turned = 0
+
+    def _box(self, state: GameState) -> Box | None:
+        for sprite in state.sprites:
+            place = sprite.position
+            near = abs(place.x - self.at[0]) <= 8 and abs(place.y - self.at[1]) <= 8
+            if sprite.kind == CRYSTAL_SWITCH and near:
+                return sprite.box
+        return None
+
+    def _choose(self, reach: Reach, state: GameState) -> Spot | None:
+        box = self._box(state)
+        if box is None:
+            return None
+        layer = state.link.layer
+        found = []
+        for facing in Facing:
+            for spot in stances(facing, box):
+                frames = reach.frames_to(*spot, layer)
+                if frames is not None:
+                    found.append(Spot(spot, reach.nav._layer(layer), facing, frames))
+                    break
+        return min(found, key=lambda spot: spot.frames) if found else None
+
+    def _act(self, state: GameState, grid: TileGrid | None) -> Button:
+        if state.orange_up == (self.up == "orange"):
+            self._turned += 1
+            if self.struck and self._turned < _PEGS_MOVE:
+                self.reason = "waiting for the pegs to move"
+                return Button.NONE
+            self.reread = bool(self.struck)
+            return self._finish(state, f"the {self.up} pegs are up")
+        if self._count == 0:
+            if "sword" not in state.inventory.owned:
+                return self._fail("Link has no sword to strike the crystal switch with")
+            walking = self._arrive(state, grid)
+            if walking is not None or self.done:
+                return walking or Button.NONE
+            if self.struck >= self._tries:
+                return self._fail(f"{self.what} did not turn the pegs")
+            self.struck += 1
+        self._count += 1
+        self.reason = f"striking {self.what}"
+        if self._count <= 2:
+            return Button.B
+        if self._count >= _STRIKE:
+            self._count, self._spot = 0, None  # knocked aside, say: go to it afresh
+        return Button.NONE
 
 
 class Lift(Action):

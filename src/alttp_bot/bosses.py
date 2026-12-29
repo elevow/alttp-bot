@@ -1,4 +1,5 @@
-"""Beating the bosses. The first is the Eastern Palace's, the Armos Knights (issue 30).
+"""Beating the bosses: the Eastern Palace's, the Armos Knights (issue 30), and the
+Tower of Hera's, Moldorm (issue 68). `Moldorm` has its own notes below.
 
 `ArmosKnights` is an action like a fight: `do` steps the game until the
 knights are dead, or Link is.
@@ -32,17 +33,19 @@ used. Arrows are never bought: those in the quiver are all there is.
 """
 
 import math
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, replace
 
-from alttp_bot.combat import BODY, Fighter, overlap
+from alttp_bot.catalogue import HITBOXES
+from alttp_bot.combat import BODY, SWING_FRAMES, Fighter, gap, overlap, stances, swing_box
 from alttp_bot.emulator import Button
 from alttp_bot.gamestate import Facing, GameState, Screen, Sprite
 from alttp_bot.interact import Action
 from alttp_bot.items import ARROW, Equip, cannot_use
+from alttp_bot.movement import BUTTON, VECTOR
 from alttp_bot.pathfinding import plain_grid
 from alttp_bot.tactics import Weapon, swordsman
-from alttp_bot.tiles import TileGrid
+from alttp_bot.tiles import Terrain, TileGrid
 
 type Box = tuple[int, int, int, int]
 type Point = tuple[int, int]
@@ -629,10 +632,475 @@ class ArmosKnights(Action):
         return min(clear, key=worth) if clear else None
 
 
+# --- Moldorm ---
+
+MOLDORM = 0x09
+"""The sprite of the Tower of Hera's boss."""
+
+_TAIL_BACK = 0x30  # steps of its path the tail is behind the head (`SpriteDraw_Moldorm_Tail`)
+_TAIL_SHAPE, _HEAD_SHAPE = 0x00, 0x09
+"""The hitbox shapes the game gives its tail and its head (`Moldorm_HandleTail`)."""
+_HURRIED = 3
+"""Below this health it goes half as fast again, and its tail follows two steps a frame."""
+_FLINCH = 64
+"""Frames after it moves again from a hit that its tail cannot be hurt."""
+_WAYS = [
+    (24, 0), (22, 9), (17, 17), (9, 22), (0, 24), (-9, 22), (-17, 17), (-22, 9),
+    (-24, 0), (-22, -9), (-17, -17), (-9, -22), (0, -24), (9, -22), (17, -17), (22, -9),
+]  # fmt: skip
+"""How far it goes, right and down, in sixteenths of a pixel a frame, by its `heading`."""
+_STRAIGHT_ON, _TURNING, _LUNGING = 0, 1, 2
+"""The steps of its routine (`Sprite.step`): straight on; turning a sixteenth every four
+frames; and turning at Link until it points at him, which it does every third time."""
+_FEELERS = {(1, 0): (14, 13), (-1, 0): (2, 13), (0, -1): (8, 6), (0, 1): (8, 20)}
+"""The points of its head that turn it back when they are off the floor, by the way it is
+going. Fitted to 200 bounces: these foretell 96 in 100."""
+_FORESEEN = 48  # frames ahead its head is worked out
+_EVERY = 2  # frames between the moments of those that are looked at
+_REPLAN = 3  # frames Link keeps to a way before looking again
+_SWORD_CLEAR = 4  # pixels a swing keeps from its head: meeting it throws Link a long way
+_THROWN = 64  # pixels its head throws Link
+_TURN = 2  # frames to turn on the spot
+_BITE = 6  # frames from the press of B until the blade is right out
+
+
+def _shaped(shape: int, spot: tuple[float, float]) -> Box:
+    dx, dy, width, height = HITBOXES[shape]
+    return round(spot[0]) + dx, round(spot[1]) + dy, width, height
+
+
+def _walks() -> tuple[tuple[Button, float, float], ...]:
+    """Every way Link can walk, or not, with the pixels a frame it takes him each way."""
+    ways: list[tuple[Button, float, float]] = [(Button.NONE, 0.0, 0.0)]
+    for across, dx in ((Button.NONE, 0), (Button.LEFT, -1), (Button.RIGHT, 1)):
+        for along, dy in ((Button.NONE, 0), (Button.UP, -1), (Button.DOWN, 1)):
+            if dx or dy:
+                pace = 1.0625 if dx and dy else 1.5
+                ways.append((across | along, dx * pace, dy * pace))
+    return tuple(ways)
+
+
+_DOORSTEP = (3832, 328)  # where Link has just come up onto its floor, from the south
+_ROOM_TO_LAND = 24  # pixels round there that its head is to keep off as he comes up
+_WAIT_OUT = 600  # frames to wait for that, below
+
+
+class Moldorm(Action):
+    """Beats Moldorm with the sword, on its tail, which is all of it that can be hurt.
+
+    Its body does nothing to Link: only its head hurts him, and throws him 60
+    pixels, off the floor if he is near the edge or the hole in the middle. A
+    swing that meets the head throws him too.
+
+    The tail goes exactly where the head went 48 steps before (the game keeps its
+    path and draws the tail from it), so where it will be is known. The head
+    follows a routine that is known but for the lengths and the sides of its
+    turns, so it is worked out ahead for each way it may turn (`courses`). Link
+    tries every way he can walk against those: first one way, then another
+    (`_walk`), and takes the one that keeps him clear of the head in all of them
+    and brings him soonest to where the blade will meet the tail.
+
+    `report` says what it took. `problem` is None once it is dead.
+    """
+
+    timeout = 15000
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.hits = 0
+        self.swings = 0
+        self.lost = 0
+        """Health lost, in eighths of a heart."""
+        self._path: dict[int, Point] = {}
+        """Where its head has been, by the step it was there on."""
+        self._step = 0
+        self._shaken = -_FLINCH
+        """The last frame on which it was shaken from a hit."""
+        self._health: int | None = None
+        self._its_health: int | None = None
+        self._last: Sprite | None = None
+        self._sense = 0
+        """Which way it is turning, 1 or -1. 0 if it has not been seen."""
+        self._lunged: int | None = None
+        """How many times it has set off straight since it last lunged, if one was seen."""
+        self._quiet = 0
+        self._busy = 0
+        self._plan: tuple[int, Button] = (0, Button.NONE)
+        self._ground: dict[Point, bool] = {}
+        self._ground_of: TileGrid | None = None
+        self._waited = 0
+
+    @property
+    def report(self) -> dict[str, object]:
+        """What the fight took, for a log."""
+        return {
+            "hits": self.hits,
+            "swings": self.swings,
+            "lost": self.lost,
+        }
+
+    # --- where it will be ---
+
+    def _look(self, boss: Sprite) -> None:
+        """Note where its head is, which way it turns, and what a hit did."""
+        pace = 2 if boss.health < _HURRIED else 1
+        self._step += pace
+        self._path[self._step] = (boss.position.x, boss.position.y)
+        self._path.pop(self._step - 2 * _TAIL_BACK, None)
+        self._path.pop(self._step - 2 * _TAIL_BACK - 1, None)
+        if self._its_health is not None and boss.health < self._its_health:
+            self.hits += 1
+        self._its_health = boss.health
+        if boss.recoil:
+            self._shaken = self.frames
+        last, self._last = self._last, boss
+        if last is None:
+            return
+        if boss.step != last.step:
+            if boss.step == _TURNING:
+                self._sense = 0
+                if self._lunged is not None:
+                    self._lunged += 1
+            elif boss.step == _LUNGING:
+                self._lunged = 0
+        turned = (boss.heading - last.heading) % 16
+        if boss.step == _TURNING and turned in (1, 15):
+            self._sense = 1 if turned == 1 else -1
+
+    def tail(self, boss: Sprite, ahead: int) -> Box | None:
+        """Its tail's hitbox so many frames on, if its head has been watched for long enough."""
+        pace = 2 if boss.health < _HURRIED else 1
+        spot = self._path.get(self._step - _TAIL_BACK + (ahead - 1) * pace)
+        return None if spot is None else _shaped(_TAIL_SHAPE, spot)
+
+    def courses(self, boss: Sprite, grid: TileGrid, link: Point) -> list[list[Box]]:
+        """Its head's hitbox on each of the frames to come, for each way it may go."""
+        after = self._after_straight()
+        ends = boss.step == _STRAIGHT_ON and boss.timer < _FORESEEN
+        senses = (1, -1)
+        if boss.step == _TURNING:
+            return [
+                self._course(boss, grid, link, sense, _TURNING)
+                for sense in ((self._sense,) if self._sense else senses)
+            ]
+        if not ends:
+            return [self._course(boss, grid, link, 0, _TURNING)]
+        found = []
+        if _TURNING in after:
+            found += [self._course(boss, grid, link, sense, _TURNING) for sense in senses]
+        if _LUNGING in after:
+            found.append(self._course(boss, grid, link, 0, _LUNGING))
+        return found
+
+    def _after_straight(self) -> tuple[int, ...]:
+        """What it may do when it is done going straight: it lunges every third time."""
+        if self._lunged is None:
+            return (_TURNING, _LUNGING)
+        return (_LUNGING,) if self._lunged % 3 == 2 else (_TURNING,)
+
+    def _course(
+        self, boss: Sprite, grid: TileGrid, link: Point, sense: int, after: int
+    ) -> list[Box]:
+        x, y = float(boss.position.x), float(boss.position.y)
+        heading, step, timer = boss.heading & 15, boss.step, boss.timer
+        layer = min(boss.layer, 1)
+        fast = 1.5 if boss.health < _HURRIED else 1.0
+        still = 4 * boss.recoil
+        course = []
+        for ahead in range(1, _FORESEEN + _BITE + 1):
+            if ahead > still:
+                dx, dy = _WAYS[heading]
+                x += dx * fast / 16
+                y += dy * fast / 16
+                if self._turned_back(grid, x, y, dx, dy, layer):
+                    heading = (heading + 8) % 16
+                timer = max(timer - 1, 0)
+                if step == _STRAIGHT_ON:
+                    if not timer:
+                        step, timer = after, 48
+                elif step == _TURNING:
+                    if not timer:
+                        step, timer = _STRAIGHT_ON, 64
+                    elif timer % 4 == 0:
+                        heading = (heading + sense) % 16
+                elif ahead % 4 == 0:
+                    aim = math.atan2(link[1] - y, link[0] - x)
+                    off = (round(aim * 8 / math.pi) - heading) % 16
+                    if off == 0:
+                        step, timer = _STRAIGHT_ON, 48
+                    else:
+                        heading = (heading + (1 if off < 8 else -1)) % 16
+            course.append(_shaped(_HEAD_SHAPE, (x, y)))
+        return course
+
+    def _turned_back(
+        self, grid: TileGrid, x: float, y: float, dx: int, dy: int, layer: int
+    ) -> bool:
+        for way, (px, py) in _FEELERS.items():
+            if (way[0] * dx > 0 or way[1] * dy > 0) and grid.terrain_at(
+                round(x) + px, round(y) + py, layer
+            ) is not Terrain.FLOOR:
+                return True
+        return False
+
+    # --- the frame ---
+
+    def update(self, state: GameState, grid: TileGrid | None) -> Button:
+        self.reread = False
+        if self.done:
+            return Button.NONE
+        self.frames += 1
+        if self._before is None:
+            self._before = state
+        link = state.link
+        if self._health is not None and link.health < self._health:
+            self.lost += self._health - link.health
+        self._health = link.health
+        if state.screen in (Screen.DYING, Screen.GAME_OVER):
+            return self._fail("Link died", state)
+        if state.location != self._before.location:
+            return self._fail("Link was thrown off the edge", state)
+        if self.frames > self.timeout:
+            return self._fail(f"Moldorm was still fighting after {self.timeout} frames", state)
+        boss = next((sprite for sprite in state.sprites if sprite.kind == MOLDORM), None)
+        if boss is None:
+            self._quiet += 1
+            self.reason = "making sure Moldorm is gone"
+            if self._quiet >= _QUIET and state.can_act:
+                return self._finish(state, "Moldorm is beaten")
+            return Button.NONE
+        self._quiet = 0
+        self._look(boss)
+        if not boss.alive or boss.health == 0:
+            self.reason = "watching Moldorm break up"
+            return Button.NONE
+        if self._busy:
+            self._busy -= 1
+        if grid is None or state.screen is not Screen.PLAY or not state.can_act:
+            self._plan = (0, Button.NONE)
+            self.reason = "waiting for the game"
+            return Button.NONE
+        if self._busy or link.swinging:
+            self._plan = (0, Button.NONE)
+            self.reason = "swinging"
+            return Button.NONE
+        if link.y > _DOORSTEP[1]:
+            return self._enter(state, grid, boss)
+        return self._fight(state, grid, boss)
+
+    def _enter(self, state: GameState, grid: TileGrid, boss: Sprite) -> Button:
+        """Up onto its floor from the passage below, when its head is not about to be there."""
+        link = state.link
+        if link.y > _DOORSTEP[1] + 40 and self._waited < _WAIT_OUT:
+            step = grown(body_at(*_DOORSTEP), _ROOM_TO_LAND)
+            courses = self.courses(boss, grid, (link.x, link.y))
+            if any(overlap(step, head) for course in courses for head in course):
+                self._waited += 1
+                self.reason = "waiting for its head to go by the way in"
+                return Button.NONE
+        self.reason = "going up onto its floor"
+        off = link.x - _DOORSTEP[0]
+        if abs(off) > 2:
+            return Button.LEFT if off > 0 else Button.RIGHT
+        return Button.UP
+
+    def _fight(self, state: GameState, grid: TileGrid, boss: Sprite) -> Button:
+        link = state.link
+        here = (link.x, link.y)
+        courses = self.courses(boss, grid, here)
+        if self._bites(boss, courses, link.facing, *here, 0):
+            self._busy = SWING_FRAMES
+            self.swings += 1
+            self.reason = "swinging at its tail"
+            return Button.B
+        for facing in Facing:
+            dx, dy = VECTOR[facing]
+            if facing is not link.facing and self._bites(
+                boss, courses, facing, link.x + dx, link.y + dy, _TURN
+            ):
+                self.reason = f"turning {facing.name.lower()} to its tail"
+                self._plan = (0, Button.NONE)
+                return BUTTON[facing]
+        left, buttons = self._plan
+        if left <= 0:
+            buttons = self._walk(here, grid, min(link.layer, 1), boss, courses)
+            left = _REPLAN
+        self._plan = (left - 1, buttons)
+        return buttons
+
+    def _hurts(self, boss: Sprite, frames: int) -> bool:
+        """Whether its tail can be hurt so many frames on."""
+        if boss.recoil:
+            return frames > 4 * boss.recoil + _FLINCH
+        return self.frames + frames > self._shaken + _FLINCH
+
+    def _bites(
+        self,
+        boss: Sprite,
+        courses: list[list[Box]],
+        facing: Facing,
+        x: int,
+        y: int,
+        wait: int,
+    ) -> bool:
+        """Whether a swing begun so many frames on from a position would meet its tail,
+        and neither the blade nor Link its head."""
+        meets = False
+        for frame in range(SWING_FRAMES + 4):
+            ahead = frame + 1 + wait
+            heads = [course[ahead - 1] for course in courses]
+            if any(overlap(grown(body_at(x, y), 1), head) for head in heads):
+                return False
+            blade = swing_box(facing, x, y, frame)
+            if blade is None or meets:
+                continue
+            tail = self.tail(boss, ahead)
+            if any(overlap(grown(blade, _SWORD_CLEAR), head) for head in heads):
+                return False
+            if tail is not None and self._hurts(boss, ahead) and overlap(blade, tail):
+                meets = True
+        return meets
+
+    # --- the walk ---
+
+    def _floor(self, grid: TileGrid, x: float, y: float, layer: int) -> bool:
+        """Whether Link stands wholly on the floor at a position."""
+        if self._ground_of is not grid:
+            self._ground_of, self._ground = grid, {}
+        spot = (round(x), round(y))
+        known = self._ground.get(spot)
+        if known is None:
+            known = all(
+                grid.terrain_at(spot[0] + across, spot[1] + down, layer) is Terrain.FLOOR
+                for across in (0, 8, 15)
+                for down in (8, 16, 23)
+            )
+            self._ground[spot] = known
+        return known
+
+    def _walk(
+        self, here: Point, grid: TileGrid, layer: int, boss: Sprite, courses: list[list[Box]]
+    ) -> Button:
+        """The way to walk now: the start of the best of every walk one way and then another."""
+
+        def floor(x: float, y: float) -> bool:
+            return self._floor(grid, x, y, layer)
+
+        goals = {}
+        ready = set()
+        for ahead in _MOMENTS:
+            tail = self.tail(boss, ahead + _BITE)
+            if tail is not None:
+                goals[ahead] = [stances(facing, tail)[0] for facing in Facing]
+            if self._hurts(boss, ahead + _BITE):
+                ready.add(ahead)
+        outlook = _Outlook(courses, goals, ready, floor)
+        best = (math.inf, 0.0, Button.NONE)
+        for first in _WALKS:
+            walked = _Walked(here)
+            for ahead in _MOMENTS:
+                outlook.go(walked, first, ahead)
+                if ahead not in _BRANCHES:
+                    continue
+                for then in _WALKS:
+                    if then is not first:
+                        other = replace(walked)
+                        for later in range(ahead + _EVERY, _FORESEEN + 1, _EVERY):
+                            outlook.go(other, then, later)
+                        best = min(best, (other.cost, other.danger, first[0]), key=lambda it: it[0])
+            best = min(best, (walked.cost, walked.danger, first[0]), key=lambda it: it[0])
+        self.reason = "keeping clear of its head" if best[1] > 5 else "going for its tail"
+        return best[2]
+
+
+_WALKS = _walks()
+_MOMENTS = range(_EVERY, _FORESEEN + 1, _EVERY)
+_BRANCHES = (6, 14, 26)  # frames after which a walk may go another way
+_NEAR_HEAD = 14  # pixels from its head at which it begins to matter
+
+
+@dataclass
+class _Walked:
+    """A walk Link might take, as far as it has been followed."""
+
+    spot: tuple[float, float]
+    danger: float = 0.0
+    """What its head's coming near him costs."""
+    reach: float = 200.0
+    """How far off the tail he is at best, in pixels and in time."""
+
+    @property
+    def cost(self) -> float:
+        return self.danger + self.reach
+
+
+@dataclass(frozen=True)
+class _Outlook:
+    """What is known of the frames ahead, to follow a walk against."""
+
+    courses: list[list[Box]]
+    """Its head on each frame, for each way it may go."""
+    goals: dict[int, list[Point]]
+    """Where to stand on a frame to swing at its tail."""
+    ready: set[int]
+    """The frames on which its tail could be hurt."""
+    floor: Callable[[float, float], bool]
+
+    def go(self, walked: _Walked, way: tuple[Button, float, float], ahead: int) -> None:
+        """Follow a walk to the next moment."""
+        walked.spot = self._move(walked.spot, way)
+        x, y = walked.spot
+        walked.danger += self._danger(x, y, ahead)
+        if ahead not in self.goals:
+            return
+        far = min(max(abs(x - gx), abs(y - gy)) for gx, gy in self.goals[ahead])
+        if ahead in self.ready:
+            walked.reach = min(walked.reach, far + 0.4 * ahead)
+        elif ahead == _FORESEEN:
+            walked.reach = min(walked.reach, far + 40)
+
+    def _move(
+        self, spot: tuple[float, float], way: tuple[Button, float, float]
+    ) -> tuple[float, float]:
+        """Where a moment's walk takes him: along the edge, not over it."""
+        x, y = spot[0] + way[1] * _EVERY, spot[1] + way[2] * _EVERY
+        if self.floor(x, y) or not self.floor(*spot):
+            return x, y
+        if way[1] and self.floor(x, spot[1]):
+            return x, spot[1]
+        if way[2] and self.floor(spot[0], y):
+            return spot[0], y
+        return spot
+
+    def _danger(self, x: float, y: float, ahead: int) -> float:
+        """What being there then costs, for its head: most where it would throw him off."""
+        danger = 0.0
+        body = body_at(x, y)
+        for course in self.courses:
+            head = course[ahead - 1]
+            apart = gap(body, head)
+            if apart >= _NEAR_HEAD:
+                continue
+            if apart > 2:
+                danger += (_NEAR_HEAD - apart) * 0.4
+                continue
+            dx, dy = x + 8 - head[0] - head[2] / 2, y + 16 - head[1] - head[3] / 2
+            size = max(math.hypot(dx, dy), 1.0)
+            lands = all(
+                self.floor(x + dx / size * far, y + dy / size * far)
+                for far in (_THROWN // 2, _THROWN)
+            )
+            danger += (150.0 if lands else 400.0) - 2 * ahead
+        danger /= len(self.courses)
+        return danger if self.floor(x, y) else danger + 100
+
+
 ARMOS_ROOM = 0xC8
 """The Eastern Palace boss's room."""
+MOLDORM_ROOM = 0x07
+"""The Tower of Hera boss's room, at its top."""
 
-BOSSES = {ARMOS_ROOM: ArmosKnights}
+BOSSES: dict[int, type[Action]] = {ARMOS_ROOM: ArmosKnights, MOLDORM_ROOM: Moldorm}
 """The fight for each boss's room, by the room's number."""
 
 

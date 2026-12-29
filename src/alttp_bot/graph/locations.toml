@@ -1873,29 +1873,37 @@ room = 0xAC
 flag = ["room", 0xAC, 0x800]
 address = 0x180156
 
-# --- Tower Of Hera ---
+# --- Tower of Hera ---
 
 [[locations]]
 name = "Tower of Hera - Big Key Chest"
-area = "Tower Of Hera"
+area = "Tower of Hera"
 kind = "chest"
+region = "hera_torches"
 room = 0x87
 chest = 0
+# The chest shows once all four torches burn.
+first = [{fight = [], within = [3840, 4352, 256, 256], every = false}, {light = [0, 1, 3, 2]}]
 flag = ["room", 0x87, 0x10]
 address = 0xE9E6
 
 [[locations]]
 name = "Tower of Hera - Basement Cage"
-area = "Tower Of Hera"
+area = "Tower of Hera"
 kind = "standing"
+region = "hera_cage"
 room = 0x87
+# The cage is of orange pegs.
+stands = [3712, 4512]
+first = [{strike = [3648, 4432], up = "blue"}]
 flag = ["room", 0x87, 0x400]
 address = 0x180162
 
 [[locations]]
 name = "Tower of Hera - Map Chest"
-area = "Tower Of Hera"
+area = "Tower of Hera"
 kind = "chest"
+region = "hera_lobby_north"
 room = 0x77
 chest = 0
 flag = ["room", 0x77, 0x10]
@@ -1903,8 +1911,9 @@ address = 0xE9AD
 
 [[locations]]
 name = "Tower of Hera - Compass Chest"
-area = "Tower Of Hera"
+area = "Tower of Hera"
 kind = "chest"
+region = "hera_third"
 room = 0x27
 chest = 1
 flag = ["room", 0x27, 0x20]
@@ -1912,8 +1921,9 @@ address = 0xE9FB
 
 [[locations]]
 name = "Tower of Hera - Big Chest"
-area = "Tower Of Hera"
+area = "Tower of Hera"
 kind = "big_chest"
+region = "hera_big_chest"
 room = 0x27
 chest = 0
 flag = ["room", 0x27, 0x10]
@@ -1921,8 +1931,9 @@ address = 0xE9F8
 
 [[locations]]
 name = "Tower of Hera - Boss"
-area = "Tower Of Hera"
+area = "Tower of Hera"
 kind = "boss"
+region = "hera_boss"
 room = 7
 flag = ["room", 7, 0x800]
 address = 0x180152
