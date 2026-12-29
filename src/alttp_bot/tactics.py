@@ -161,6 +161,14 @@ TACTICS: tuple[Tactic, ...] = (
         "path to the Eastern Palace stand where Link has to pass.",
     ),
     Tactic(
+        "leever",
+        (0x71,),
+        _SWORD,
+        Angle.ANY,
+        "Two hits. Left alone, those round the Desert Palace's map chest cost four "
+        "hearts on the way to it, and fought, one.",
+    ),
+    Tactic(
         "buzzblob",
         (0x0D,),
         _BOW,

@@ -779,6 +779,12 @@ name = "the ledge above the Desert Palace's door"
 place = "overworld 30"
 anchor = [136, 3243]
 
+# Shut in by four rocks each time the area is loaded: the prize puts Link here too.
+[regions.desert_back_step]
+name = "the Desert Palace's back door"
+place = "overworld 30"
+anchor = [296, 3144]
+
 [regions.desert_hall]
 name = "the Desert Palace's entrance hall"
 place = "room 0084"
@@ -3355,17 +3361,33 @@ checked = false
 
 [[edges]]
 from = "desert_ledge"
+to = "desert_back_step"
+by = "walk"
+first = [{ lift = [288, 3168] }]
+needs = ["gloves"]
+frames = 400
+checked = false
+
+[[edges]]
+from = "desert_back_step"
+to = "desert_ledge"
+by = "walk"
+first = [{ lift = [288, 3168] }]
+needs = ["gloves"]
+frames = 400
+checked = false
+
+[[edges]]
+from = "desert_back_step"
 to = "desert_back"
 by = "entrance"
 at = [288, 3120]
-first = [{ lift = [288, 3168] }]
-needs = ["gloves"]
-frames = 500
+frames = 100
 checked = false
 
 [[edges]]
 from = "desert_back"
-to = "desert_ledge"
+to = "desert_back_step"
 by = "door"
 slot = 2
 frames = 150
