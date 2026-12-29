@@ -368,6 +368,10 @@ class OpenChest(Action):
         if self._busy:
             self.reason = "waiting for the chest to finish"
             if self._let_go(state):
+                if self.chest.slot <= 4 and not self._is_open(state):
+                    # A blow stopped him from acting, not the chest: go back to it.
+                    self._busy, self._pressed, self._navigator = False, 0, None
+                    return Button.NONE
                 self.opened = True
                 self.reread = True
                 return self._finish(state, f"opened {self.what}")

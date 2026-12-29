@@ -279,6 +279,8 @@ kind = "chest"
 region = "desert_map"
 room = 0x74
 chest = 0
+# The chest shows once Link stands on the switch under the pot behind it.
+first = [{lift = [2296, 3664]}, {push = [2296, 3680], to = "up", far = 24}]
 flag = ["room", 0x74, 0x10]
 address = 0xE9B6
 
