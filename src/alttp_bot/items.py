@@ -30,6 +30,7 @@ from alttp_bot.tiles import TILE, Terrain, TileGrid, terrain
 BOOMERANG, BOMB, ARROW = 0x05, 0x07, 0x09  # the ancillae the items make
 DUG_UP = 0x36  # what the shovel brings up in the haunted grove, whatever it is on a seed
 LAMP_MAGIC = 4  # what lighting costs, of 128
+ROD_MAGIC = 16  # what a shot of the fire rod costs
 MEDALLION_MAGIC = 32
 SHOVEL = 1  # what the menu's flute place holds when it is the shovel
 
@@ -94,6 +95,7 @@ def _no_shovel(state: GameState) -> str | None:
 
 
 register(Item("lamp", _no_magic))
+register(Item("fire_rod", _low_magic(ROD_MAGIC, "fire rod")))
 register(Item("boomerang"))
 register(Item("bow", _no_arrows))
 register(Item("flute", _no_shovel))  # one place in the menu: the shovel, or else the flute
@@ -232,7 +234,8 @@ _LIGHT = 40  # frames after Y for a torch to count as lit
 
 
 class LightTorch(Use):
-    """Lights a torch with the lamp: stands against it facing it and presses Y.
+    """Lights a torch with the lamp, or without one the fire rod: stands against it
+    facing it and presses Y.
 
     `lit` says whether it burns, by its own timer or, in a dark room, the room's
     count of burning torches. A torch lit by Link burns for a while and goes out.
@@ -249,6 +252,12 @@ class LightTorch(Use):
         self._tries = tries
         self._tried = 0
         self._burning: int | None = None
+
+    def _act(self, state: GameState, grid: TileGrid | None) -> Button:
+        if not self._checked and cannot_use(state, "lamp") and not cannot_use(state, "fire_rod"):
+            self.item = "fire_rod"
+            self._equip = Equip(self.item)
+        return super()._act(state, grid)
 
     def _choose(self, reach: Reach, state: GameState) -> Spot | None:
         return _sides(self.torch.box, reach, self.torch.layer)
