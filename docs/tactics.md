@@ -105,6 +105,7 @@ This is how the cave on the lake's south shore is fought (issue 45). Its four mi
 ## Where it is used
 
 - [`Careful`](survival.md#fight-or-go-round), which takes Link through exits on a journey, now fights any enemy the table gives the sword for when one stands in the only way, and does it with a `swordsman`. Before, it knew three kinds of guard.
+- **Some are walked past.** A leever (`PASSED_BY`) that is only near is not fought while Link walks somewhere: over a round trip through the Desert Palace's sand he lost at most a heart and a half walking on and four to seven hearts fighting. Where he stands and does something, as at a chest, it is fought. A green eyegore (`LONG_FIGHTS`) is never fought for being near. Either is fought in the only way.
 - The bow is not used on a journey yet. A buzzblob or a red eyegore in the only way is waited out, as before.
 
 ## Scenarios

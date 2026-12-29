@@ -1,5 +1,6 @@
 """Beating the bosses: the Eastern Palace's, the Armos Knights (issue 30), and the
-Tower of Hera's, Moldorm (issue 68). `Moldorm` has its own notes below.
+Tower of Hera's, Moldorm (issue 68), and the Desert Palace's, the Lanmolas (issue 67).
+`Moldorm` and `Lanmolas` have their own notes below.
 
 `ArmosKnights` is an action like a fight: `do` steps the game until the
 knights are dead, or Link is.

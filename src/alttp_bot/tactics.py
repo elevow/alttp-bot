@@ -186,8 +186,8 @@ near, and fights it when it is in the only way: the green eyegore, at 25 swings.
 the leevers about it in the Desert Palace, fights with it cost him his life."""
 PASSED_BY = frozenset({0x71})
 """Enemies not fought for being close while Link walks somewhere: the leever, which he
-is past before it is up. Over four walks through the Desert Palace's sand he lost half
-a heart to them walking on, and three to five hearts fighting each that came near."""
+is past before it is up. Over a round trip through the Desert Palace's sand he lost at
+most a heart and a half walking on, and four to seven fighting each that came near."""
 WOKEN_BY_TOUCH = frozenset({0x51})
 """Enemies that stand still, and cannot be hurt, until Link walks into them: the
 armos statue. Woken, about 25 frames later, it hops after him and can be hit. Never
