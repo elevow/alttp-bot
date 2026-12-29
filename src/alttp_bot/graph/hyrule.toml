@@ -901,6 +901,12 @@ anchor = [1904, 2800]
 dungeon = 6
 vanilla = ["small_key"]  # under a pot
 
+# Behind a row of four pots, which stand again each time Link comes back.
+[regions.desert_back_north]
+name = "the way north out of the Desert Palace's back room of pots"
+place = "room 0053"
+anchor = [1912, 2680]
+
 [regions.desert_far_tiles]
 name = "the Desert Palace's second room of flying tiles"
 place = "room 0043"
@@ -3428,6 +3434,22 @@ checked = false
 
 [[edges]]
 from = "desert_back_pots"
+to = "desert_back_north"
+by = "walk"
+first = [{ lift = [1936, 2736] }]
+frames = 300
+checked = false
+
+[[edges]]
+from = "desert_back_north"
+to = "desert_back_pots"
+by = "walk"
+first = [{ lift = [1936, 2736] }]
+frames = 300
+checked = false
+
+[[edges]]
+from = "desert_back_north"
 to = "desert_far_tiles"
 by = "door"
 slot = 2
@@ -3438,7 +3460,7 @@ checked = false
 
 [[edges]]
 from = "desert_far_tiles"
-to = "desert_back_pots"
+to = "desert_back_north"
 by = "door"
 slot = 2
 frames = 300
