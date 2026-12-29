@@ -10,6 +10,7 @@ from alttp_bot.bosses import (
     ArmosKnights,
     Knight,
     Lanmolas,
+    _Worm,
     boss_for,
     clear_of,
     column_shot,
@@ -168,8 +169,8 @@ def test_a_worm_under_the_ground_is_nowhere_and_a_mound_shows_when_it_comes_out(
 
 def test_a_worm_in_the_air_goes_on_and_dives_back_in() -> None:
     fight = Lanmolas()
-    falling = lanmola(3, z=6, speed=(1, 0))
-    course = fight.course(falling)
+    fight._worms[0] = _Worm(3, rise=-21)  # on its way down as fast as it goes
+    course = fight.course(lanmola(3, z=12, speed=(1, 0)))
     assert course[0] is not None and course[-1] is None
     boxes = [box for box in course if box is not None]
     assert boxes[-1][0] > boxes[0][0]

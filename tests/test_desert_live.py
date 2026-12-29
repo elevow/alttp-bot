@@ -4,9 +4,9 @@
 On seed 6v1abk3dv7 the logic opens the whole palace. Link plays the escape and walks
 to the palace's door. What the seed gives by then, in places the bot can have without
 the palace, is written into memory (test only): the glove, the boots, the Book of
-Mudora, the fire rod and six hearts. The seed gives two better mails and a second
-sword too, which are left out: the runs are to be won without them. All from the door
-on is played by the collect loop, with no route written down for it.
+Mudora, the fire rod and six hearts. The seed gives a second sword, a fairy in a
+bottle and a second mail too, which are left out: the runs are to be won without them.
+All from the door on is played by the collect loop, with no route written down for it.
 """
 
 from collections.abc import Callable
@@ -65,7 +65,8 @@ def test_the_loop_clears_the_desert_palace_8_times_in_10(
     tmp_path: Path,
 ) -> None:
     """From before the door the loop takes all six places, the palace's keys in their
-    turn and the Lanmolas among them, and the prize, which puts Link outside."""
+    turn and the Lanmolas among them, and the prize. It may end in the east, whose
+    places it can have after the boss."""
     seed = DESERT_SEED
     assert seed is not None
     emulator, kit = escaped(seed), _kit(seed)
@@ -93,7 +94,7 @@ def test_the_loop_clears_the_desert_palace_8_times_in_10(
             for name, got in work.progress.seen.items()
             if name in placement and ITEM_IDS[got] not in ids_of(placement[name])
         ]
-        fine = executor.problem is None and not left and not wrong and not after.location.indoors
+        fine = executor.problem is None and not left and not wrong and after.inventory.pendants > 0
         given_up = [
             f"{event['target']}: {event['problem']}"
             for event in work.trace.take_events()

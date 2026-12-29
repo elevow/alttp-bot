@@ -59,7 +59,7 @@ LISTED = {
     "crab": (0x58,),
     "mini moldorm": (0x18,),
     "armos statue": (0x51,),
-        "leever": (0x71,),
+    "leever": (0x71,),
     "buzzblob": (0x0D,),
 }
 

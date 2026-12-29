@@ -1508,6 +1508,8 @@ _ALERT = 4  # frames between looks at whether there is something to fight: guard
 _BLOCKING = 16  # frames between looks at whether an enemy stands in the only way: a whole _ALERT
 _NEAR = 28  # pixels: an enemy this close is fought before anything else is gone on with
 _LEASH = 72  # pixels: one fought for being close is let go once this far from where it began
+FLYING_TILE, BEAMOS = 0x94, 0x61
+_BEAM_REACH = 200  # pixels off that a beamos is still shooting at him
 _NEARLY = 600  # frames to go that are not worth quitting over, however low Link is
 _ROUNDABOUT = 3000  # frames longer that the way from a start may be than the way on
 _REST = (60, 300)  # frames before the same interrupt may take over again: it worked, it did not
@@ -1606,7 +1608,7 @@ class Mend(Interrupt):
         state = look.state
         if look.place != self._spent:
             self._spent = None
-        if not low(state.link) or look.place == self._spent:
+        if not low(state.link) or look.place == self._spent or self.under_fire(state):
             return None
         self._frames += 1
         if self._frames % _THINK != 1:
@@ -1616,6 +1618,20 @@ class Mend(Interrupt):
             return None  # not from here: the pots may be on the room's other floor
         self._spent = look.place  # one go at a place: what is left after it did not help
         return "get health back", Forage(forager, look.room)
+
+    @staticmethod
+    def under_fire(state: GameState) -> bool:
+        """Whether something shoots at Link here: the floor's tiles, or a beamos near.
+        Lifting pots under that costs more than they give: he goes on, out of it."""
+        x, y = state.link.x, state.link.y
+        return any(
+            sprite.kind == FLYING_TILE
+            or (
+                sprite.kind == BEAMOS
+                and max(abs(sprite.centre.x - x), abs(sprite.centre.y - y)) < _BEAM_REACH
+            )
+            for sprite in state.enemies
+        )
 
 
 class Rest(Interrupt):

@@ -641,7 +641,8 @@ leaves where they are. The graph counts each as had on arriving in its region
 since it gives only a key. In the Eastern Palace's dark room the key is under the
 pot nearest the room's east wall, in its upper row, and the walk there needs the
 lamp; in its north room, behind the big key door, an enemy carries the key to the
-stairs up. The game marks each room's key as taken for good (`taken`), so a
+stairs up. The Desert Palace's three are each for the next locked door on the way to
+its boss. The game marks each room's key as taken for good (`taken`), so a
 run resumed in a file saved after it does not go back for it."""
 
 MINOR = frozenset(
