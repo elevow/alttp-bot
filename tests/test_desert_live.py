@@ -4,8 +4,7 @@
 On seed 6v1abk3dv7 the logic opens the whole palace. Link plays the escape and walks
 to the palace's door. What the seed gives by then, in places the bot can have without
 the palace, is written into memory (test only): the glove, the boots, the Book of
-Mudora, the fire rod and six hearts. The seed gives a second sword, a fairy in a
-bottle and a second mail too, which are left out: the runs are to be won without them.
+Mudora, the fire rod, a second sword, a second mail, a fairy in a bottle and six hearts.
 All from the door on is played by the collect loop, with no route written down for it.
 """
 
@@ -32,10 +31,11 @@ pytestmark = [pytest.mark.needs_emulator, pytest.mark.journey]
 DESERT_SEED = next((seed for seed in SEEDS if _code(seed) == "6v1abk3dv7"), None)
 PALACE = tuple(location for location in load_locations() if location.area == "Desert Palace")
 KEYS = tuple(key for key in POT_KEYS if key.dungeon == "Desert Palace")
-OWNED = {"gloves": 1, "boots": 1, "book": 1, "fire_rod": 1}
+OWNED = {"gloves": 1, "boots": 1, "book": 1, "fire_rod": 1, "armor": 2, "sword": 2}
 KNOWN = (*START, "ProgressiveGlove", "PegasusBoots", "BookOfMudora", "FireRod")
 DASHES = 0x04  # the ability the boots give
 HEARTS = 6
+FAIRY = 6
 
 
 def _fill(emulator: BizHawkEmulator) -> None:
@@ -56,6 +56,7 @@ def _at_the_door(emulator: BizHawkEmulator, kit: Kit) -> None:
     _fill(emulator)
     way = pursue(emulator, Executor(go_to(kit.graph, "desert", budget=60_000), kit))
     assert way.problem is None, way.log
+    emulator.poke(mm.BOTTLE_CONTENTS.address, bytes([FAIRY]))
     _fill(emulator)
 
 
