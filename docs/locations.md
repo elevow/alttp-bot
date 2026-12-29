@@ -65,7 +65,7 @@ A seed's spoiler log is had from alttpr.com: `https://alttpr.com/hash/<hash>` gi
 
 **The table, against the ROMs.** [`tests/test_locations.py`](../tests/test_locations.py) checks, for each seed in the seeds folder with its log beside it, that the seed's ROM holds what the log says at each of the 216 places, and that the log has no place the table has not. All 216 agree on each of the three seeds. It also checks each chest's room and slot against the seed's chest table. Without seeds those tests are skipped: the rest check the table's shape, that its regions are in the world graph, that the bot's checks are the places they should be, and the flags.
 
-**The bot, against the logs.** After each run on a seed with its log beside it, `alttp-bot --rom <seed> run escape` sets each place the bot checked beside the log, and [`tests/test_randomizer_live.py`](../tests/test_randomizer_live.py) requires every one to agree:
+**The bot, against the logs.** After each run on a seed with its log beside it, `alttp-bot --rom <seed> run escape` sets each place the bot checked beside the log, and [`tests/test_randomizer_live.py`](../tests/test_randomizer_live.py) requires every one to agree. A boss gives two things in one check, what it leaves and the dungeon's prize, and the log has them as two places, so each is set beside its own. The game hands over every crystal as the same `Crystal`, so which of the seven it was is not checked:
 
 | seed | places checked | the same as the log |
 | --- | --- | --- |

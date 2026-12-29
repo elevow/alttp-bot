@@ -14,13 +14,13 @@ from __future__ import annotations
 import json
 import tomllib
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from importlib.resources import files
 from pathlib import Path
 
 from alttp_bot import memory_map as mm
 from alttp_bot.emulator import Emulator
-from alttp_bot.itemids import ids_of, item_name
+from alttp_bot.itemids import PRIZES, ids_of, item_name
 from alttp_bot.opening import Check, Find
 from alttp_bot.world import GraphError, Step, WorldGraph, parse_steps
 
@@ -360,14 +360,26 @@ def against_spoiler(
 
     A find is matched to its location by its check's goal: the same check makes
     the same goal. Finds made elsewhere, as by a fight, are left out.
+
+    Beating a boss gives two things in one find: what the boss leaves, and the
+    dungeon's prize. The log has them as two places, so they are compared as two.
     """
     named = {}
     for location in locations:
         check = location.check()
         if check is not None:
             named[check.goal(graph).name] = location
-    return [
-        Compared(named[find.check], spoiler[named[find.check].name], find.items)
-        for find in finds
-        if find.check in named and named[find.check].name in spoiler
-    ]
+    compared = []
+    for find in finds:
+        place = named.get(find.check)
+        if place is None or place.name not in spoiler:
+            continue
+        prize = f"{place.area} - Prize"
+        if place.kind != "boss" or prize not in spoiler:
+            compared.append(Compared(place, spoiler[place.name], find.items))
+            continue
+        left = tuple(item for item in find.items if item not in PRIZES)
+        won = tuple(item for item in find.items if item in PRIZES)
+        compared.append(Compared(place, spoiler[place.name], left))
+        compared.append(Compared(replace(place, name=prize), spoiler[prize], won))
+    return compared
