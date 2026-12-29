@@ -974,6 +974,11 @@ class Fly(_Play):
         self._map = 0
         self._landing = 0
 
+    @property
+    def called(self) -> bool:
+        """Whether the flute has been played, and the map is up or on its way."""
+        return self._y > 0 and not self.done
+
     def _act(self, state: GameState, grid: TileGrid | None) -> Button:
         if self.flying:
             self.reason = f"flying to stop {self.stop + 1}"

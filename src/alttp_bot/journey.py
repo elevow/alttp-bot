@@ -806,6 +806,12 @@ class Traveller:
         self._landed = False
 
     @property
+    def calling(self) -> bool:
+        """Whether the flute has been played for the bird. Its map comes up a moment
+        later, whatever Link does, and has to be answered."""
+        return self._flying is not None and self._flying.called
+
+    @property
     def edge(self) -> Edge | None:
         """The edge being taken."""
         return self.edges[self.taken] if self.taken < len(self.edges) else None

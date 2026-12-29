@@ -332,9 +332,10 @@ class Go(Task):
         buttons = self.traveller.update(look.emulator, look.state)
         self.reason = self.traveller.reason
         self.have = self.traveller.have
-        # Not stopped to fight while an edge says to go on past the enemies, or
-        # while the sword is charged for a spin attack.
-        self.yields = not (self.traveller.passing or self.traveller.charging)
+        # Not stopped to fight while an edge says to go on past the enemies, while
+        # the sword is charged for a spin attack, or once the bird is called.
+        on = self.traveller
+        self.yields = not (on.passing or on.charging or on.calling)
         if self.traveller.done:
             self.done, self.problem = True, self.traveller.problem
         return buttons
@@ -1998,12 +1999,14 @@ class Executor:
         return Button.NONE
 
     def _wait(self, look: Look, reason: str) -> Button:
-        """Wait for Link to be free, pressing past any text box that holds him."""
-        if look.state.screen is not Screen.DIALOG:
+        """Wait for Link to be free, pressing past any text box that holds him, and
+        any map: the flute's goes away only once a stop is picked."""
+        if look.state.screen not in (Screen.DIALOG, Screen.MAP):
             self.reason = reason
             return Button.NONE
         # Someone speaks between one task and the next, as Zelda does on the way.
-        self.reason = "pressing past a text box"
+        box = look.state.screen is Screen.DIALOG
+        self.reason = f"pressing past a {'text box' if box else 'map'}"
         self._tapped += 1
         return Button.A if (self._tapped - 1) % sum(_TAP) < _TAP[0] else Button.NONE
 

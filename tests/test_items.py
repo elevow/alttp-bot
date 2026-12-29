@@ -578,9 +578,10 @@ def test_the_bird_is_called_and_the_stop_picked_whichever_way_round() -> None:
     awake = dict(flute=mm.FLUTE_BIRD)
     for stop, first, way in ((5, 2, Button.RIGHT), (1, 6, Button.LEFT)):
         action = Fly(stop)
+        assert not action.called  # until then a guard who comes close may be fought
         assert Button.Y in told(action, *[standing("flute", **OUTDOORS, **awake)] * 5)
         shown = standing("flute", **ON_MAP, **awake, flute_stop=first)
-        assert shown.screen is Screen.MAP
+        assert shown.screen is Screen.MAP and action.called
         pressed = told(action, *[shown] * 90)
         assert way in pressed and not action.flying
         there = standing("flute", **ON_MAP, **awake, flute_stop=stop)
@@ -588,7 +589,7 @@ def test_the_bird_is_called_and_the_stop_picked_whichever_way_round() -> None:
         after = told(action, *[there] * 25)
         assert way not in after and Button.A in after and action.flying
         told(action, *[standing("flute", **OUTDOORS, **awake)] * 10)
-        assert action.done and action.problem is None
+        assert action.done and action.problem is None and not action.called
 
 
 def test_the_bird_does_not_come_indoors_or_in_the_dark_or_to_a_flute_asleep() -> None:
