@@ -65,7 +65,16 @@ from alttp_bot.runlog import Trace
 from alttp_bot.screens import SANCTUARY, Reload, SaveAndQuit
 from alttp_bot.states import StateLibrary
 from alttp_bot.survival import Careful, Continue, Forager, blocker, low
-from alttp_bot.tactics import WOKEN_BY_TOUCH, Battle, Swat, Weapon, swordsman, weapon
+from alttp_bot.tactics import (
+    LONG_FIGHTS,
+    PASSED_BY,
+    WOKEN_BY_TOUCH,
+    Battle,
+    Swat,
+    Weapon,
+    swordsman,
+    weapon,
+)
 from alttp_bot.threat import Shelter, Wary, body, gap
 from alttp_bot.tiles import TileGrid, TileReader
 from alttp_bot.transitions import Entrances, Exit
@@ -1555,9 +1564,14 @@ class Fight(Interrupt):
             return None
         link = state.link
         mine = body(link.x, link.y)
-        close = min(foes, key=lambda threat: (gap(mine, threat.box), threat.slot))
+        # Some are not worth a fight for being close, or not while he is walking on.
+        left = LONG_FIGHTS | PASSED_BY if isinstance(task, Go) else LONG_FIGHTS
+        close = min(
+            foes,
+            key=lambda threat: (kinds[threat.slot] in left, gap(mine, threat.box), threat.slot),
+        )
         why = "is close"
-        if gap(mine, close.box) > self.near:
+        if gap(mine, close.box) > self.near or kinds[close.slot] in left:
             heading = task.heading if task is not None else None
             # Whether one is in the only way takes two plans, over the whole area
             # outdoors: look less often than at what is close.

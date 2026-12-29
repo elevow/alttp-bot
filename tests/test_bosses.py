@@ -1,10 +1,15 @@
 """The Armos Knights fight, on its parts and on the made-up game (`armosgame`)."""
 
+from alttp_bot import memory_map as mm
 from alttp_bot.bosses import (
     ARMOS_KNIGHT,
     ARMOS_ROOM,
+    BOSSES,
+    LANMOLAS,
+    LANMOLAS_ROOM,
     ArmosKnights,
     Knight,
+    Lanmolas,
     boss_for,
     clear_of,
     column_shot,
@@ -14,7 +19,7 @@ from alttp_bot.bosses import (
     marching,
 )
 from alttp_bot.combat import overlap
-from alttp_bot.gamestate import Facing
+from alttp_bot.gamestate import Facing, Plane, Position, Sprite
 from alttp_bot.tactics import Weapon
 from armosgame import ArmosGame
 from test_interact import play
@@ -127,3 +132,44 @@ def test_without_a_bow_the_sword_beats_the_last_two() -> None:
     assert fight.problem is None, fight.reason
     assert fight.used == {Weapon.SWORD} and fight.arrows == 0
     assert fight.leaps >= 1
+
+
+# --- the Lanmolas ---
+
+
+def lanmola(step: int, *, timer: int = 0, z: int = 0, speed: tuple[int, int] = (0, 0)) -> Sprite:
+    """The head of a worm at (1656, 1900)."""
+    return Sprite(
+        slot=0,
+        kind=LANMOLAS,
+        state=mm.SPRITE_ACTIVE,
+        position=Position(Plane.UNDERWORLD, 1656, 1900),
+        height=z,
+        health=16,
+        layer=0,
+        speed=speed,
+        shape=0,
+        step=step,
+        timer=timer,
+    )
+
+
+def test_the_lanmolas_room_has_its_fight() -> None:
+    assert BOSSES[LANMOLAS_ROOM] is Lanmolas
+
+
+def test_a_worm_under_the_ground_is_nowhere_and_a_mound_shows_when_it_comes_out() -> None:
+    fight = Lanmolas()
+    assert not any(fight.course(lanmola(0)))
+    course = fight.course(lanmola(1, timer=20))
+    out = next(ahead for ahead, box in enumerate(course, 1) if box is not None)
+    assert out == 22  # the mound's frames, and the one it leaps on
+
+
+def test_a_worm_in_the_air_goes_on_and_dives_back_in() -> None:
+    fight = Lanmolas()
+    falling = lanmola(3, z=6, speed=(1, 0))
+    course = fight.course(falling)
+    assert course[0] is not None and course[-1] is None
+    boxes = [box for box in course if box is not None]
+    assert boxes[-1][0] > boxes[0][0]

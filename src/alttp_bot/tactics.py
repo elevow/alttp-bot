@@ -180,6 +180,14 @@ TACTICS: tuple[Tactic, ...] = (
 _BY_KIND = {kind: tactic for tactic in TACTICS for kind in tactic.kinds}
 SWORD_KINDS = frozenset(kind for kind, each in _BY_KIND.items() if Weapon.SWORD in each.weapons)
 """The enemies the sword is a way to fight."""
+LONG_FIGHTS = frozenset({0x83})
+"""Enemies the sword takes so long to kill that Link walks round one that is only
+near, and fights it when it is in the only way: the green eyegore, at 25 swings. With
+the leevers about it in the Desert Palace, fights with it cost him his life."""
+PASSED_BY = frozenset({0x71})
+"""Enemies not fought for being close while Link walks somewhere: the leever, which he
+is past before it is up. Over four walks through the Desert Palace's sand he lost half
+a heart to them walking on, and three to five hearts fighting each that came near."""
 WOKEN_BY_TOUCH = frozenset({0x51})
 """Enemies that stand still, and cannot be hurt, until Link walks into them: the
 armos statue. Woken, about 25 frames later, it hops after him and can be hit. Never
