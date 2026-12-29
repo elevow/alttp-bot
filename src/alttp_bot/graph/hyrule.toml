@@ -774,6 +774,158 @@ place = "room 0007"
 anchor = [3832, 392]
 dungeon = 20
 
+[regions.desert_ledge]
+name = "the ledge above the Desert Palace's door"
+place = "overworld 30"
+anchor = [136, 3243]
+
+# Shut in by four rocks each time the area is loaded: the prize puts Link here too.
+[regions.desert_back_step]
+name = "the Desert Palace's back door"
+place = "overworld 30"
+anchor = [296, 3144]
+
+[regions.desert_hall]
+name = "the Desert Palace's entrance hall"
+place = "room 0084"
+anchor = [2296, 4544]
+dungeon = 6
+
+[regions.desert_hall_west]
+name = "the west side of the Desert Palace's entrance hall"
+place = "room 0084"
+anchor = [2120, 4144]
+dungeon = 6
+
+[regions.desert_hall_east]
+name = "the east side of the Desert Palace's entrance hall"
+place = "room 0084"
+anchor = [2472, 4144]
+dungeon = 6
+
+[regions.desert_corridor]
+name = "the corridor north of the Desert Palace's hall"
+place = "room 0074"
+anchor = [2296, 3920]
+dungeon = 6
+
+[regions.desert_map]
+name = "the Desert Palace's map room"
+place = "room 0074"
+anchor = [2296, 3768]
+dungeon = 6
+
+[regions.desert_west]
+name = "the Desert Palace's west room"
+place = "room 0073"
+anchor = [1992, 3920]
+dungeon = 6
+
+[regions.desert_pillar]
+name = "the Desert Palace's room of the pillar"
+place = "room 0073"
+anchor = [1936, 3760]
+dungeon = 6
+
+[regions.desert_pots]
+name = "the Desert Palace's room of pots, below its big chest"
+place = "room 0073"
+anchor = [1720, 3960]
+dungeon = 6
+
+[regions.desert_big_chest]
+name = "the Desert Palace's big chest"
+place = "room 0073"
+anchor = [1656, 3800]
+dungeon = 6
+
+[regions.desert_southwest]
+name = "the Desert Palace's south-west room"
+place = "room 0083"
+anchor = [1840, 4480]
+dungeon = 6
+
+[regions.desert_east]
+name = "the Desert Palace's east room"
+place = "room 0085"
+anchor = [2696, 4200]
+dungeon = 6
+
+[regions.desert_compass]
+name = "the Desert Palace's east room, behind the locked door"
+place = "room 0085"
+anchor = [2864, 4216]
+dungeon = 6
+
+[regions.desert_cannons_west]
+name = "the Desert Palace's room of cannons, west of its wall"
+place = "room 0075"
+anchor = [2696, 4040]
+dungeon = 6
+
+[regions.desert_big_key]
+name = "the Desert Palace's room of cannons, by its chest"
+place = "room 0075"
+anchor = [2936, 4032]
+dungeon = 6
+
+[regions.desert_back]
+name = "the Desert Palace's back entrance"
+place = "room 0063"
+anchor = [1656, 3520]
+dungeon = 6
+
+[regions.desert_back_tiles]
+name = "the Desert Palace's first room of flying tiles"
+place = "room 0063"
+anchor = [1656, 3240]
+dungeon = 6
+vanilla = ["small_key"]  # under a pot
+
+[regions.desert_bridge]
+name = "the bridge in the back of the Desert Palace"
+place = "room 0053"
+anchor = [1656, 2640]
+dungeon = 6
+
+[regions.desert_popos]
+name = "the room below the bridge in the back of the Desert Palace"
+place = "room 0053"
+anchor = [1728, 2944]
+dungeon = 6
+
+[regions.desert_back_pots]
+name = "the room of pots in the back of the Desert Palace"
+place = "room 0053"
+anchor = [1904, 2800]
+dungeon = 6
+vanilla = ["small_key"]  # under a pot
+
+# Behind a row of four pots, which stand again each time Link comes back.
+[regions.desert_back_north]
+name = "the way north out of the Desert Palace's back room of pots"
+place = "room 0053"
+anchor = [1912, 2680]
+
+[regions.desert_far_tiles]
+name = "the Desert Palace's second room of flying tiles"
+place = "room 0043"
+anchor = [1912, 2496]
+dungeon = 6
+vanilla = ["small_key"]  # under a pot
+
+[regions.desert_torches]
+name = "the Desert Palace's room of torches"
+place = "room 0043"
+anchor = [1912, 2200]
+dungeon = 6
+
+[regions.desert_boss]
+name = "the Lanmolas' room, at the back of the Desert Palace"
+place = "room 0033"
+anchor = [1656, 1960]
+dungeon = 6
+
 [regions.bridge_foot]
 name = "the ground before the broken bridge"
 place = "overworld 05"
@@ -2921,6 +3073,418 @@ to = "hera_boss"
 by = "walk"
 frames = 600
 checked = false
+
+# --- Desert Palace (issue 67) ---
+# Its main door is behind statues that walk aside for a prayer with the book, and are
+# back whenever the screen is come back to: so nothing leads out by it. The west door
+# comes out on the ledge, from where Link drops down, or goes on to the back entrance,
+# past a rock. The two rooms of flying tiles shut behind him until the last tile has
+# flown, but the key under a pot there opens the way on at once.
+
+[[edges]]
+from = "desert"
+to = "desert_hall"
+by = "entrance"
+at = [288, 3248]
+first = [{ pray = [296, 3472], to = "up" }]
+needs = ["book"]
+frames = 1100
+checked = false
+
+[[edges]]
+from = "desert_hall"
+to = "desert_hall_west"
+by = "walk"
+first = [{ lift = [2144, 4208] }]
+frames = 300
+checked = false
+
+[[edges]]
+from = "desert_hall_west"
+to = "desert_hall"
+by = "walk"
+first = [{ lift = [2144, 4208] }]
+frames = 300
+checked = false
+
+[[edges]]
+from = "desert_hall"
+to = "desert_hall_east"
+by = "walk"
+first = [{ lift = [2448, 4208] }]
+frames = 300
+checked = false
+
+[[edges]]
+from = "desert_hall_east"
+to = "desert_hall"
+by = "walk"
+first = [{ lift = [2448, 4208] }]
+frames = 300
+checked = false
+
+[[edges]]
+from = "desert_hall_west"
+to = "desert_corridor"
+by = "edge"
+side = "up"
+at = [2104, 4088]
+frames = 200
+checked = false
+
+[[edges]]
+from = "desert_corridor"
+to = "desert_hall_west"
+by = "edge"
+side = "down"
+at = [2104, 4072]
+frames = 300
+checked = false
+
+[[edges]]
+from = "desert_hall_east"
+to = "desert_corridor"
+by = "edge"
+side = "up"
+at = [2488, 4088]
+frames = 200
+checked = false
+
+[[edges]]
+from = "desert_corridor"
+to = "desert_hall_east"
+by = "edge"
+side = "down"
+at = [2488, 4072]
+frames = 300
+checked = false
+
+[[edges]]
+from = "desert_hall_east"
+to = "desert_east"
+by = "edge"
+side = "right"
+at = [2544, 4256]
+frames = 200
+checked = false
+
+[[edges]]
+from = "desert_east"
+to = "desert_hall_east"
+by = "edge"
+side = "left"
+at = [2560, 4256]
+frames = 200
+checked = false
+
+[[edges]]
+from = "desert_corridor"
+to = "desert_map"
+by = "walk"
+frames = 300
+checked = false
+
+[[edges]]
+from = "desert_map"
+to = "desert_corridor"
+by = "walk"
+frames = 300
+checked = false
+
+[[edges]]
+from = "desert_corridor"
+to = "desert_west"
+by = "edge"
+side = "left"
+at = [2048, 3904]
+frames = 300
+checked = false
+
+[[edges]]
+from = "desert_west"
+to = "desert_corridor"
+by = "edge"
+side = "right"
+at = [2032, 3904]
+frames = 200
+checked = false
+
+[[edges]]
+from = "desert_west"
+to = "desert_pillar"
+by = "walk"
+frames = 250
+checked = false
+
+[[edges]]
+from = "desert_pillar"
+to = "desert_west"
+by = "walk"
+frames = 250
+checked = false
+
+[[edges]]
+from = "desert_west"
+to = "desert_pots"
+by = "walk"
+first = [{ push = [1870, 3968], to = "left", far = 128, rest = false }]
+frames = 400
+checked = false
+note = "The door shuts behind Link, and the switch under a pot opens it."
+
+[[edges]]
+from = "desert_pots"
+to = "desert_west"
+by = "walk"
+first = [{ lift = [1616, 3952] }, { tread = [1616, 3952] }, { wait = 40 }]
+frames = 600
+checked = false
+
+[[edges]]
+from = "desert_pots"
+to = "desert_big_chest"
+by = "walk"
+first = [{ lift = [1616, 3952] }, { tread = [1616, 3952] }, { wait = 40 }]
+frames = 600
+checked = false
+
+[[edges]]
+from = "desert_big_chest"
+to = "desert_pots"
+by = "walk"
+first = [{ push = [1656, 3776], to = "down", far = 120, rest = false }]
+frames = 300
+checked = false
+
+[[edges]]
+from = "desert_west"
+to = "desert_southwest"
+by = "edge"
+side = "down"
+at = [1976, 4072]
+frames = 250
+checked = false
+
+[[edges]]
+from = "desert_southwest"
+to = "desert_west"
+by = "edge"
+side = "up"
+at = [1976, 4088]
+frames = 300
+checked = false
+
+[[edges]]
+from = "desert_southwest"
+to = "desert_ledge"
+by = "door"
+slot = 1
+frames = 300
+checked = false
+
+[[edges]]
+from = "desert_ledge"
+to = "desert_southwest"
+by = "entrance"
+at = [128, 3232]
+frames = 200
+checked = false
+
+[[edges]]
+from = "desert_ledge"
+to = "desert"
+by = "walk"
+frames = 400
+checked = false
+
+[[edges]]
+from = "desert_corridor"
+to = "desert_cannons_west"
+by = "edge"
+side = "right"
+at = [2544, 3904]
+frames = 300
+checked = false
+
+[[edges]]
+from = "desert_cannons_west"
+to = "desert_corridor"
+by = "edge"
+side = "left"
+frames = 300
+checked = false
+
+[[edges]]
+from = "desert_cannons_west"
+to = "desert_east"
+by = "edge"
+side = "down"
+frames = 300
+checked = false
+
+[[edges]]
+from = "desert_east"
+to = "desert_cannons_west"
+by = "edge"
+side = "up"
+at = [2680, 4088]
+frames = 200
+checked = false
+
+[[edges]]
+from = "desert_east"
+to = "desert_compass"
+by = "walk"
+first = [{ unlock = 1 }, { wait = 30 }]
+needs = ["small_key"]
+frames = 400
+checked = false
+
+[[edges]]
+from = "desert_compass"
+to = "desert_east"
+by = "walk"
+frames = 250
+checked = false
+
+[[edges]]
+from = "desert_compass"
+to = "desert_big_key"
+by = "door"
+slot = 0
+first = [{ fight = [], within = [2880, 4144, 192, 170] }]
+frames = 900
+checked = false
+note = "The shutter opens once the popos there are dead."
+
+[[edges]]
+from = "desert_big_key"
+to = "desert_compass"
+by = "door"
+slot = 1
+frames = 200
+checked = false
+
+[[edges]]
+from = "desert_ledge"
+to = "desert_back_step"
+by = "walk"
+first = [{ lift = [288, 3168] }]
+needs = ["gloves"]
+frames = 400
+checked = false
+
+[[edges]]
+from = "desert_back_step"
+to = "desert_ledge"
+by = "walk"
+first = [{ lift = [288, 3168] }]
+needs = ["gloves"]
+frames = 400
+checked = false
+
+[[edges]]
+from = "desert_back_step"
+to = "desert_back"
+by = "entrance"
+at = [288, 3120]
+frames = 100
+checked = false
+
+[[edges]]
+from = "desert_back"
+to = "desert_back_step"
+by = "door"
+slot = 2
+frames = 150
+checked = false
+
+[[edges]]
+from = "desert_back"
+to = "desert_back_tiles"
+by = "walk"
+first = [{ push = [1704, 3432], to = "up" }, { pass = [] }]
+frames = 400
+checked = false
+
+[[edges]]
+from = "desert_back_tiles"
+to = "desert_bridge"
+by = "stairs"
+first = [{ pass = [] }, { unlock = 0 }]
+needs = ["small_key"]
+frames = 500
+checked = false
+
+[[edges]]
+from = "desert_bridge"
+to = "desert_popos"
+by = "walk"
+first = [{ push = [1656, 2784], to = "down", far = 88, rest = false }]
+frames = 300
+checked = false
+
+[[edges]]
+from = "desert_popos"
+to = "desert_back_pots"
+by = "walk"
+first = [{ fight = [], within = [1536, 2860, 240, 170] }, { wait = 30 }]
+frames = 900
+checked = false
+
+[[edges]]
+from = "desert_back_pots"
+to = "desert_back_north"
+by = "walk"
+first = [{ lift = [1936, 2736] }]
+frames = 300
+checked = false
+
+[[edges]]
+from = "desert_back_north"
+to = "desert_back_pots"
+by = "walk"
+first = [{ lift = [1936, 2736] }]
+frames = 300
+checked = false
+
+[[edges]]
+from = "desert_back_north"
+to = "desert_far_tiles"
+by = "door"
+slot = 2
+first = [{ unlock = 2 }]
+needs = ["small_key"]
+frames = 300
+checked = false
+
+[[edges]]
+from = "desert_far_tiles"
+to = "desert_back_north"
+by = "door"
+slot = 2
+frames = 300
+checked = false
+
+[[edges]]
+from = "desert_far_tiles"
+to = "desert_torches"
+by = "walk"
+first = [{ pass = [] }, { unlock = 1 }]
+needs = ["small_key"]
+frames = 500
+checked = false
+
+[[edges]]
+from = "desert_torches"
+to = "desert_boss"
+by = "door"
+slot = 0
+first = [{ light = [1, 3, 2, 0] }, { unlock = 0 }]
+needs = ["big_key", ["lamp", "fire_rod"]]
+frames = 1200
+checked = false
+note = "The wall before the door slides away once all four torches burn."
 
 # --- East Death Mountain (issue 66) ---
 # The hookshot crosses the broken bridge eastward only: from its east end there is

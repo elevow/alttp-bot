@@ -18,7 +18,7 @@ from alttp_bot.combat import SPIN_BOX, Box, overlap
 from alttp_bot.control import step
 from alttp_bot.emulator import Button, Emulator
 from alttp_bot.gamestate import GameState, Screen, Sprite
-from alttp_bot.interact import Action, Gate, Shift, Strike, Unlock
+from alttp_bot.interact import Action, Gate, Shift, StepOn, Strike, Unlock
 from alttp_bot.items import (
     Bomb,
     Bonk,
@@ -28,7 +28,9 @@ from alttp_bot.items import (
     Equip,
     Hook,
     Hop,
+    LightTorch,
     Pound,
+    Pray,
     cannot_use,
 )
 from alttp_bot.movement import BUTTON, VECTOR, Outcome, Point, Turner
@@ -78,12 +80,14 @@ from alttp_bot.world import (
     Passing,
     Plan,
     Pounding,
+    Praying,
     Sheltering,
     Shifting,
     Spinning,
     Step,
     Striking,
     Swatting,
+    Treading,
     Unlocking,
     Waiting,
     WorldGraph,
@@ -312,16 +316,18 @@ class Basher:
 
 
 class Hopper:
-    """Hops off the ledge an edge names, crosses its gap with the hookshot or pounds
-    its peg down, as `Shifter` pushes a block."""
+    """Hops off the ledge an edge names, crosses its gap with the hookshot, pounds
+    its peg down or prays at its stone, as `Shifter` pushes a block."""
 
-    def __init__(self, step: Hopping | Hooking | Pounding) -> None:
+    def __init__(self, step: Hopping | Hooking | Pounding | Praying) -> None:
         way = next(facing for facing, button in BUTTON.items() if button is step.way)
         self.action: Action
         if isinstance(step, Hooking):
             self.action = Hook(step.at, way)
         elif isinstance(step, Pounding):
             self.action = Pound(step.at, way)
+        elif isinstance(step, Praying):
+            self.action = Pray(step.at, way)
         else:
             self.action = Hop(step.at, way)
         self.problem: str | None = None
@@ -426,6 +432,77 @@ class Brawler:
         self.reread, self.reason = self.action.reread, self.action.reason
         if self.action.done and self.every:
             self.problem = self.action.problem
+        return buttons
+
+
+class Treader:
+    """Steps on the floor switch an edge names."""
+
+    def __init__(self, treading: Treading) -> None:
+        self.action = StepOn(treading.tile)
+        self.problem: str | None = None
+        self.reason = step_text(treading)
+        self.reread = False
+
+    @property
+    def done(self) -> bool:
+        return self.action.done
+
+    def update(self, state: GameState, grid: TileGrid | None) -> Button:
+        buttons = self.action.update(state, grid)
+        self.reread, self.reason = self.action.reread, self.action.reason
+        if self.action.done:
+            self.problem = self.action.problem
+        return buttons
+
+
+class Lighter:
+    """Lights the torches an edge names until all of them burn at once, lighting
+    again one that has gone out meanwhile. `look` reads the room."""
+
+    def __init__(
+        self, lighting: Lighting, look: Callable[[GameState, TileGrid], RoomObjects]
+    ) -> None:
+        self.torches = lighting.torches
+        self.look = look
+        self.problem: str | None = None
+        self.reason = step_text(lighting)
+        self.reread = False
+        self.lit = False
+        self._left = 3 * len(self.torches)
+        self._one: LightTorch | None = None
+
+    @property
+    def done(self) -> bool:
+        return self.lit or self.problem is not None
+
+    def update(self, state: GameState, grid: TileGrid | None) -> Button:
+        self.reread = False
+        if self._one is None:
+            if grid is None or not state.can_act:
+                self.reason = "waiting to see the torches"
+                return Button.NONE
+            dark = [
+                torch
+                for torch in self.look(state, grid).torches
+                if torch.slot in self.torches and not torch.lit
+            ]
+            if not dark:
+                self.lit = self.reread = True
+                self.reason = "all the torches burn"
+                return Button.NONE
+            if not self._left:
+                self.problem = "the torches went out before the last was lit"
+                return Button.NONE
+            self._left -= 1
+            self._one = LightTorch(min(dark, key=lambda torch: self.torches.index(torch.slot)))
+        buttons = self._one.update(state, grid)
+        self.reread, self.reason = self._one.reread, self._one.reason
+        if self._one.done:
+            self.reread = True
+            if self._one.problem is not None and not self._one.lit and not self._left:
+                self.problem = self._one.problem
+            self._one = None
         return buttons
 
 
@@ -694,6 +771,8 @@ class Traveller:
             | Conjurer
             | Brawler
             | Striker
+            | Treader
+            | Lighter
             | Swatter
             | Shelterer
             | Waiter
@@ -1017,7 +1096,8 @@ class Traveller:
 
         if (
             isinstance(
-                self._clearing, Breaker | Basher | Hopper | Bomber | Conjurer | Brawler | Swatter
+                self._clearing,
+                Breaker | Basher | Hopper | Bomber | Conjurer | Brawler | Swatter | Lighter,
             )
             and not self._clearing.done
         ):
@@ -1112,6 +1192,14 @@ class Traveller:
             if reach.can_reach(*target.anchor, target.layer):
                 self._clearing, self._clears = None, []
                 return Button.NONE
+        if isinstance(self._clearing, Treader) and edge.kind is None:
+            # Lifting the pot over a switch, or a blow, can put him on it. Once the way
+            # is open, the next step on it would shut the way again.
+            assert target.anchor is not None
+            reach = plain_grid(grid).reach((link.x, link.y, link.layer))
+            if reach.can_reach(*target.anchor, target.layer):
+                self._clearing, self._clears = None, []
+                return Button.NONE
         if self._clearing is not None:
             buttons = self._clearing.update(state, grid)
             if self._clearing.reread:
@@ -1151,7 +1239,7 @@ class Traveller:
                 self._clearing = Basher(first)
                 self.target = first.at
                 return Button.NONE
-            if isinstance(first, Hopping | Hooking | Pounding):
+            if isinstance(first, Hopping | Hooking | Pounding | Praying):
                 self._clearing = Hopper(first)
                 self.target = first.at
                 return Button.NONE
@@ -1177,7 +1265,14 @@ class Traveller:
                 self._clearing = Swatter(first)
                 return Button.NONE
             if isinstance(first, Lighting):
-                return self._give_up("torches are lit only for a check, not on a way")
+                self._clearing = Lighter(
+                    first, lambda state, grid: read_room(emulator, state, grid)
+                )
+                return Button.NONE
+            if isinstance(first, Treading):
+                self._clearing = Treader(first)
+                self.target = first.tile
+                return Button.NONE
             if isinstance(first, Sheltering):
                 self._clearing = Shelterer(first)
                 return Button.NONE

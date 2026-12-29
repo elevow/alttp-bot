@@ -161,6 +161,14 @@ TACTICS: tuple[Tactic, ...] = (
         "path to the Eastern Palace stand where Link has to pass.",
     ),
     Tactic(
+        "leever",
+        (0x71,),
+        _SWORD,
+        Angle.ANY,
+        "Two hits. Left alone, those round the Desert Palace's map chest cost four "
+        "hearts on the way to it, and fought, one.",
+    ),
+    Tactic(
         "buzzblob",
         (0x0D,),
         _BOW,
@@ -172,6 +180,14 @@ TACTICS: tuple[Tactic, ...] = (
 _BY_KIND = {kind: tactic for tactic in TACTICS for kind in tactic.kinds}
 SWORD_KINDS = frozenset(kind for kind, each in _BY_KIND.items() if Weapon.SWORD in each.weapons)
 """The enemies the sword is a way to fight."""
+LONG_FIGHTS = frozenset({0x83})
+"""Enemies the sword takes so long to kill that Link walks round one that is only
+near, and fights it when it is in the only way: the green eyegore, at 25 swings. With
+the leevers about it in the Desert Palace, fights with it cost him his life."""
+PASSED_BY = frozenset({0x71})
+"""Enemies not fought for being close while Link walks somewhere: the leever, which he
+is past before it is up. Over a round trip through the Desert Palace's sand he lost at
+most a heart and a half walking on, and four to seven fighting each that came near."""
 WOKEN_BY_TOUCH = frozenset({0x51})
 """Enemies that stand still, and cannot be hurt, until Link walks into them: the
 armos statue. Woken, about 25 frames later, it hops after him and can be hit. Never

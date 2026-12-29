@@ -799,13 +799,16 @@ def in_palace(
     return in_region(Look(cast(Emulator, Ram(values | flags)), state(values), None, kit), region)
 
 
+EAST_KEYS = tuple(key for key in POT_KEYS if key.dungeon == EASTERN)
+
+
 def test_a_dungeons_places_and_keys_are_its_targets() -> None:
     named = {target.name: target for target in all_targets(LOCATIONS.values())}
     for name, location in LOCATIONS.items():
         if name in named:
             assert named[name].dungeon == (location.area if location.area in DUNGEONS else None)
     assert named["Eastern Palace - Map Chest"].dungeon == EASTERN
-    assert all(key.dungeon == EASTERN and key.taken is not None for key in POT_KEYS)
+    assert all(key.dungeon == EASTERN and key.taken is not None for key in EAST_KEYS)
 
 
 def test_from_outside_a_dungeon_is_chosen_as_one_target_worth_its_open_places() -> None:
@@ -892,8 +895,8 @@ def test_low_with_nothing_to_heal_him_link_hands_the_dungeon_back() -> None:
 def test_a_key_the_game_says_was_taken_is_not_gone_for_again() -> None:
     """A run resumed in a file saved after a key was taken does not go back for
     it: the game keeps it taken in the room's word."""
-    dark_key, north_key = POT_KEYS
-    work = Collecting(LOGIC, load_graph(), [*POT_KEYS], LOCATIONS, Progress("abc"))
+    dark_key, north_key = EAST_KEYS
+    work = Collecting(LOGIC, load_graph(), [*EAST_KEYS], LOCATIONS, Progress("abc"))
     open_, _ = work.open_targets(in_palace("palace_hall"))
     assert open_ == [dark_key, north_key]
     taken = {0xBA: mm.ROOM_FLAG_KEY}

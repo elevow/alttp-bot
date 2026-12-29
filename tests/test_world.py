@@ -33,10 +33,12 @@ from alttp_bot.world import (
     Lighting,
     Plan,
     Pounding,
+    Praying,
     Sheltering,
     Shifting,
     Striking,
     Swatting,
+    Treading,
     Unlocking,
     Waiting,
     doors_opened,
@@ -995,7 +997,7 @@ def test_the_command_line_lists_the_graph_and_plans_across_it(
     assert "links_house          room 0104     Link's house" in listing
     assert "    ok -> house_yard           by door 0" in listing
     assert "       -> house_east           by edge right  needs zelda_rescued" in listing
-    assert "191 regions, 378 edges, 80 of them checked" in listing and "problem" not in listing
+    assert "216 regions, 426 edges, 80 of them checked" in listing and "problem" not in listing
 
     assert main(["graph", "route", "links_house", "throne_room", "--have", "sword, lamp"]) == 0
     steps = capsys.readouterr().out
@@ -1217,6 +1219,41 @@ def test_pegs_flying_tiles_and_torches_are_things_to_do_first() -> None:
     for wrong in ('{ strike = [1, 2], up = "red" }', "{ swat = [1, 2], to = 3 }", "{ light = [] }"):
         with pytest.raises(GraphError):
             parse_graph(LOCKED.replace("{ unlock = 2 }", wrong))
+
+
+def test_praying_and_stepping_on_a_switch_are_things_to_do_first() -> None:
+    """Issue 67: what the Desert Palace's door and its room of pots ask."""
+    for text, step, says in (
+        (
+            '{ pray = [992, 3960], to = "up" }',
+            Praying((992, 3960), Button.UP),
+            "pray up with the book at (992,3960)",
+        ),
+        ("{ tread = [1616, 3952] }", Treading((1616, 3952)), "step on the switch at (1616,3952)"),
+    ):
+        edge = parse_graph(LOCKED.replace("{ unlock = 2 }", text)).edges[2]
+        assert edge.first == (step,) and step_text(step) == says
+    for wrong in (
+        "{ pray = [1, 2] }",
+        '{ pray = [1, 2], to = "in" }',
+        "{ tread = [1, 2], to = 3 }",
+    ):
+        with pytest.raises(GraphError):
+            parse_graph(LOCKED.replace("{ unlock = 2 }", wrong))
+
+
+def test_the_desert_palace_is_gone_through_with_its_keys_and_big_key() -> None:
+    """Issue 67: from the statue before its door, by the ledge and the door behind the
+    rocks, to the Lanmolas; and out by that back door, where the prize puts Link."""
+    graph = load_graph()
+    held = {"sword", "book", "gloves", "lamp", "small_key", "big_key"}
+    way = graph.route("desert", "desert_boss", held)
+    assert not isinstance(way, Blocked)
+    seen = [edge.target for edge in way.edges]
+    assert seen.index("desert_ledge") < seen.index("desert_back") < seen.index("desert_torches")
+    for lacking in ("book", "gloves", "big_key"):
+        assert isinstance(graph.route("desert", "desert_boss", held - {lacking}), Blocked), lacking
+    assert not isinstance(graph.route("desert_back_step", "desert", held), Blocked)
 
 
 def test_the_tower_of_hera_is_climbed_with_its_big_key() -> None:

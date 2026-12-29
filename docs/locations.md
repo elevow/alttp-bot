@@ -43,9 +43,9 @@ Each place has:
 | --- | --- | --- |
 | `chest`, `big_chest` | open it, a big one with the dungeon's big key: `Check(region, chest=slot)`, with `open_chest` | yes |
 | `npc` | talk to whoever is there: `Check(region)`, with `talk_to`; or to one `person`, walked toward where they `stand`; or `escort` them home to another region, with `escort`, as the old man of Death Mountain | yes |
-| `boss` | beat the boss and pick up the heart it leaves | the Armos Knights and Moldorm ([bosses](bosses.md)) |
+| `boss` | beat the boss and pick up the heart it leaves | the Armos Knights, Moldorm and the Lanmolas ([bosses](bosses.md)) |
 | `standing` | walk onto it: `Check(region, pick=True)`, with `pick_up` | yes |
-| `dash` | run into it with the boots | not yet |
+| `dash` | run into it with the boots, standing at `stands` and facing `faces`: `Check(region, dash=True)`, with `knock_down` | the Desert Palace's; the Library's is not in yet |
 | `dig` | dig with the shovel, standing at `stands` and facing `faces` | yes |
 | `tablet` | read it with the book and a raised sword, standing at `stands` and facing `faces`: `Check(region, read=True)`, with `read_tablet` | Ether Tablet; Bombos Tablet has no region yet |
 | `pedestal` | pull the sword with the three pendants | not yet |

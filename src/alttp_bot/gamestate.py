@@ -436,6 +436,9 @@ def _signed(byte: int) -> int:
     return byte - 0x100 if byte >= 0x80 else byte
 
 
+_DEBIRANDO_PIT, _DEBIRANDO = 0x63, 0x64
+
+
 @dataclass(frozen=True)
 class Sprite:
     """Something else in the room: an enemy, a person, a pickup, a switch.
@@ -493,7 +496,16 @@ class Sprite:
 
     @property
     def hostile(self) -> bool:
-        return self.category is Category.HOSTILE and not self.stone
+        return self.category is Category.HOSTILE and not self.stone and not self.sunk
+
+    @property
+    def sunk(self) -> bool:
+        """Under the sand, with time to walk over it. A debirando's pit is shut for
+        some 150 frames in 400, and only then is there a way past where it lies across
+        a passage, as in the Desert Palace's corridor."""
+        if self.kind == _DEBIRANDO_PIT:
+            return self.step in (0, 3) or (self.step == 1 and self.timer >= 32)
+        return self.kind == _DEBIRANDO and self.step == 0 and self.timer >= 32
 
     @property
     def pickup(self) -> bool:

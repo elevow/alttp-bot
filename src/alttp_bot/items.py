@@ -30,6 +30,7 @@ from alttp_bot.tiles import TILE, Terrain, TileGrid, terrain
 BOOMERANG, BOMB, ARROW = 0x05, 0x07, 0x09  # the ancillae the items make
 DUG_UP = 0x36  # what the shovel brings up in the haunted grove, whatever it is on a seed
 LAMP_MAGIC = 4  # what lighting costs, of 128
+ROD_MAGIC = 16  # what a shot of the fire rod costs
 MEDALLION_MAGIC = 32
 SHOVEL = 1  # what the menu's flute place holds when it is the shovel
 
@@ -94,6 +95,7 @@ def _no_shovel(state: GameState) -> str | None:
 
 
 register(Item("lamp", _no_magic))
+register(Item("fire_rod", _low_magic(ROD_MAGIC, "fire rod")))
 register(Item("boomerang"))
 register(Item("bow", _no_arrows))
 register(Item("flute", _no_shovel))  # one place in the menu: the shovel, or else the flute
@@ -232,7 +234,8 @@ _LIGHT = 40  # frames after Y for a torch to count as lit
 
 
 class LightTorch(Use):
-    """Lights a torch with the lamp: stands against it facing it and presses Y.
+    """Lights a torch with the lamp, or without one the fire rod: stands against it
+    facing it and presses Y.
 
     `lit` says whether it burns, by its own timer or, in a dark room, the room's
     count of burning torches. A torch lit by Link burns for a while and goes out.
@@ -249,6 +252,12 @@ class LightTorch(Use):
         self._tries = tries
         self._tried = 0
         self._burning: int | None = None
+
+    def _act(self, state: GameState, grid: TileGrid | None) -> Button:
+        if not self._checked and cannot_use(state, "lamp") and not cannot_use(state, "fire_rod"):
+            self.item = "fire_rod"
+            self._equip = Equip(self.item)
+        return super()._act(state, grid)
 
     def _choose(self, reach: Reach, state: GameState) -> Spot | None:
         return _sides(self.torch.box, reach, self.torch.layer)
@@ -1246,6 +1255,7 @@ class Pound(_Against):
 
 
 _ANSWERS = 60  # frames after Y for the tablet to say something
+_ASIDE = 20  # frames Link can move for after a prayer before it is taken to be over
 _GIVES = 600  # frames after that for it to give what it has
 
 
@@ -1284,6 +1294,76 @@ class Read(_Against):
         if self._y > (_GIVES if self._answered else _ANSWERS):
             return self._fail("the tablet did not answer", state)
         return self._press_y()
+
+
+class Pray(_Against):
+    """Prays with the book before the Desert Palace's stone, which has the statues
+    before its door walk aside. They are back whenever the screen is come back to."""
+
+    item = "book"
+    timeout = 3000
+
+    def __init__(self, at: Point, facing: Facing = Facing.UP) -> None:
+        super().__init__(at, facing)
+        self.what = "the stone to pray at"
+        self._answered = False
+        self._free = 0
+
+    def _use(self, state: GameState, grid: TileGrid | None) -> Button:
+        if self._y == 0:
+            walking = self._up_to(state, grid)
+            if walking is not None:
+                return walking
+        self.reason = "praying"
+        if state.screen in (Screen.DIALOG, Screen.CUTSCENE):
+            self._answered = True
+            self._y += 1
+            return self._tap()
+        if self._answered:
+            self.reason = "waiting for the statues to walk aside"
+            self._free = self._free + 1 if state.can_act else 0
+            if self._free >= _ASIDE:
+                self.reread = True
+                return self._finish(state, "prayed, and the statues walked aside")
+            return Button.NONE
+        if self._y > _ANSWERS:
+            return self._fail("nothing answered the prayer", state)
+        return self._press_y()
+
+
+class KnockDown(Action):
+    """Runs into the pillar or shelf an item stands on, and takes what comes down.
+
+    Link stands at `at` and runs `facing`, as for `Bonk`. One that is down already
+    is only walked to. It needs the boots."""
+
+    timeout = 2400
+
+    def __init__(self, at: Point, facing: Facing) -> None:
+        super().__init__()
+        self.what = "the item up there"
+        self._bonk = Bonk(at, facing)
+        self._take: Collect | None = None
+
+    def _act(self, state: GameState, grid: TileGrid | None) -> Button:
+        if self._take is None:
+            if not self._bonk.done:
+                buttons = self._bonk.update(state, grid)
+                self.reread, self.reason = self._bonk.reread, self._bonk.reason
+                return buttons
+            if self._bonk.problem:
+                return self._fail(self._bonk.problem, state)
+            item = next((s for s in state.sprites if s.kind == DASH_ITEM and s.alive), None)
+            if item is None:
+                return self._fail("nothing stands or lies here to be knocked down", state)
+            self._take = Collect(item.slot, known=True)
+        buttons = self._take.update(state, grid)
+        self.reread, self.reason = self._take.reread, self._take.reason
+        if self._take.done:
+            if self._take.problem:
+                return self._fail(self._take.problem, state)
+            return self._finish(state, "took what the run knocked down")
+        return buttons
 
 
 class Bonk(Action):

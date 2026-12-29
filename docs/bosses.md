@@ -1,6 +1,6 @@
 # Bosses
 
-[`bosses.py`](../src/alttp_bot/bosses.py) beats bosses. There are two so far: the Armos Knights, at the end of the Eastern Palace (issue 30), and Moldorm, at the top of the Tower of Hera (issue 68). `boss_for(room)` gives the fight for a boss room, and the goal `beat_boss` (`goals.py`) plays it, takes what falls and the prize, and is done when Link is outside again.
+[`bosses.py`](../src/alttp_bot/bosses.py) beats bosses. There are three so far: the Armos Knights, at the end of the Eastern Palace (issue 30), Moldorm, at the top of the Tower of Hera (issue 68), and the Lanmolas, at the back of the Desert Palace (issue 67). `boss_for(room)` gives the fight for a boss room, and the goal `beat_boss` (`goals.py`) plays it, takes what falls and the prize, and is done when Link is outside again.
 
 ```python
 from alttp_bot.bosses import ArmosKnights
@@ -47,6 +47,15 @@ Only its tail can be hurt, by the sword. Its body does nothing. Its head hurts L
 - **Thrown off,** he lands on the fourth floor. The check fails, and the collect loop takes the way back up. Moldorm has its health again by then. A boss is tried six times before it is given up.
 - **After the fight** he takes what stands there, then the crystal or pendant. If he falls before he has the prize, `Beat` fails with `PRIZE_LEFT`, and the loop goes back for it though the boss's item is had.
 
+## The Lanmolas
+
+Three worms. Each waits under the sand, shows a mound for about two seconds where it will come out, leaps out throwing four shards of ground off at the corners, sways across the room in the air, and dives back in. Only the head hurts, and only the head can be hurt, eight hits each with the first sword.
+
+- **Where a head will be is worked out** 40 frames ahead from its speed and the step of its routine: how fast it goes up is not in the memory the bot reads, so it is counted from the frame the worm came out.
+- **The shards** fly straight at 1.75 pixels a frame, so the ones from a mound about to break are kept clear of before they are there.
+- **Link tries every walk** as with Moldorm, and takes the one that is clear of every head and shard and brings his blade soonest to a head, in the air or about to come out.
+- **After the fight** the prize puts Link out at the palace's back door, shut in by four rocks. He lifts one.
+
 ## How it was tested
 
 `tests/armosgame.py` is a made-up fight with the measured numbers, and `tests/test_bosses.py` plays it: with the bow, with 6 arrows and then the sword, and with the sword against two knights.
@@ -54,6 +63,8 @@ Only its tail can be hurt, by the sword. Its body does nothing. Its head hurts L
 `tests/test_armos_live.py` plays the real fight from the `eastern_boss` state of seed 6v1abk3dv7, with 23 arrows and full health. At the reliability tier it won 10 of 10, took no damage, and each time ended outside with the pendant, without buying an arrow.
 
 `tests/test_hera_live.py` plays Moldorm from the passage below its floor on seed Rv2lBbp2Gl, with the first sword and seven hearts, after a real escape and climb. At the reliability tier it won 10 of 10, never fell off, and each time ended outside with the crystal.
+
+From the door of the Lanmolas' room, the fight was won 12 times of 12, with the first sword and four to eight hearts, for half a heart at most and in about 2700 frames. `tests/test_desert_live.py` plays it on seed 6v1abk3dv7 after a real escape. At the reliability tier it won 10 of 10, each time ending outside with full health.
 
 ## What falls short
 

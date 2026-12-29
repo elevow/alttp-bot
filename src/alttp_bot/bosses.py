@@ -1,5 +1,6 @@
 """Beating the bosses: the Eastern Palace's, the Armos Knights (issue 30), and the
-Tower of Hera's, Moldorm (issue 68). `Moldorm` has its own notes below.
+Tower of Hera's, Moldorm (issue 68), and the Desert Palace's, the Lanmolas (issue 67).
+`Moldorm` and `Lanmolas` have their own notes below.
 
 `ArmosKnights` is an action like a fight: `do` steps the game until the
 knights are dead, or Link is.
@@ -685,6 +686,28 @@ _ROOM_TO_LAND = 24  # pixels round there that its head is to keep off as he come
 _WAIT_OUT = 600  # frames to wait for that, below
 
 
+class _Ground:
+    """Where Link can stand wholly on the floor, remembered for one grid."""
+
+    def __init__(self) -> None:
+        self._known: dict[Point, bool] = {}
+        self._of: TileGrid | None = None
+
+    def floor(self, grid: TileGrid, x: float, y: float, layer: int) -> bool:
+        if self._of is not grid:
+            self._of, self._known = grid, {}
+        spot = (round(x), round(y))
+        known = self._known.get(spot)
+        if known is None:
+            known = all(
+                grid.terrain_at(spot[0] + across, spot[1] + down, layer) is Terrain.FLOOR
+                for across in (0, 8, 15)
+                for down in (8, 16, 23)
+            )
+            self._known[spot] = known
+        return known
+
+
 class Moldorm(Action):
     """Beats Moldorm with the sword, on its tail, which is all of it that can be hurt.
 
@@ -726,8 +749,7 @@ class Moldorm(Action):
         self._quiet = 0
         self._busy = 0
         self._plan: tuple[int, Button] = (0, Button.NONE)
-        self._ground: dict[Point, bool] = {}
-        self._ground_of: TileGrid | None = None
+        self._ground = _Ground()
         self._waited = 0
 
     @property
@@ -963,28 +985,13 @@ class Moldorm(Action):
 
     # --- the walk ---
 
-    def _floor(self, grid: TileGrid, x: float, y: float, layer: int) -> bool:
-        """Whether Link stands wholly on the floor at a position."""
-        if self._ground_of is not grid:
-            self._ground_of, self._ground = grid, {}
-        spot = (round(x), round(y))
-        known = self._ground.get(spot)
-        if known is None:
-            known = all(
-                grid.terrain_at(spot[0] + across, spot[1] + down, layer) is Terrain.FLOOR
-                for across in (0, 8, 15)
-                for down in (8, 16, 23)
-            )
-            self._ground[spot] = known
-        return known
-
     def _walk(
         self, here: Point, grid: TileGrid, layer: int, boss: Sprite, courses: list[list[Box]]
     ) -> Button:
         """The way to walk now: the start of the best of every walk one way and then another."""
 
         def floor(x: float, y: float) -> bool:
-            return self._floor(grid, x, y, layer)
+            return self._ground.floor(grid, x, y, layer)
 
         goals = {}
         ready = set()
@@ -1048,7 +1055,7 @@ class _Outlook:
 
     def go(self, walked: _Walked, way: tuple[Button, float, float], ahead: int) -> None:
         """Follow a walk to the next moment."""
-        walked.spot = self._move(walked.spot, way)
+        walked.spot = _slide(self.floor, walked.spot, way)
         x, y = walked.spot
         walked.danger += self._danger(x, y, ahead)
         if ahead not in self.goals:
@@ -1058,19 +1065,6 @@ class _Outlook:
             walked.reach = min(walked.reach, far + 0.4 * ahead)
         elif ahead == _FORESEEN:
             walked.reach = min(walked.reach, far + 40)
-
-    def _move(
-        self, spot: tuple[float, float], way: tuple[Button, float, float]
-    ) -> tuple[float, float]:
-        """Where a moment's walk takes him: along the edge, not over it."""
-        x, y = spot[0] + way[1] * _EVERY, spot[1] + way[2] * _EVERY
-        if self.floor(x, y) or not self.floor(*spot):
-            return x, y
-        if way[1] and self.floor(x, spot[1]):
-            return x, spot[1]
-        if way[2] and self.floor(spot[0], y):
-            return spot[0], y
-        return spot
 
     def _danger(self, x: float, y: float, ahead: int) -> float:
         """What being there then costs, for its head: most where it would throw him off."""
@@ -1095,12 +1089,355 @@ class _Outlook:
         return danger if self.floor(x, y) else danger + 100
 
 
+# --- Lanmolas ---
+
+LANMOLAS = 0x54
+"""The sprite of each of Desert Palace's three worms, by its head."""
+SHARD = 0xC2
+"""The sprite of a piece of the ground one throws up as it comes out."""
+
+_HIDDEN, _MOUND, _RISING, _FALLING, _BURROWED = range(5)
+"""The steps of a worm's routine (`Sprite.step`)."""
+_LEAP, _SWAY, _DIVE = 24, 16, -21
+"""How fast it goes up as it comes out, the most it goes up or down while it sways, and
+the fastest it comes down, in sixteenths of a pixel a frame."""
+_SHARD_PACE = 1.75  # pixels a frame a shard goes, across and down
+_SHARD_LIFE = 40  # frames until it is out of the way
+_SURE = 14  # frames after it comes out that a worm is still near its mound, whichever way it goes
+_AHEAD = 40  # frames ahead everything is worked out
+_NEAR_WORM = 10  # pixels from a head or a shard at which it begins to matter
+
+
+@dataclass
+class _Worm:
+    """One worm, with how fast it goes up, which is worked out from its routine."""
+
+    step: int = _HIDDEN
+    rise: int = _LEAP
+    swaying: int = 0
+    """0 while it goes up out of the ground, then 1 or -1: which way its rise changes."""
+
+    def look(self, step: int) -> None:
+        """A frame has gone by, and it is at this step now."""
+        if step == _RISING and self.step != _RISING:
+            self.rise, self.swaying = _LEAP, 0
+        elif step in (_RISING, _FALLING):
+            self.go(step)
+        self.step = step
+
+    def go(self, step: int) -> None:
+        """Its rise a frame later."""
+        if step == _FALLING:
+            self.rise = max(self.rise - 1, _DIVE)
+            return
+        if self.swaying == 0:
+            self.rise -= 1
+            if self.rise <= 0:
+                self.swaying = 1
+            return
+        self.rise += self.swaying
+        if abs(self.rise) >= _SWAY:
+            self.swaying = -self.swaying
+
+
+class Lanmolas(Action):
+    """Beats the Lanmolas with the sword, on their heads.
+
+    Each worm waits under the ground, shows a mound of sand for two seconds where
+    it will come out, leaps out of it throwing four shards off at the corners, sways
+    across the room in the air and dives back in. Only its head hurts, and only its
+    head can be hurt. It can be reached all the while it is low, because the blade
+    meets it as it is drawn.
+
+    So where the heads and the shards will be is worked out for the frames ahead,
+    and Link takes the walk that keeps him clear of them all and brings him soonest
+    to where the blade will meet a head: one in the air, or one about to come out.
+
+    `report` says what it took. `problem` is None once all three are dead.
+    """
+
+    timeout = 15000
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.hits = 0
+        self.swings = 0
+        self.lost = 0
+        """Health lost, in eighths of a heart."""
+        self._worms: dict[int, _Worm] = {}
+        self._health: int | None = None
+        self._healths: dict[int, int] = {}
+        self._quiet = 0
+        self._busy = 0
+        self._plan: tuple[int, Button] = (0, Button.NONE)
+        self._ground = _Ground()
+
+    @property
+    def report(self) -> dict[str, object]:
+        """What the fight took, for a log."""
+        return {"hits": self.hits, "swings": self.swings, "lost": self.lost}
+
+    # --- where they will be ---
+
+    def _look(self, heads: list[Sprite]) -> None:
+        healths = {head.slot: head.health for head in heads}
+        for slot, health in self._healths.items():
+            if healths.get(slot, 0) < health:
+                self.hits += 1
+        self._healths = healths
+        for head in heads:
+            self._worms.setdefault(head.slot, _Worm(head.step)).look(head.step)
+
+    def course(self, head: Sprite) -> list[Box | None]:
+        """A head's hitbox on each of the frames to come; None while it is underground."""
+        found: list[Box | None] = []
+        worm = replace(self._worms.get(head.slot, _Worm(head.step)))
+        x, y = float(head.position.x), float(head.position.y)
+        if head.step == _MOUND:
+            wait, height, (vx, vy) = head.timer + 1, 0.0, (0.0, 0.0)
+            worm.step, worm.rise, worm.swaying = _RISING, _LEAP, 0
+        elif head.step in (_RISING, _FALLING):
+            wait, height, (vx, vy) = 0, float(head.height), head.speed
+        else:
+            return [None] * _AHEAD
+        if height > 128:
+            height = 0.0
+        for ahead in range(1, _AHEAD + 1):
+            if ahead <= wait or (head.step == _MOUND and ahead > wait + _SURE):
+                found.append(None)
+                continue
+            x, y, height = x + vx, y + vy, height + worm.rise / 16
+            if height < 0:
+                found.extend([None] * (_AHEAD - len(found)))
+                break
+            worm.go(worm.step)
+            found.append(_shaped(head.shape, (x, y - height)))
+        return found
+
+    def shards(self, state: GameState, heads: list[Sprite]) -> list[list[Box | None]]:
+        """The hitboxes of the shards in the air, and of those about to be."""
+        found: list[list[Box | None]] = []
+        for shard in state.sprites:
+            if shard.kind == SHARD and shard.alive:
+                x, y, width, height = shard.box
+                vx, vy = shard.speed
+                found.append(
+                    [
+                        (round(x + vx * ahead), round(y + vy * ahead), width, height)
+                        for ahead in range(1, _AHEAD + 1)
+                    ]
+                )
+        for head in heads:
+            if head.step != _MOUND or head.timer >= _AHEAD:
+                continue
+            x, y = head.position.x + 7, head.position.y + 7
+            for dx in (-_SHARD_PACE, _SHARD_PACE):
+                for dy in (-_SHARD_PACE, _SHARD_PACE):
+                    course: list[Box | None] = []
+                    for ahead in range(1, _AHEAD + 1):
+                        out = ahead - head.timer - 1
+                        course.append(
+                            (round(x + dx * out), round(y + dy * out), 2, 2)
+                            if 0 <= out < _SHARD_LIFE
+                            else None
+                        )
+                    found.append(course)
+        return found
+
+    # --- the frame ---
+
+    def update(self, state: GameState, grid: TileGrid | None) -> Button:
+        self.reread = False
+        if self.done:
+            return Button.NONE
+        self.frames += 1
+        if self._before is None:
+            self._before = state
+        link = state.link
+        if self._health is not None and link.health < self._health:
+            self.lost += self._health - link.health
+        self._health = link.health
+        if state.screen in (Screen.DYING, Screen.GAME_OVER):
+            return self._fail("Link died", state)
+        if self.frames > self.timeout:
+            return self._fail(
+                f"the Lanmolas were still fighting after {self.timeout} frames", state
+            )
+        heads = [sprite for sprite in state.sprites if sprite.kind == LANMOLAS]
+        self._look(heads)
+        if not heads:
+            self._quiet += 1
+            self.reason = "making sure no worm is left"
+            if self._quiet >= _QUIET and state.can_act:
+                return self._finish(state, "the Lanmolas are beaten")
+            return Button.NONE
+        self._quiet = 0
+        if self._busy:
+            self._busy -= 1
+        if grid is None or state.screen is not Screen.PLAY or not state.can_act:
+            self._plan = (0, Button.NONE)
+            self.reason = "waiting for the game"
+            return Button.NONE
+        if self._busy or link.swinging:
+            self._plan = (0, Button.NONE)
+            self.reason = "swinging"
+            return Button.NONE
+        return self._fight(state, grid, [head for head in heads if head.alive and head.health])
+
+    def _fight(self, state: GameState, grid: TileGrid, heads: list[Sprite]) -> Button:
+        link = state.link
+        courses = {head.slot: self.course(head) for head in heads}
+        targets = [self._open(head, courses[head.slot]) for head in heads]
+        hazards = [*courses.values(), *self.shards(state, heads)]
+        if self._bites(targets, hazards, link.facing, link.x, link.y, 0):
+            self._busy = SWING_FRAMES
+            self.swings += 1
+            self.reason = "swinging at a head"
+            return Button.B
+        for facing in Facing:
+            dx, dy = VECTOR[facing]
+            if facing is not link.facing and self._bites(
+                targets, hazards, facing, link.x + dx, link.y + dy, _TURN
+            ):
+                self.reason = f"turning {facing.name.lower()} to a head"
+                self._plan = (0, Button.NONE)
+                return BUTTON[facing]
+        left, buttons = self._plan
+        if left <= 0:
+            buttons = self._walk((link.x, link.y), grid, min(link.layer, 1), targets, hazards)
+            left = _REPLAN
+        self._plan = (left - 1, buttons)
+        return buttons
+
+    @staticmethod
+    def _open(head: Sprite, course: list[Box | None]) -> list[Box | None]:
+        """The frames of its course on which a head can be hurt: a hit guards it for a while.
+        (Its `recoil` is no sign of that: it stays set for the rest of the fight.)"""
+        shut = head.damage_timer & 0x7F
+        return [None] * min(shut, _AHEAD) + course[shut:]
+
+    def _bites(
+        self,
+        targets: list[list[Box | None]],
+        hazards: list[list[Box | None]],
+        facing: Facing,
+        x: int,
+        y: int,
+        wait: int,
+    ) -> bool:
+        """Whether a swing begun so many frames on from a position would meet a head, and
+        nothing would meet Link before he could walk again."""
+        body = grown(body_at(x, y), 1)
+        meets = False
+        for frame in range(SWING_FRAMES + 2):
+            ahead = frame + wait
+            blade = swing_box(facing, x, y, frame)
+            if blade is not None and not meets:
+                meets = any(
+                    (head := course[ahead]) is not None and overlap(blade, head)
+                    for course in targets
+                )
+            if any(
+                (thing := course[ahead]) is not None and overlap(body, thing) for course in hazards
+            ):
+                return False
+        return meets
+
+    def _walk(
+        self,
+        here: Point,
+        grid: TileGrid,
+        layer: int,
+        targets: list[list[Box | None]],
+        hazards: list[list[Box | None]],
+    ) -> Button:
+        """The way to walk now: the start of the best of every walk one way and then another."""
+
+        def floor(x: float, y: float) -> bool:
+            return self._ground.floor(grid, x, y, layer)
+
+        mine = body_at(*here)
+        moments = range(_EVERY, _AHEAD - _BITE + 1, _EVERY)
+        near = {
+            ahead: [
+                thing
+                for course in hazards
+                if (thing := course[ahead - 1]) is not None
+                and gap(mine, thing) < 2 * ahead + _NEAR_WORM
+            ]
+            for ahead in moments
+        }
+        goals = {
+            ahead: [
+                stances(facing, head)[0]
+                for course in targets
+                if (head := course[ahead + _BITE - 1]) is not None
+                for facing in Facing
+            ]
+            for ahead in moments
+        }
+        goals = {ahead: [spot for spot in spots if floor(*spot)] for ahead, spots in goals.items()}
+
+        def go(walked: _Walked, way: tuple[Button, float, float], ahead: int) -> None:
+            walked.spot = _slide(floor, walked.spot, way)
+            x, y = walked.spot
+            body = body_at(x, y)
+            for thing in near[ahead]:
+                apart = gap(body, thing)
+                if apart < 1:
+                    walked.danger += 150.0 - 2 * ahead
+                elif apart < _NEAR_WORM:
+                    walked.danger += (_NEAR_WORM - apart) * 0.3
+            for gx, gy in goals[ahead]:
+                far = max(abs(x - gx), abs(y - gy))
+                walked.reach = min(walked.reach, far + 0.4 * ahead)
+
+        best = (math.inf, 0.0, Button.NONE)
+        for first in _WALKS:
+            walked = _Walked(here)
+            for ahead in moments:
+                go(walked, first, ahead)
+                if ahead not in _BRANCHES:
+                    continue
+                for then in _WALKS:
+                    if then is not first:
+                        other = replace(walked)
+                        for later in range(ahead + _EVERY, moments.stop, _EVERY):
+                            go(other, then, later)
+                        best = min(best, (other.cost, other.danger, first[0]), key=lambda it: it[0])
+            best = min(best, (walked.cost, walked.danger, first[0]), key=lambda it: it[0])
+        self.reason = "keeping clear of the worms" if best[1] > 5 else "going for a head"
+        return best[2]
+
+
+def _slide(
+    floor: Callable[[float, float], bool],
+    spot: tuple[float, float],
+    way: tuple[Button, float, float],
+) -> tuple[float, float]:
+    """Where a moment's walk takes Link: along the edge of the floor, not over it."""
+    x, y = spot[0] + way[1] * _EVERY, spot[1] + way[2] * _EVERY
+    if floor(x, y) or not floor(*spot):
+        return x, y
+    if way[1] and floor(x, spot[1]):
+        return x, spot[1]
+    if way[2] and floor(spot[0], y):
+        return spot[0], y
+    return spot
+
+
 ARMOS_ROOM = 0xC8
 """The Eastern Palace boss's room."""
 MOLDORM_ROOM = 0x07
 """The Tower of Hera boss's room, at its top."""
+LANMOLAS_ROOM = 0x33
+"""The Desert Palace boss's room."""
 
-BOSSES: dict[int, type[Action]] = {ARMOS_ROOM: ArmosKnights, MOLDORM_ROOM: Moldorm}
+BOSSES: dict[int, type[Action]] = {
+    ARMOS_ROOM: ArmosKnights,
+    MOLDORM_ROOM: Moldorm,
+    LANMOLAS_ROOM: Lanmolas,
+}
 """The fight for each boss's room, by the room's number."""
 
 

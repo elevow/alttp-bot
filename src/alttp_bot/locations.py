@@ -43,7 +43,7 @@ HOW: dict[str, str] = {
     "npc": "talk to whoever is there: opening.Check(region), with goals.talk_to",
     "boss": "beat it and take what it leaves: opening.Check(region, boss=True), goals.beat_boss",
     "standing": "walk onto it: opening.Check(region, pick=True), with goals.pick_up",
-    "dash": "run into it with the boots: not yet",
+    "dash": "run into it with the boots: opening.Check(region, dash=True, stands, faces)",
     "dig": "dig with the shovel: opening.Check(region, dig=True, stands, faces), with goals.dig_up",
     "tablet": "read it with the book: opening.Check(region, read=True, stands, faces)",
     "pedestal": "pull the sword with the three pendants: not yet",
@@ -160,6 +160,8 @@ class Location:
             return Check(self.region, boss=True)
         if self.kind == "dig":
             return Check(self.region, dig=True, stands=self.stands, faces=self.faces)
+        if self.kind == "dash" and self.stands is not None:
+            return Check(self.region, dash=True, stands=self.stands, faces=self.faces)
         if self.kind == "tablet":
             return Check(self.region, read=True, stands=self.stands, faces=self.faces)
         return None
@@ -242,15 +244,20 @@ def parse_locations(text: str) -> tuple[Location, ...]:
             price=entry.get("price", 0),
             first=first,
         )
-        digs = location.kind in ("dig", "tablet")
+        digs = location.kind in ("dig", "tablet", "dash")
         if location.faces is not None and (
-            location.kind not in ("npc", "dig", "tablet") or location.faces not in _FACES
+            location.kind not in ("npc", "dig", "tablet", "dash") or location.faces not in _FACES
         ):
             raise LocationError(
-                f"{where}: faces is for someone to talk to or somewhere to dig or read, "
+                f"{where}: faces is for someone to talk to or somewhere to dig, read or run, "
                 f"one of {', '.join(_FACES)}"
             )
-        if digs and location.region and None in (location.stands, location.faces):
+        if (
+            digs
+            and location.kind != "dash"
+            and location.region
+            and None in (location.stands, location.faces)
+        ):
             raise LocationError(f"{where}: to dig or read, say where Link stands and faces")
         if location.person is not None and location.kind != "npc":
             raise LocationError(f"{where}: only someone to talk to has a person")

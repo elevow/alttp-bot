@@ -368,6 +368,10 @@ class OpenChest(Action):
         if self._busy:
             self.reason = "waiting for the chest to finish"
             if self._let_go(state):
+                if self.chest.slot <= 4 and not self._is_open(state):
+                    # A blow stopped him from acting, not the chest: go back to it.
+                    self._busy, self._pressed, self._navigator = False, 0, None
+                    return Button.NONE
                 self.opened = True
                 self.reread = True
                 return self._finish(state, f"opened {self.what}")
@@ -1090,14 +1094,16 @@ class Collect(Action):
 
     `slot` is its sprite slot. Something still in the air, as a key is just
     after the enemy that carried it dies, is waited for. `got` is what it
-    gave. It ends with a problem if there is no way to it.
+    gave. It ends with a problem if there is no way to it. With `known`, the caller
+    says that what is there can be had, whatever its kind.
     """
 
     timeout = 600
 
-    def __init__(self, slot: int) -> None:
+    def __init__(self, slot: int, known: bool = False) -> None:
         super().__init__()
         self.slot = slot
+        self.known = known
         self.what = "the pickup"
         self.taken = False
         self._kind: int | None = None
@@ -1108,7 +1114,7 @@ class Collect(Action):
     def _act(self, state: GameState, grid: TileGrid | None) -> Button:
         sprite = state.sprite(self.slot)
         if self._kind is None:
-            if sprite is None or not sprite.pickup:
+            if sprite is None or not (sprite.pickup or self.known):
                 return self._fail(f"there is nothing to pick up in slot {self.slot}")
             self._kind = sprite.kind
             self.what = f"the {sprite.name}"

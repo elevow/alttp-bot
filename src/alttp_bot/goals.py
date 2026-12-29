@@ -43,11 +43,12 @@ from alttp_bot.interact import (
     OpenChest,
     Pull,
     Shift,
+    StepOn,
     Strike,
     Talk,
     pickups,
 )
-from alttp_bot.items import Dig, LightTorch, Read
+from alttp_bot.items import Dig, KnockDown, LightTorch, Read
 from alttp_bot.journey import Traveller
 from alttp_bot.movement import BUTTON
 from alttp_bot.pathfinding import Costs, Navigator, sprite_boxes
@@ -64,7 +65,16 @@ from alttp_bot.runlog import Trace
 from alttp_bot.screens import SANCTUARY, Reload, SaveAndQuit
 from alttp_bot.states import StateLibrary
 from alttp_bot.survival import Careful, Continue, Forager, blocker, low
-from alttp_bot.tactics import WOKEN_BY_TOUCH, Battle, Swat, Weapon, swordsman, weapon
+from alttp_bot.tactics import (
+    LONG_FIGHTS,
+    PASSED_BY,
+    WOKEN_BY_TOUCH,
+    Battle,
+    Swat,
+    Weapon,
+    swordsman,
+    weapon,
+)
 from alttp_bot.threat import Shelter, Wary, body, gap
 from alttp_bot.tiles import TileGrid, TileReader
 from alttp_bot.transitions import Entrances, Exit
@@ -80,6 +90,7 @@ from alttp_bot.world import (
     Step,
     Striking,
     Swatting,
+    Treading,
     WorldGraph,
     doors_opened,
     having,
@@ -610,11 +621,14 @@ def go_to(graph: WorldGraph, region: str, *, budget: int = 9000, tries: int = 2)
 
 APPROACHES = {
     ("room 0012", 0): Approach(via=((1272, 640), (1242, 640)), shift=-6),
+    ("room 0075", 0): Approach(via=((2936, 3760),)),
 }
 """Set ways to chests, by place and slot. The sanctuary's priest stands just
 below and right of its chest, and does not move: the quickest way cuts in
 beside him and is stopped. Link goes straight down past him, left, and up to
-the chest from a little left of its middle, clear of him."""
+the chest from a little left of its middle, clear of him. The Desert Palace's big key
+chest is between two walls that cannons slide along: standing aside from their
+shots he never gets there, and straight up the middle none meets him."""
 
 
 def pot_below(room: RoomObjects, chest: Chest) -> RoomObject | None:
@@ -733,6 +747,8 @@ def step_task(step: Step) -> Task:
         return Lights(step.torches)
     if isinstance(step, Sheltering):
         return Shelters(step)
+    if isinstance(step, Treading):
+        return Act(StepOn(step.tile))
     raise ValueError(f"{type(step).__name__} is not done in a room before a check")
 
 
@@ -1327,6 +1343,24 @@ def read_tablet(graph: WorldGraph, region: str, stands: Point, faces: str) -> Go
     )
 
 
+def knock_down(graph: WorldGraph, region: str, stands: Point, faces: str) -> Goal:
+    """Run into what an item stands on with the boots, and take it once it is down:
+    from `stands`, going `faces`."""
+    place = graph.region(region).place
+
+    def needs(look: Look) -> str | None:
+        return None if look.place == place else f"Link is in {look.place}, not {place}"
+
+    return Goal(
+        f"knock down what stands in {graph.region(region).name}",
+        task=lambda look: Act(KnockDown(stands, Facing[faces.upper()])),
+        needs=needs,
+        budget=3600,
+        tries=3,
+        lasting=True,
+    )
+
+
 def lift_pot(graph: WorldGraph, region: str, at: tuple[int, int]) -> Goal:
     """Lift and throw the pot at a spot of the room a region is in, and pick up what
     it had under it: a key, as in the Eastern Palace's dark room.
@@ -1474,6 +1508,8 @@ _ALERT = 4  # frames between looks at whether there is something to fight: guard
 _BLOCKING = 16  # frames between looks at whether an enemy stands in the only way: a whole _ALERT
 _NEAR = 28  # pixels: an enemy this close is fought before anything else is gone on with
 _LEASH = 72  # pixels: one fought for being close is let go once this far from where it began
+FLYING_TILE, BEAMOS = 0x94, 0x61
+_BEAM_REACH = 200  # pixels off that a beamos is still shooting at him
 _NEARLY = 600  # frames to go that are not worth quitting over, however low Link is
 _ROUNDABOUT = 3000  # frames longer that the way from a start may be than the way on
 _REST = (60, 300)  # frames before the same interrupt may take over again: it worked, it did not
@@ -1530,9 +1566,14 @@ class Fight(Interrupt):
             return None
         link = state.link
         mine = body(link.x, link.y)
-        close = min(foes, key=lambda threat: (gap(mine, threat.box), threat.slot))
+        # Some are not worth a fight for being close, or not while he is walking on.
+        left = LONG_FIGHTS | PASSED_BY if isinstance(task, Go) else LONG_FIGHTS
+        close = min(
+            foes,
+            key=lambda threat: (kinds[threat.slot] in left, gap(mine, threat.box), threat.slot),
+        )
         why = "is close"
-        if gap(mine, close.box) > self.near:
+        if gap(mine, close.box) > self.near or kinds[close.slot] in left:
             heading = task.heading if task is not None else None
             # Whether one is in the only way takes two plans, over the whole area
             # outdoors: look less often than at what is close.
@@ -1567,7 +1608,7 @@ class Mend(Interrupt):
         state = look.state
         if look.place != self._spent:
             self._spent = None
-        if not low(state.link) or look.place == self._spent:
+        if not low(state.link) or look.place == self._spent or self.under_fire(state):
             return None
         self._frames += 1
         if self._frames % _THINK != 1:
@@ -1577,6 +1618,20 @@ class Mend(Interrupt):
             return None  # not from here: the pots may be on the room's other floor
         self._spent = look.place  # one go at a place: what is left after it did not help
         return "get health back", Forage(forager, look.room)
+
+    @staticmethod
+    def under_fire(state: GameState) -> bool:
+        """Whether something shoots at Link here: the floor's tiles, or a beamos near.
+        Lifting pots under that costs more than they give: he goes on, out of it."""
+        x, y = state.link.x, state.link.y
+        return any(
+            sprite.kind == FLYING_TILE
+            or (
+                sprite.kind == BEAMOS
+                and max(abs(sprite.centre.x - x), abs(sprite.centre.y - y)) < _BEAM_REACH
+            )
+            for sprite in state.enemies
+        )
 
 
 class Rest(Interrupt):

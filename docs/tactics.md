@@ -37,6 +37,7 @@ print(battle.report)  # {'swings': 3, 'arrows': 0, 'lost': 0, 'used': ['sword'],
 | mini moldorm | sword | any side | no | One hit each, but a touch costs a heart. In the cave on the lake's south shore, fight from the middle strip, then the left, then the right. |
 | hardhat beetle | sword | any side | no | Three hits with the first sword, and each throws Link back as far as it does the beetle. |
 | armos statue | sword | any side | no | Four hits with the first sword, each knocking it back. The statues on the path to the Eastern Palace stand where Link has to pass. |
+| leever | sword | any side | no | Two hits. Left alone, those round the Desert Palace's map chest cost four hearts on the way to it, and fought, one. |
 | buzzblob | bow | in line along a row or column, from a distance | no | One arrow. A sword hit shocks Link and does it no harm: never the sword. |
 
 - **Weapon** is what to fight it with, best first. `weapon(state, kind)` gives the first one Link can use now: the sword if he has one, the bow if he has it and an arrow. If he has none of them, it gives `None`, and the enemy is kept away from.
@@ -104,6 +105,7 @@ This is how the cave on the lake's south shore is fought (issue 45). Its four mi
 ## Where it is used
 
 - [`Careful`](survival.md#fight-or-go-round), which takes Link through exits on a journey, now fights any enemy the table gives the sword for when one stands in the only way, and does it with a `swordsman`. Before, it knew three kinds of guard.
+- **Some are walked past.** A leever (`PASSED_BY`) that is only near is not fought while Link walks somewhere: over a round trip through the Desert Palace's sand he lost at most a heart and a half walking on and four to seven hearts fighting. Where he stands and does something, as at a chest, it is fought. A green eyegore (`LONG_FIGHTS`) is never fought for being near. Either is fought in the only way.
 - The bow is not used on a journey yet. A buzzblob or a red eyegore in the only way is waited out, as before.
 
 ## Scenarios

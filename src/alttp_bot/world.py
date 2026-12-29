@@ -92,6 +92,10 @@ def step_text(step: "Step") -> str:
         return "go on past the enemies, not stopping to fight"
     if isinstance(step, Charging):
         return "hold B to charge the sword, and go on with it held"
+    if isinstance(step, Praying):
+        return f"pray {_SIDE_NAMES[step.way]} with the book at ({step.at[0]},{step.at[1]})"
+    if isinstance(step, Treading):
+        return f"step on the switch at ({step.tile[0]},{step.tile[1]})"
     if isinstance(step, Spinning):
         return f"spin attack at ({step.at[0]},{step.at[1]})"
     if isinstance(step, Shifting):
@@ -260,7 +264,7 @@ class Swatting:
 
 @dataclass(frozen=True)
 class Lighting:
-    """Torches of the room to light with the lamp, by their numbers, one straight
+    """Torches of the room to light with the lamp or the fire rod, by their numbers, one straight
     after another: they go out again after a while."""
 
     torches: tuple[int, ...]
@@ -310,6 +314,22 @@ class Spinning:
     at: Point
 
 
+@dataclass(frozen=True)
+class Praying:
+    """Praying with the book where Link stands at `at`, going `way`: the Desert
+    Palace's door is behind statues that walk aside for it."""
+
+    at: Point
+    way: Button
+
+
+@dataclass(frozen=True)
+class Treading:
+    """Stepping on the floor switch whose tile is at `tile`, which walking keeps off."""
+
+    tile: Point
+
+
 type Step = (
     Clear
     | Unlocking
@@ -332,6 +352,8 @@ type Step = (
     | Passing
     | Charging
     | Spinning
+    | Praying
+    | Treading
 )
 """One thing to do before an edge can be taken."""
 
@@ -934,6 +956,18 @@ def parse_steps(raw: object, where: str) -> tuple[Step, ...]:
                 raise GraphError(f"{where}: wait takes only a number of frames")
             first.append(Waiting(frames))
             continue
+        if isinstance(clear, dict) and "pray" in clear:
+            if set(clear) != {"pray", "to"} or clear["to"] not in _SIDES:
+                raise GraphError(
+                    f"{where}: pray takes where Link stands, and to = one of {', '.join(_SIDES)}"
+                )
+            first.append(Praying(_point(clear["pray"], f"{where}'s pray"), _SIDES[clear["to"]]))
+            continue
+        if isinstance(clear, dict) and "tread" in clear:
+            if set(clear) != {"tread"}:
+                raise GraphError(f"{where}: tread takes only where the switch is")
+            first.append(Treading(_point(clear["tread"], f"{where}'s tread")))
+            continue
         if isinstance(clear, dict) and "charge" in clear:
             if clear != {"charge": []}:
                 raise GraphError(f"{where}: charge takes an empty list")
@@ -979,7 +1013,8 @@ def parse_steps(raw: object, where: str) -> tuple[Step, ...]:
                 '{hook = [x, y], to = "up"} or {pound = [x, y], to = "up"}, '
                 '{cape = [x, y]}, {cast = ["bombos", "quake"]}, '
                 "{fight = [[x, y, width, height], ...]}, {shelter = [[x, y], ...]}, "
-                '{strike = [x, y], up = "blue"}, {swat = [x, y]}, {light = [torch number, ...]} '
+                '{strike = [x, y], up = "blue"}, {swat = [x, y]}, {light = [torch number, ...]}, '
+                '{pray = [x, y], to = "up"}, {tread = [x, y]} '
                 "or {wait = frames}"
             )
         ((verb, block),) = clear.items()
