@@ -123,8 +123,8 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `sprite_speed_y` | `$7E0D40` | 16 x 1 | Each sprite's speed down, signed, in 16ths of a pixel | `SPR0VY` | yes |
 | `sprite_speed_x` | `$7E0D50` | 16 x 1 | Each sprite's speed right, signed, in 16ths of a pixel | `SPR0VX` | yes |
 | `sprite_step` | `$7E0D80` | 16 x 1 | Which step of its own routine each sprite is on; what a number means differs by kind | `SPR0AI` | yes |
-| `sprite_angle_low` | `$7E0D90` | 16 x 1 | For a fire bar, the low byte of how far round it is | `SPR0MISCA` | yes |
-| `sprite_angle_high` | `$7E0DA0` | 16 x 1 | For a fire bar, the high bit of how far round it is: 512 to a turn, 256 straight up | `SPR0MISCB` | yes |
+| `sprite_angle_low` | `$7E0D90` | 16 x 1 | For a fire bar, the low byte of how far round it is | `SPR0MISCA` | no |
+| `sprite_angle_high` | `$7E0DA0` | 16 x 1 | For a fire bar, the high bit of how far round it is: 512 to a turn, 256 straight up | `SPR0MISCB` | no |
 | `sprite_probe` | `$7E0DB0` | 16 x 1 | For a guard's sprite, not 0 if it is a probe the guard sent out to look for Link | `SPR0MISCC` | yes |
 | `sprite_pose` | `$7E0DC0` | 16 x 1 | Which of its drawings each sprite shows; for a guard, 0 to 3 face down, 4 to 6 left, 7 to 10 up and 11 to 13 right | `SPR0ANIM` | yes |
 | `sprite_state` | `$7E0DD0` | 16 x 1 | What each slot is doing. See the SPRITE_ values | `SPR0STATE` | yes |

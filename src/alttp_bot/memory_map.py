@@ -475,8 +475,16 @@ SPRITE_SLOTS = 16
 ANCILLA_SLOTS = 10
 
 
-# The first two have only ever been seen holding 0; no savestate reaches a guarded sprite.
-_UNVERIFIED_TABLES = {"sprite_layer", "sprite_z", "sprite_guard", "sprite_harmless"}
+# The angles are a fire bar's, and no savestate has one. The layer and the height have only
+# ever been seen holding 0; no savestate reaches a guarded sprite.
+_UNVERIFIED_TABLES = {
+    "sprite_angle_low",
+    "sprite_angle_high",
+    "sprite_layer",
+    "sprite_z",
+    "sprite_guard",
+    "sprite_harmless",
+}
 
 
 def _sprite(name: str, address: int, symbol: str, meaning: str) -> Entry:
