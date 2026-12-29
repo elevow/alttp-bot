@@ -118,7 +118,7 @@ STATE_ENTRIES: tuple[mm.Entry, ...] = (
     mm.ANCILLA_KIND,
 )
 STATE_RANGES: list[MemoryRange] = mm.plan_ranges(STATE_ENTRIES)
-"""What a `GameState` is built from: a few small blocks, about 700 bytes in all."""
+"""What a `GameState` is built from: a few small blocks, under 1000 bytes in all."""
 
 HEART = 8  # health units per heart
 SCREEN_WIDTH, SCREEN_HEIGHT = 256, 224

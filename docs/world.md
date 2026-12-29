@@ -58,6 +58,7 @@ A region has:
 | `states` | Savestates that start in it, for the validator |
 | `sets` | Events that being here makes true from then on, such as `zelda_rescued` |
 | `vanilla` | What Link is given here in the unrandomized game. See [what Link has](#what-link-has) |
+| `water` | True for a region of deep water, where Link cannot play the flute |
 | `dungeon` | The game's number for the dungeon the region is in, if any (4, the Eastern Palace). A route to it from outside every dungeon counts that dungeon's saved keys |
 
 An edge has:
@@ -97,6 +98,26 @@ frames = 500
 
 `route` can take one from any region but the one it goes to, as an edge `by = "quit"` with its `start` as the slot. The game asks where to start only once Zelda is in the sanctuary. Before that it starts Link in his uncle's passage, or with Zelda following, where he was, so both restarts need `zelda_rescued`. Someone following Link would be lost or moved, so they need `no_follower` too. On the real game it took about 500 frames from Select to Link back in control, with his health made up to three hearts: less than the walk home from anywhere but the yard. A restart Link cannot take is never given as what shuts a way in a `Blocked`.
 
+From the Dark World it is the same until Agahnim is beaten: Link starts in the Light World. After that the game asks nothing, and a file saved in the Dark World starts on the pyramid. So there is a fourth restart, with `dark = true`, which `route` takes only from the Dark World once `agahnim_defeated` is had, and then it takes none of the others from there. Both were seen in the game, with the story's value written into memory (issue 72).
+
+### Flights
+
+A flight is a way from anywhere outdoors in the Light World (issue 72): play the flute, and the bird takes Link to one of its eight stops.
+
+```toml
+[[flights]]
+to = "desert_warp"
+stop = 5
+needs = ["flute_bird", "no_follower"]
+frames = 800
+```
+
+`stop` is the stop's place on the flute's map, from 0. `route` takes a flight as an edge `by = "flute"`, and like a restart it is never what shuts a way in a `Blocked`. The flute calls the bird only once it has been played to Kakariko's weathervane, which the [collect loop](collect.md) does by itself as soon as Link has it.
+
+### The mirror and its portal
+
+An edge `by = "mirror"` says where Link stands in the Dark World to use the mirror. The mirror leaves a portal at that spot in the Light World, which takes him back until he saves and quits, or uses the mirror again. So for each such edge the graph has the way back by itself, `by = "portal"`, which needs the portal to be there: the need is named for its spot (`portal_name`), and `having(state)` reads the spot from the game (`GameState.portal`). Link does not stand on the very pixel, so a spot is known by its 16-pixel block, and the `at` of an edge by the mirror is the middle of one.
+
 ## What an edge needs
 
 `needs` is a list of names. Every one must be had. A list inside the list means any one of those will do.
@@ -111,7 +132,7 @@ The names are not known to the code. `sword`, `lamp` and the rest are the [inven
 
 ## What Link has
 
-`route(start, goal, have)` uses only edges whose needs `have` meets. `having(state)` reads `have` from the game: every item held, `small_key` if Link holds a key of the dungeon he is in, `big_key` if he holds its big key, `zelda_following` if Zelda follows him, `no_follower` if nobody does (early in the game an unseen follower carries Zelda's messages), `zelda_rescued` once the game's story has passed her rescue, `agahnim_defeated` once it has passed Agahnim's defeat (story value 3), and `cape_magic` if he has the 24 magic it takes to go through the lightning at Agahnim's tower in the cape.
+`route(start, goal, have)` uses only edges whose needs `have` meets. `having(state)` reads `have` from the game: every item held, `small_key` if Link holds a key of the dungeon he is in, `big_key` if he holds its big key, `zelda_following` if Zelda follows him, `no_follower` if nobody does (early in the game an unseen follower carries Zelda's messages), `zelda_rescued` once the game's story has passed her rescue, `agahnim_defeated` once it has passed Agahnim's defeat (story value 3), and `cape_magic` if he has the 24 magic it takes to go through the lightning at Agahnim's tower in the cape. `mitts` is had with the Titan's Mitts, which lift the dark rocks. The flute gives `flute_asleep` until the bird is woken, and `flute_bird` after. On a seed Link can hold the shovel and the flute at once, one behind the other in the menu, and both are seen.
 
 An edge that unlocks a door needs its key only until the door is open. The traveller notes the event `opened: <edge>` when it opens the door, or finds it open, and with that the edge's `small_key` or `big_key` need is met. The key was spent on the door, so the bot could not get through again without it otherwise.
 
@@ -241,7 +262,7 @@ An eleventh, with `Rest`, froze on a lost answer from BizHawk and is not counted
 
 Not mapped: Mimic Cave, whose ledge is reached only with the mirror from Turtle Rock's ledge in the Dark World (issue 81), and Floating Island, which takes the Titan's Mitt and the east of the Dark World (issue 74).
 
-The bot does not play the flute to fly, so a seed that gives the flute and no glove or lamp leaves the mountain shut.
+The flute's first stop is on the mountain, so with it Link needs neither the glove nor the lamp to get there.
 
 **The Tower of Hera** (issue 68), 19 regions and 36 edges, none walked by the validator:
 
@@ -274,6 +295,18 @@ The bot leaves the basement's east side, once it has the big key, by saving and 
 - the pond west of the sanctuary, and the water south-east of the lake.
 
 The fourth pair is in the Dark World and is not in the graph. `test_link_goes_by_each_whirlpool_both_ways` in `tests/test_light_world_live.py` takes all three both ways.
+
+**The Dark World outdoors** (issue 72), 58 regions, and 11 more in the Light World that lead there or that the flute lands on. The pieces of ground, the ways between them and the spots for the mirror were worked out from the maps in the ROM, and the maps were set beside the game's in three areas, with no tile different. None is walked by the validator, but nearly every piece was walked to in the game.
+
+- *Hammer and glove:* three warp tiles, each under a rock behind pegs: above Kakariko, south of the Eastern Palace and north of the dam.
+- *Titan's Mitts:* three more, each under a dark rock: on the desert's south-west ledge, where only the bird goes, on the island in the lake, and in the east of Death Mountain. The desert's leads to the Swamp of Evil, and the lake's to the ground before the Ice Palace. The dark rock above Kakariko opens a way to the first of the hammer's.
+- *Standing on it:* a warp tile takes Link only if he stops on it. At a walk he is soon over it, so [the crossing](transitions.md) lets go of the pad there.
+- *The Moon Pearl:* without it Link is a bunny in the Dark World. He can walk, and use the mirror, and lift, cut and pound nothing, so every edge there that starts with one of those needs `moon_pearl`. The portals do not, and Link was taken through one, out by the mirror and in again as a bunny.
+- *Bushes, rocks and pegs* are back each time an area is loaded.
+
+Not mapped: the top of the Dark World's Death Mountain and Turtle Rock's portal, and anything indoors.
+
+`tests/test_dark_world_live.py` asks the collect loop for one place after another, drawn at random from all the ground outdoors that is open in both worlds, on two seeds that open the Dark World, with what each gives by then written into memory.
 
 ## What has not been checked, and what is missing
 

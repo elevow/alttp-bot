@@ -414,7 +414,8 @@ def test_each_way_into_the_dark_world_needs_what_its_rock_does() -> None:
     alone = ["zelda_rescued", "no_follower"]
     hammer = [*alone, "hammer", "gloves"]
     assert isinstance(graph.route("links_house", "outcasts", alone), Blocked)
-    assert isinstance(graph.route("links_house", "outcasts", [*hammer, "moon_pearl", "sword"]), Plan)
+    armed = [*hammer, "moon_pearl", "sword"]
+    assert isinstance(graph.route("links_house", "outcasts", armed), Plan)
     # Without the Moon Pearl he is a bunny there: he can walk, and lift and swing nothing.
     assert isinstance(graph.route("links_house", "dark_rocks", hammer), Plan)
     assert isinstance(graph.route("links_house", "darkness_south", hammer), Blocked)

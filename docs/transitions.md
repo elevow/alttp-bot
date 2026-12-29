@@ -30,6 +30,7 @@ if arrival.arrived:
 | `ENTRANCE` | A doorway outdoors, into a building or cave | A table in the ROM. See [below](#doorways-outdoors) |
 | `PASSAGE` | A place inside an area that leads out of it, as the water under the bridge by Link's house does | Nothing in the tiles shows it, so it is not found: the [world graph](world.md) says where it is and which way Link goes |
 | `MIRROR` | The magic mirror, used in the Dark World | As for a passage: the world graph says where Link stands. He presses Y there, with the mirror on it, and again a second later if a hit lost the press |
+| `PORTAL` | The portal the mirror leaves in the Light World, back to where it was used | Not found: the world graph has one for each edge by the mirror. Link is put down on it, and it takes him only once he has been off it, so `Crossing` steps off and on again if waiting does nothing |
 | `WHIRLPOOL` | A whirlpool, which lets Link out of its partner on another screen | Not found either: the [world graph](world.md) says where it is. It draws him in only from about 12 pixels square, and swimming carries him past, so `Crossing` steers for its middle, allowing for his drift, until it has him. Any other whirlpool is [steered round](pathfinding.md) |
 
 An `Exit` has:
@@ -159,6 +160,6 @@ Run by hand, 20 attempts each from varied start frames:
 - **Holes under bushes** are not known beforehand, since the ROM's list of holes could not be decoded reliably.
 - **Edges of a large area.** An edge is one exit per unbroken stretch. A large area's edge can lead to two different areas along one stretch, and that is not told apart.
 - **Spiral staircases** are listed as staircases and have not been tried. The castle has none on this route.
-- **Warp tiles, the mirror and the flute.** None is handled.
+- **Warp tiles, the mirror and its portal** are not found by `find_exits`: only the [world graph](world.md) knows of them. The flute is an [action](items.md), and a way from anywhere in the graph.
 - **The Dark World and the Eastern Palace.** No savestate reaches them yet.
 - **Savestates.** The tours start from a savestate, which is a [testing convenience](scenarios.md). Nothing in a crossing loads one.
