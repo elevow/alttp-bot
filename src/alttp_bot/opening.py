@@ -34,6 +34,7 @@ from alttp_bot.goals import (
     dig_up,
     escort,
     go_to,
+    knock_down,
     lift_pot,
     open_chest,
     pick_up,
@@ -189,7 +190,13 @@ class Check:
     read: bool = False
     """Read the stone tablet with the book, standing at `stands` and facing `faces`."""
 
+    dash: bool = False
+    """Run with the boots into what the item stands on, from `stands`, going `faces`."""
+
     def goal(self, graph: WorldGraph) -> Goal:
+        if self.dash:
+            assert self.stands is not None and self.faces is not None
+            return knock_down(graph, self.region, self.stands, self.faces)
         if self.dig:
             assert self.stands is not None and self.faces is not None
             return dig_up(graph, self.region, self.stands, self.faces)

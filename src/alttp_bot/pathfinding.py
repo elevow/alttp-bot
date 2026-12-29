@@ -51,6 +51,7 @@ _AUTO_STAIRS = _SWAP_STAIRS | _PLAIN_STAIRS
 _STAIR_RIDE = 60 * _UNIT
 _HOP = 60 * _UNIT  # about 20 frames of leaning on the ledge, then 40 in the air
 _HOP_REACH = 24  # tiles: how far below a ledge to look for the landing
+_BRINK = 64  # what a step along the very side of a room costs, floor being 16
 _AVOID = 240  # a node under a box to avoid
 _OFF = 8
 """What each pixel costs from somewhere the search would not go: four times a walk's.
@@ -307,6 +308,8 @@ class NavGrid:
             self._node_costs(tiles, pits)
             for tiles, pits in zip(self._tiles, self._pits, strict=True)
         ]
+        if _room(grid) is not None:
+            self._mark(self._brinks(), _BRINK, at_least=True)
         for box, cost in self.danger:
             self._mark([box], min(max(cost, 1), 255), at_least=True)
         self._mark(self.avoid, _AVOID)
@@ -343,6 +346,19 @@ class NavGrid:
                 )
                 nodes[index] = self._over_edge((a, b, c, d), over)
         return nodes
+
+    def _brinks(self) -> list[Box]:
+        """The strips along a room's four sides where Link's next step takes him into
+        the next room. He goes there only to leave: walking round something, he
+        would find himself in another room, as in the Desert Palace's east one."""
+        x, y = self.grid.x, self.grid.y
+        across, down = self.width * TILE, self.height * TILE
+        return [
+            (x, y, 1, down),
+            (x + across - 1, y, 1, down),
+            (x, y, across, 1),
+            (x, y + down - 1, across, 1),
+        ]
 
     def _over_edge(self, costs: Sequence[int], over: Sequence[int]) -> int:
         """The cost of a body on two by two tiles (top left, top right, bottom left,
@@ -979,7 +995,7 @@ def sprite_boxes(state: GameState, margin: int = 2) -> tuple[Box, ...]:
     for sprite in state.sprites:
         if state.cloaked and sprite.kind == _BARRIER:
             continue
-        if sprite.alive and not sprite.pickup and not sprite.probe:
+        if sprite.alive and not sprite.pickup and not sprite.probe and not sprite.sunk:
             for x, y, width, height in filter(None, (sprite.box, sprite.barrier)):
                 boxes.append((x - margin, y - margin, width + 2 * margin, height + 2 * margin))
     return tuple(boxes)

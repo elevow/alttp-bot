@@ -51,7 +51,7 @@ _WALK = 20000  # frames for a walk across the palace, with a death or two on the
 
 def to_the_boss_door(graph: WorldGraph) -> Goal:
     """The palace's keys and big key, in turn, and then the room before the boss."""
-    dark_key, north_key = POT_KEYS
+    dark_key, north_key = POT_KEYS[:2]
     big_key = by_name(load_locations())["Eastern Palace - Big Key Chest"].check()
     assert big_key is not None
     return Goal(

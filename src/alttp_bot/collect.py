@@ -613,6 +613,27 @@ POT_KEYS = (
         dungeon="Eastern Palace",
         taken=Flag("room", 0x99, mm.ROOM_FLAG_KEY),
     ),
+    Target(
+        "the Desert Palace's back entrance key",
+        Check("desert_back_tiles", pot=(1584, 3264)),
+        worth=0.5,
+        dungeon="Desert Palace",
+        taken=Flag("room", 0x63, mm.ROOM_FLAG_KEY),
+    ),
+    Target(
+        "the Desert Palace's back room of pots key",
+        Check("desert_back_pots", pot=(1936, 2736)),
+        worth=0.5,
+        dungeon="Desert Palace",
+        taken=Flag("room", 0x53, mm.ROOM_FLAG_KEY),
+    ),
+    Target(
+        "the Desert Palace's second tile room key",
+        Check("desert_far_tiles", pot=(1984, 2368)),
+        worth=0.5,
+        dungeon="Desert Palace",
+        taken=Flag("room", 0x43, mm.ROOM_FLAG_KEY),
+    ),
 )
 """Small keys under pots or carried by enemies (issue 29), which a randomizer
 leaves where they are. The graph counts each as had on arriving in its region

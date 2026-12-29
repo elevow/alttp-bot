@@ -43,11 +43,12 @@ from alttp_bot.interact import (
     OpenChest,
     Pull,
     Shift,
+    StepOn,
     Strike,
     Talk,
     pickups,
 )
-from alttp_bot.items import Dig, LightTorch, Read
+from alttp_bot.items import Dig, KnockDown, LightTorch, Read
 from alttp_bot.journey import Traveller
 from alttp_bot.movement import BUTTON
 from alttp_bot.pathfinding import Costs, Navigator, sprite_boxes
@@ -80,6 +81,7 @@ from alttp_bot.world import (
     Step,
     Striking,
     Swatting,
+    Treading,
     WorldGraph,
     doors_opened,
     having,
@@ -610,11 +612,14 @@ def go_to(graph: WorldGraph, region: str, *, budget: int = 9000, tries: int = 2)
 
 APPROACHES = {
     ("room 0012", 0): Approach(via=((1272, 640), (1242, 640)), shift=-6),
+    ("room 0075", 0): Approach(via=((2936, 3760),)),
 }
 """Set ways to chests, by place and slot. The sanctuary's priest stands just
 below and right of its chest, and does not move: the quickest way cuts in
 beside him and is stopped. Link goes straight down past him, left, and up to
-the chest from a little left of its middle, clear of him."""
+the chest from a little left of its middle, clear of him. The Desert Palace's big key
+chest is between two walls that cannons slide along: standing aside from their
+shots he never gets there, and straight up the middle none meets him."""
 
 
 def pot_below(room: RoomObjects, chest: Chest) -> RoomObject | None:
@@ -733,6 +738,8 @@ def step_task(step: Step) -> Task:
         return Lights(step.torches)
     if isinstance(step, Sheltering):
         return Shelters(step)
+    if isinstance(step, Treading):
+        return Act(StepOn(step.tile))
     raise ValueError(f"{type(step).__name__} is not done in a room before a check")
 
 
@@ -1322,6 +1329,24 @@ def read_tablet(graph: WorldGraph, region: str, stands: Point, faces: str) -> Go
         task=lambda look: Act(Read(stands, Facing[faces.upper()])),
         needs=needs,
         budget=4000,
+        tries=3,
+        lasting=True,
+    )
+
+
+def knock_down(graph: WorldGraph, region: str, stands: Point, faces: str) -> Goal:
+    """Run into what an item stands on with the boots, and take it once it is down:
+    from `stands`, going `faces`."""
+    place = graph.region(region).place
+
+    def needs(look: Look) -> str | None:
+        return None if look.place == place else f"Link is in {look.place}, not {place}"
+
+    return Goal(
+        f"knock down what stands in {graph.region(region).name}",
+        task=lambda look: Act(KnockDown(stands, Facing[faces.upper()])),
+        needs=needs,
+        budget=3600,
         tries=3,
         lasting=True,
     )

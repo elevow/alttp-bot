@@ -892,7 +892,7 @@ def test_low_with_nothing_to_heal_him_link_hands_the_dungeon_back() -> None:
 def test_a_key_the_game_says_was_taken_is_not_gone_for_again() -> None:
     """A run resumed in a file saved after a key was taken does not go back for
     it: the game keeps it taken in the room's word."""
-    dark_key, north_key = POT_KEYS
+    dark_key, north_key = POT_KEYS[:2]
     work = Collecting(LOGIC, load_graph(), [*POT_KEYS], LOCATIONS, Progress("abc"))
     open_, _ = work.open_targets(in_palace("palace_hall"))
     assert open_ == [dark_key, north_key]
