@@ -64,7 +64,7 @@ Three worms. Each waits under the sand, shows a mound for about two seconds wher
 
 `tests/test_hera_live.py` plays Moldorm from the passage below its floor on seed Rv2lBbp2Gl, with the first sword and seven hearts, after a real escape and climb. At the reliability tier it won 10 of 10, never fell off, and each time ended outside with the crystal.
 
-From the door of the Lanmolas' room, the fight was won 12 times of 12, with the first sword and four to eight hearts, for half a heart at most and in about 2700 frames. `tests/test_desert_live.py` plays it on seed 6v1abk3dv7 after a real escape.
+From the door of the Lanmolas' room, the fight was won 12 times of 12, with the first sword and four to eight hearts, for half a heart at most and in about 2700 frames. `tests/test_desert_live.py` plays it on seed 6v1abk3dv7 after a real escape. At the reliability tier it won 10 of 10, each time ending outside with full health.
 
 ## What falls short
 
