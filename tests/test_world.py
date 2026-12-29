@@ -375,6 +375,20 @@ def test_the_bird_takes_link_from_anywhere_outdoors_in_the_light_world() -> None
             parse_graph(SMALL + "\n[[flights]]\n" + wrong)
 
 
+def test_the_pond_by_the_dam_is_swum_into_from_the_ground_round_it() -> None:
+    """That ground was not a region at first, and Link who came to it was taken to be
+    in the pond. With both, an edge straight to the pond left him somewhere else."""
+    graph = load_graph()
+    swim = ["zelda_rescued", "flippers"]
+    way = plan(graph.route("house_south", "river_pool", swim))
+    assert [edge.target for edge in way.edges] == ["dam_north", "dam_pond", "river_pool"]
+    assert {edge.kind for edge in graph.edges if edge.target == "dam_pond"} == {
+        None,
+        ExitKind.WHIRLPOOL,
+    }
+    assert graph.regions["dam_pond"].water and not graph.regions["dam_pond"].flown_from
+
+
 def test_the_flute_is_read_as_asleep_or_awake_and_the_shovel_as_neither() -> None:
     assert not {"flute_asleep", "flute_bird"} & having(state(flute=mm.SHOVEL))
     assert "flute_asleep" in having(state(flute=mm.FLUTE))
@@ -1080,7 +1094,7 @@ def test_the_command_line_lists_the_graph_and_plans_across_it(
     assert "links_house          room 0104     Link's house" in listing
     assert "    ok -> house_yard           by door 0" in listing
     assert "       -> house_east           by edge right  needs zelda_rescued" in listing
-    assert "284 regions, 650 edges, 80 of them checked" in listing and "problem" not in listing
+    assert "284 regions, 648 edges, 80 of them checked" in listing and "problem" not in listing
 
     assert main(["graph", "route", "links_house", "throne_room", "--have", "sword, lamp"]) == 0
     steps = capsys.readouterr().out

@@ -1348,6 +1348,7 @@ water = true
 name = "the pond north-west of the dam, with a whirlpool"
 place = "overworld 33"
 anchor = [1880, 3360]
+water = true
 
 [regions.moat_east]
 name = "the ground south of the river east of the castle"
@@ -4130,42 +4131,18 @@ checked = false
 
 [[edges]]
 from = "dam_pond"
-to = "house_south"
-by = "edge"
-side = "right"
-at = [2032, 3352]
+to = "dam_north"
+by = "walk"
 needs = ["flippers"]
-frames = 450
+frames = 200
 checked = false
 
 [[edges]]
-from = "house_south"
+from = "dam_north"
 to = "dam_pond"
-by = "edge"
-side = "left"
-at = [2048, 3352]
+by = "walk"
 needs = ["flippers"]
-frames = 450
-checked = false
-
-[[edges]]
-from = "dam_pond"
-to = "dam_yard"
-by = "edge"
-side = "down"
-at = [1832, 3560]
-needs = ["flippers"]
-frames = 400
-checked = false
-
-[[edges]]
-from = "dam_yard"
-to = "dam_pond"
-by = "edge"
-side = "up"
-at = [1832, 3576]
-needs = ["flippers"]
-frames = 300
+frames = 200
 checked = false
 
 [[edges]]
