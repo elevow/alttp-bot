@@ -53,6 +53,8 @@ Only its tail can be hurt, by the sword. Its body does nothing. Its head hurts L
 
 `tests/test_armos_live.py` plays the real fight from the `eastern_boss` state of seed 6v1abk3dv7, with 23 arrows and full health. At the reliability tier it won 10 of 10, took no damage, and each time ended outside with the pendant, without buying an arrow.
 
+`tests/test_hera_live.py` plays Moldorm from the passage below its floor on seed Rv2lBbp2Gl, with the first sword and seven hearts, after a real escape and climb. At the reliability tier it won 10 of 10, never fell off, and each time ended outside with the crystal.
+
 ## What falls short
 
 - **The runs are all the same.** The knights wake at the same frame whatever happens, so ten runs from the same state are close to one run played ten times.
