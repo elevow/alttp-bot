@@ -802,6 +802,31 @@ PROGRESS_FLAGS = _add(
 SPAWN_POINT = _add(
     "spawn_point", 0x7EF3C8, 1, "SPAWNPT", "Where a loaded game starts: 0 house, 1 sanctuary"
 )
+FLUTE_STOP = _add(
+    "flute_stop",
+    0x7E1AF0,
+    1,
+    "-",
+    "The stop the flute's map has picked, 0 to 7, in the order of their numbers there",
+)
+MIRROR_PORTAL_X_LOW = _add(
+    "mirror_portal_x_low", 0x7E1ABF, 1, "-", "Where Link last used the mirror in the Dark World"
+)
+MIRROR_PORTAL_X_HIGH = _add("mirror_portal_x_high", 0x7E1ACF, 1, "-", "High byte of the above")
+MIRROR_PORTAL_Y_LOW = _add(
+    "mirror_portal_y_low", 0x7E1ADF, 1, "-", "And its Y. The portal back is there till he quits"
+)
+MIRROR_PORTAL_Y_HIGH = _add("mirror_portal_y_high", 0x7E1AEF, 1, "-", "High byte of the above")
+SWAPS = _add(
+    "swaps",
+    0x7EF38C,
+    1,
+    "-",
+    "On a randomizer seed, which of two items that share a place in the menu Link has: "
+    "4 the shovel, 2 the flute, 1 the flute with the bird freed",
+)
+SHOVEL, FLUTE, FLUTE_BIRD = 1, 2, 3  # what the menu's one place for them holds
+SWAP_SHOVEL, SWAP_FLUTE, SWAP_BIRD = 0x04, 0x02, 0x01
 SAVED_WORLD = _add("saved_world", 0x7EF3CA, 1, "SAVEWORLD", "40 in the Dark World, else 0")
 DOOR_COUNT = _add(
     "door_count",

@@ -593,10 +593,18 @@ SWITCHES = (
         unless=("floodgate_open",),
         worth=0.5,
     ),
+    Target(
+        "the bird in the weathervane",
+        Check("kakariko", wake=True),
+        needs=(*_RESCUED, "flute_asleep"),
+        unless=("flute_bird",),
+    ),
 )
-"""Levers that change the world (issue 45). The one in the dam opens the
-floodgate: the water outside drains, and what lay sunk in it can be had. It is
-worth a fight's 0.5, since it gives nothing itself."""
+"""What changes the world and gives nothing itself (issues 45 and 72). The flute, played
+to Kakariko's weathervane, frees the bird, and from then on Link can fly to its eight
+stops, the desert ledge with the way to the Swamp of Evil among them. The lever in the
+dam opens the floodgate: the water outside drains, and what lay sunk in it can be had.
+It is worth a fight's 0.5, since it opens one place."""
 
 POT_KEYS = (
     Target(

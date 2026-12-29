@@ -9,8 +9,13 @@ list of names such as "sword" or "zelda_rescued". Nothing here knows what the
 names mean, so item logic can later evaluate the same file.
 
 A restart is a way from anywhere: save and quit, and load the file again to
-start at Link's house or the sanctuary. The graph lists them apart from the
-edges, and `route` can take one from any region.
+start at Link's house or the sanctuary. A flight is one from anywhere outdoors
+in the Light World: call the bird with the flute, and pick one of its stops. The
+graph lists them apart from the edges, and `route` can take one from any region.
+
+The mirror leaves a portal behind it in the Light World, which takes Link back to
+where he used it. The graph has one for every edge by the mirror, the other way
+round, and `having` says which of them is there.
 
 `route` finds the cheapest list of edges from one region to another that what
 Link has allows. `locate` says which region he is in.
@@ -37,6 +42,10 @@ DEFAULT_FRAMES = 300  # what an edge is taken to cost when the file does not say
 WALK = "walk"
 QUIT = "quit"
 """How a restart goes: save and quit from the save menu, and load the file again."""
+FLY = "flute"
+"""How a flight goes: the bird, called with the flute."""
+_DARK = 0x40  # the bit of an overworld area's number that says it is in the Dark World
+_AREAS = 0x80  # the areas of both worlds; those from here on, as the Master Sword's, are apart
 _SIDES = {"up": Button.UP, "down": Button.DOWN, "left": Button.LEFT, "right": Button.RIGHT}
 _SIDE_NAMES = {button: name for name, button in _SIDES.items()}
 _KINDS = {kind.value: kind for kind in ExitKind}
@@ -381,6 +390,26 @@ class Region:
     """The game's number for the dungeon it is in, if any. Outside every dungeon
     the game shows no small keys; a route into one counts that dungeon's, which
     the save data keeps (`Look.toward`)."""
+    water: bool = False
+    """Whether it is deep water, where Link cannot play the flute."""
+
+    @property
+    def area(self) -> int | None:
+        """The number of the overworld area it is in, of either world. None indoors,
+        and in the few areas that are part of neither."""
+        kind, _, number = self.place.partition(" ")
+        area = int(number, 16) if kind == "overworld" else _AREAS
+        return area if area < _AREAS else None
+
+    @property
+    def dark(self) -> bool:
+        """Whether it is outdoors in the Dark World."""
+        return self.area is not None and self.area & _DARK != 0
+
+    @property
+    def flown_from(self) -> bool:
+        """Whether the bird comes there."""
+        return self.area is not None and not self.dark and not self.water
 
 
 @dataclass(frozen=True)
@@ -405,9 +434,22 @@ class Edge:
     """Whether the validator has walked it in the game."""
     note: str = ""
 
+    dark: bool = False
+    """For a restart, that it is one from the Dark World and not from the Light."""
+
     @property
     def restarts(self) -> bool:
         return self.by == QUIT
+
+    @property
+    def flies(self) -> bool:
+        return self.by == FLY
+
+    @property
+    def extra(self) -> bool:
+        """Whether it is a way the graph has besides its edges: a restart, a flight or
+        the mirror's portal. A place is not shut for want of one."""
+        return self.restarts or self.flies or self.kind is ExitKind.PORTAL
 
     @property
     def kind(self) -> ExitKind | None:
@@ -505,6 +547,8 @@ class Plan:
                 lines.append(f"      {step_text(each)}")
             if edge.restarts:
                 how = "save and quit, and start"
+            elif edge.flies:
+                how = "call the bird with the flute, and fly"
             elif edge.kind is None:
                 how = "walk"
             else:
@@ -540,6 +584,8 @@ class WorldGraph:
     restarts: tuple[Edge, ...] = ()
     """Ways from anywhere, by `QUIT`. Each is kept with no source; `route` takes
     one from whichever region it is in."""
+    flights: tuple[Edge, ...] = ()
+    """The flute's stops, by `FLY`, kept as the restarts are."""
     _out: Mapping[str, tuple[Edge, ...]] = field(default_factory=dict, repr=False, compare=False)
     _back: Mapping[str, tuple[Edge, ...]] = field(default_factory=dict, repr=False, compare=False)
 
@@ -566,11 +612,24 @@ class WorldGraph:
         for restart in self.restarts:
             if restart.target not in self.regions or not restart.restarts:
                 raise GraphError(f"restart to {restart.target} is not a restart to a region")
+        for flight in self.flights:
+            if flight.target not in self.regions or not flight.flies:
+                raise GraphError(f"flight to {flight.target} is not a flight to a region")
+        portals: dict[str, list[Edge]] = {key: [] for key in self.regions}
+        for edge in self.edges:
+            if edge.kind is ExitKind.MIRROR:
+                portals[edge.target].append(_portal(edge))
         back = {
             key: tuple(
-                replace(restart, source=key) for restart in self.restarts if restart.target != key
+                replace(way, source=key)
+                for way in (
+                    *(each for each in self.restarts if each.dark in (False, region.dark)),
+                    *(self.flights if region.flown_from else ()),
+                    *portals[key],
+                )
+                if way.target != key
             )
-            for key in self.regions
+            for key, region in self.regions.items()
         }
         object.__setattr__(self, "_back", back)
 
@@ -588,7 +647,9 @@ class WorldGraph:
                 for edge in edges
             )
 
-        return WorldGraph(self.regions, eased(self.edges), eased(self.restarts))
+        return WorldGraph(
+            self.regions, eased(self.edges), eased(self.restarts), eased(self.flights)
+        )
 
     def region(self, key: str) -> Region:
         try:
@@ -641,7 +702,8 @@ class WorldGraph:
         unrandomized game gives in a region adds one, once. Without it, a
         small key is had or not, and one opens every door.
 
-        A restart can be taken from any region, if what Link has allows it.
+        A restart can be taken from any region, if what Link has allows it, a flight
+        from any outdoors in the Light World, and the mirror's portal where it is.
 
         When there is no way, the answer is a `Blocked` that says what is missing.
         """
@@ -666,11 +728,11 @@ class WorldGraph:
                 counted = left if keys is not None else None
                 return Plan(start, goal, tuple(reversed(edges)), cost, held, vanilla, counted)
             for edge in (*self._out[here], *self._back[here]):
-                if edge in avoid:
+                if edge in avoid or not self._starts_there(here, edge, held):
                     continue
                 lacking = edge.missing(held)
                 if lacking:
-                    if not edge.restarts:  # the way is not shut for want of one
+                    if not edge.extra:  # the way is not shut for want of one
                         wanted[edge] = lacking
                     continue
                 wanted.pop(edge, None)
@@ -689,6 +751,25 @@ class WorldGraph:
         # An edge Link cannot take matters only if it leads somewhere he cannot get to.
         closed = tuple((edge, lack) for edge, lack in wanted.items() if edge.target not in reached)
         return Blocked(start, goal, reached, closed)
+
+    def _starts_there(self, here: str, edge: Edge, held: Container[str]) -> bool:
+        """Whether a restart leads where it says from a region: once Agahnim is beaten,
+        a file saved in the Dark World starts on the pyramid and asks nothing. It is so
+        for every way that is not a restart."""
+        if not edge.restarts or not self.regions[here].dark:
+            return True
+        return edge.dark is (_BEATEN in held)
+
+    def starts(self, here: str | None, have: Iterable[str]) -> tuple[Edge, ...]:
+        """The restarts Link can take from a region, or from one that is not known."""
+        held = frozenset(have)
+        return tuple(
+            edge
+            for edge in self.restarts
+            if edge.allowed(held)
+            and (not edge.dark if here is None else self._starts_there(here, edge, held))
+            and (here is None or self.regions[here].dark or not edge.dark)
+        )
 
     def door_rooms(self) -> dict[Edge, int]:
         """The edges that unlock doors of a room or break its cracked walls, each
@@ -773,7 +854,32 @@ class WorldGraph:
         return found
 
 
+def portal_name(at: Point) -> str:
+    """What a route calls the mirror's portal at a spot. Link does not use the mirror
+    on the very pixel an edge says, so a spot is known by its 16-pixel block; that is
+    why an edge by the mirror is best given the middle of one."""
+    return f"portal {at[0] // 16 * 16},{at[1] // 16 * 16}"
+
+
+def _portal(edge: Edge) -> Edge:
+    """The way back through the portal that an edge by the mirror leaves."""
+    assert edge.at is not None
+    return Edge(
+        source=edge.target,
+        target=edge.source,
+        by=ExitKind.PORTAL.value,
+        at=edge.at,
+        needs=(portal_name(edge.at),),
+        frames=edge.frames,
+        checked=edge.checked,
+        note="The portal the mirror leaves.",
+    )
+
+
 OLD_MAN_RESCUED = "old_man_rescued"
+_BEATEN = "agahnim_defeated"
+MITTS = 2
+"""The gloves' level when they are Titan's Mitts, which lift the dark rocks."""
 CHANGES = {"floodgate_open": (0x3B, mm.OVERWORLD_OVERLAY)}
 """Events the game keeps in the save data as changes to the world, each with its
 overworld screen and the bit of that screen's flags. Pulling the switch in the
@@ -787,8 +893,10 @@ def having(state: GameState) -> frozenset[str]:
     `zelda_following` and `old_man_following` are read too, from who follows him,
     and `no_follower` when nobody does; and `zelda_rescued` and `agahnim_defeated` from how far the
     story has gone. `cape_magic` is magic enough to go through the lightning at
-    Agahnim's tower in the cape. Other events are not read: pass those to
-    `route` yourself.
+    Agahnim's tower in the cape, `mitts` gloves that lift the dark rocks,
+    `flute_asleep` the flute, and `flute_bird` once it calls the bird, and
+    `portal_name` gives the name of the mirror's portal, if there is one. Other
+    events are not read: pass those to `route` yourself.
     """
     names = set(state.inventory.owned)
     if state.inventory.keys:
@@ -803,10 +911,16 @@ def having(state: GameState) -> frozenset[str]:
         names.add("no_follower")
     if state.inventory.magic >= mm.CAPE_MAGIC:
         names.add("cape_magic")
+    if state.inventory.level("gloves") >= MITTS:
+        names.add("mitts")
+    if state.inventory.flute:
+        names.add("flute_bird" if state.inventory.flute == mm.FLUTE_BIRD else "flute_asleep")
+    if state.portal is not None:
+        names.add(portal_name(state.portal))
     if state.progress >= mm.PROGRESS_ZELDA_RESCUED:
         names.add("zelda_rescued")
     if state.progress >= mm.PROGRESS_AGAHNIM_DEFEATED:
-        names.add("agahnim_defeated")
+        names.add(_BEATEN)
     return frozenset(names)
 
 
@@ -866,6 +980,7 @@ def _region(key: str, raw: Mapping[str, Any]) -> Region:
         "sets",
         "vanilla",
         "dungeon",
+        "water",
     }
     if unknown:
         raise GraphError(f"{where} has fields that are not known: {', '.join(sorted(unknown))}")
@@ -881,6 +996,7 @@ def _region(key: str, raw: Mapping[str, Any]) -> Region:
         sets=_names(raw.get("sets", []), f"{where}'s sets"),
         vanilla=_names(raw.get("vanilla", []), f"{where}'s vanilla"),
         dungeon=int(raw["dungeon"]) if "dungeon" in raw else None,
+        water=bool(raw.get("water", False)),
     )
 
 
@@ -1075,7 +1191,7 @@ def _edge(raw: Mapping[str, Any]) -> Edge:
 
 def _restart(raw: Mapping[str, Any]) -> Edge:
     where = f"restart to {raw.get('to')}"
-    unknown = set(raw) - {"to", "start", "needs", "frames", "checked", "note"}
+    unknown = set(raw) - {"to", "start", "dark", "needs", "frames", "checked", "note"}
     if unknown:
         raise GraphError(f"{where} has fields that are not known: {', '.join(sorted(unknown))}")
     if not isinstance(raw.get("to"), str) or not isinstance(raw.get("start"), int):
@@ -1085,6 +1201,26 @@ def _restart(raw: Mapping[str, Any]) -> Edge:
         target=raw["to"],
         by=QUIT,
         slot=raw["start"],
+        needs=_needs(raw.get("needs", []), f"{where}'s needs"),
+        frames=int(raw.get("frames", DEFAULT_FRAMES)),
+        checked=bool(raw.get("checked", False)),
+        note=str(raw.get("note", "")),
+        dark=bool(raw.get("dark", False)),
+    )
+
+
+def _flight(raw: Mapping[str, Any]) -> Edge:
+    where = f"flight to {raw.get('to')}"
+    unknown = set(raw) - {"to", "stop", "needs", "frames", "checked", "note"}
+    if unknown:
+        raise GraphError(f"{where} has fields that are not known: {', '.join(sorted(unknown))}")
+    if not isinstance(raw.get("to"), str) or raw.get("stop") not in range(8):
+        raise GraphError(f"{where} needs to = a region and stop = 0 to 7")
+    return Edge(
+        source="",
+        target=raw["to"],
+        by=FLY,
+        slot=raw["stop"],
         needs=_needs(raw.get("needs", []), f"{where}'s needs"),
         frames=int(raw.get("frames", DEFAULT_FRAMES)),
         checked=bool(raw.get("checked", False)),
@@ -1172,7 +1308,8 @@ def parse_graph(text: str) -> WorldGraph:
     regions = {key: _region(key, value) for key, value in raw.get("regions", {}).items()}
     edges = tuple(_edge(edge) for edge in raw.get("edges", []))
     restarts = tuple(_restart(each) for each in raw.get("restarts", []))
-    return WorldGraph(regions, edges, restarts)
+    flights = tuple(_flight(each) for each in raw.get("flights", []))
+    return WorldGraph(regions, edges, restarts, flights)
 
 
 def load_graph(path: Path | None = None, rules: frozenset[str] = frozenset()) -> WorldGraph:

@@ -48,7 +48,7 @@ from alttp_bot.interact import (
     Talk,
     pickups,
 )
-from alttp_bot.items import Dig, KnockDown, LightTorch, Read
+from alttp_bot.items import Dig, KnockDown, LightTorch, Read, WakeBird
 from alttp_bot.journey import Traveller
 from alttp_bot.movement import BUTTON
 from alttp_bot.pathfinding import Costs, Navigator, sprite_boxes
@@ -403,9 +403,7 @@ def nearest_start(look: Look, region: str) -> tuple[int, int] | None:
         return None
     held = having(look.state) | look.have | changes(look.emulator)
     ways = []
-    for restart in graph.restarts:
-        if restart.missing(held):
-            continue
+    for restart in graph.starts(look.region, held):
         plan = graph.route(restart.target, region, held, vanilla=look.kit.vanilla)
         if not isinstance(plan, Blocked):
             ways.append((restart.frames + plan.frames, restart.slot or 0))
@@ -1316,6 +1314,27 @@ def dig_up(graph: WorldGraph, region: str, stands: Point, faces: str) -> Goal:
         task=lambda look: Act(Dig(stands, Facing[faces.upper()])),
         needs=needs,
         budget=3000,
+        tries=2,
+        lasting=True,
+    )
+
+
+def wake_bird(graph: WorldGraph, region: str) -> Goal:
+    """Play the flute to the weathervane in Kakariko, so that it calls the bird from
+    then on, and Link can fly (`world.WorldGraph.flights`)."""
+    place = graph.region(region).place
+
+    def needs(look: Look) -> str | None:
+        if look.place != place:
+            return f"Link is in {look.place}, not {place}"
+        return None if look.state.inventory.flute else "Link has no flute"
+
+    return Goal(
+        "wake the bird in the weathervane",
+        task=lambda look: Act(WakeBird()),
+        needs=needs,
+        met=lambda look: look.state.inventory.flute == mm.FLUTE_BIRD,
+        budget=6000,
         tries=2,
         lasting=True,
     )

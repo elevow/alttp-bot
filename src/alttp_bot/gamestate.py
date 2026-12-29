@@ -82,6 +82,12 @@ STATE_ENTRIES: tuple[mm.Entry, ...] = (
     mm.TORCH_TIMERS,
     mm.PEGS,
     mm.RECEIVED_ITEM,
+    mm.FLUTE_STOP,
+    mm.MIRROR_PORTAL_X_LOW,
+    mm.MIRROR_PORTAL_X_HIGH,
+    mm.MIRROR_PORTAL_Y_LOW,
+    mm.MIRROR_PORTAL_Y_HIGH,
+    mm.SWAPS,
     mm.SPRITE_Y_LOW,
     mm.SPRITE_X_LOW,
     mm.SPRITE_Y_HIGH,
@@ -374,6 +380,25 @@ class Inventory:
     """Pieces toward the next heart, 0 to 3: the fourth makes a heart and goes."""
     bomb_upgrades: int = 0
     arrow_upgrades: int = 0
+    swaps: int = 0
+    """On a randomizer seed, what Link has of the items that share a place in the
+    menu, as `memory_map.SWAPS`. Only one of them is in `slots`."""
+
+    @property
+    def shovel(self) -> bool:
+        """Whether Link has the shovel, in the menu or behind the flute there."""
+        return self.level("flute") == mm.SHOVEL or bool(self.swaps & mm.SWAP_SHOVEL)
+
+    @property
+    def flute(self) -> int:
+        """The flute, in the menu or behind the shovel there: 0 for none, else
+        `memory_map.FLUTE`, or `memory_map.FLUTE_BIRD` once it calls the bird."""
+        level = self.level("flute")
+        if level > mm.SHOVEL:
+            return level
+        if self.swaps & mm.SWAP_BIRD:
+            return mm.FLUTE_BIRD
+        return mm.FLUTE if self.swaps & mm.SWAP_FLUTE else 0
 
     @property
     def max_bombs(self) -> int:
@@ -657,6 +682,11 @@ class GameState:
     received: int = 0
     """The id of the item Link was last handed (see `itemids`). It stays after, so it
     says what was handed over only while the item is being held up."""
+    flute_stop: int = 0
+    """The stop picked on the flute's map, while that is up."""
+    portal: tuple[int, int] | None = None
+    """Where Link stood when he last used the mirror out of the Dark World. In the
+    Light World a portal is there that takes him back, until he saves and quits."""
 
     @classmethod
     def parse(cls, memory: mm.MemoryView) -> Self:
@@ -671,6 +701,10 @@ class GameState:
         dungeon = value(mm.DUNGEON)
         keys = value(mm.KEYS)
         floor = value(mm.FLOOR)
+        portal = (
+            value(mm.MIRROR_PORTAL_X_LOW) + 256 * value(mm.MIRROR_PORTAL_X_HIGH),
+            value(mm.MIRROR_PORTAL_Y_LOW) + 256 * value(mm.MIRROR_PORTAL_Y_HIGH),
+        )
         return cls(
             mode=value(mm.MODE),
             submode=value(mm.SUBMODE),
@@ -722,6 +756,7 @@ class GameState:
                 heart_pieces=value(mm.HEART_PIECES),
                 bomb_upgrades=value(mm.BOMB_UPGRADES),
                 arrow_upgrades=value(mm.ARROW_UPGRADES),
+                swaps=value(mm.SWAPS),
                 big_key=dungeon != mm.NO_DUNGEON
                 and dungeon % 2 == 0
                 and value(mm.BIG_KEYS) & mm.dungeon_bit(dungeon) != 0,
@@ -744,6 +779,8 @@ class GameState:
             ),
             orange_up=value(mm.PEGS) != 0,
             received=value(mm.RECEIVED_ITEM),
+            flute_stop=value(mm.FLUTE_STOP),
+            portal=portal if any(portal) else None,
             menu_cursor=(
                 mm.MENU_ITEMS[cursor - 1]
                 if 1 <= (cursor := value(mm.MENU_CURSOR)) <= len(mm.MENU_ITEMS)

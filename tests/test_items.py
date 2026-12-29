@@ -16,6 +16,7 @@ from alttp_bot.items import (
     Cloak,
     Dig,
     Equip,
+    Fly,
     Hook,
     Item,
     LightTorch,
@@ -540,6 +541,71 @@ def test_a_medallion_that_does_nothing_is_a_problem() -> None:
 def test_the_shovel_is_the_first_of_two_things_in_the_flutes_place() -> None:
     assert cannot_use(standing("flute", flute=1), "flute") is None
     assert cannot_use(standing("flute", flute=2), "flute") is not None
+    both = standing("flute", flute=2, swaps=mm.SWAP_SHOVEL | mm.SWAP_FLUTE)
+    assert cannot_use(both, "flute") is None
+
+
+def open_menu(**changes: int) -> GameState:
+    """The item menu up, with the cursor on the flute's place."""
+    up = {"mode": mm.MODE_TEXT, "submode": mm.TEXT_ITEM_MENU, "menu_step": mm.MENU_OPEN}
+    place = mm.MENU_ITEMS.index("flute") + 1
+    return standing("flute", **{**up, "menu_cursor": place, **changes})
+
+
+def test_the_flutes_place_is_turned_to_the_shovel_and_back_in_the_menu() -> None:
+    """On a seed Link can have both, and Y in the menu turns their one place."""
+    both = mm.SWAP_SHOVEL | mm.SWAP_FLUTE
+    action = Equip("flute", (mm.SHOVEL,))
+    flute, shovel = (dict(flute=level, swaps=both) for level in (mm.FLUTE, mm.SHOVEL))
+    assert Button.START in told(action, *[standing("flute", **flute)] * 3)
+    turned = told(action, *[open_menu(**flute)] * 5)
+    assert Button.Y in turned and not action.done
+    assert Button.Y not in told(action, *[open_menu(**shovel)] * 3)
+    # Once it is right, being on Y is enough.
+    ready = Equip("flute", (mm.SHOVEL,))
+    told(ready, standing("flute", **shovel))
+    assert ready.done and ready.problem is None
+    never = Equip("flute", (mm.SHOVEL,))
+    told(never, standing("flute", **flute), *[open_menu(**flute)] * 100)
+    assert never.problem is not None and "did not turn" in never.problem
+
+
+OUTDOORS = {"mode": mm.MODE_OVERWORLD, "indoors": 0, "overworld_screen": 0x18}
+ON_MAP = {**OUTDOORS, "mode": mm.MODE_TEXT, "submode": 10}
+
+
+def test_the_bird_is_called_and_the_stop_picked_whichever_way_round() -> None:
+    awake = dict(flute=mm.FLUTE_BIRD)
+    for stop, first, way in ((5, 2, Button.RIGHT), (1, 6, Button.LEFT)):
+        action = Fly(stop)
+        assert Button.Y in told(action, *[standing("flute", **OUTDOORS, **awake)] * 5)
+        shown = standing("flute", **ON_MAP, **awake, flute_stop=first)
+        assert shown.screen is Screen.MAP
+        pressed = told(action, *[shown] * 90)
+        assert way in pressed and not action.flying
+        there = standing("flute", **ON_MAP, **awake, flute_stop=stop)
+        # Picked, the cursor is let be, and then A is pressed.
+        after = told(action, *[there] * 25)
+        assert way not in after and Button.A in after and action.flying
+        told(action, *[standing("flute", **OUTDOORS, **awake)] * 10)
+        assert action.done and action.problem is None
+
+
+def test_the_bird_does_not_come_indoors_or_in_the_dark_or_to_a_flute_asleep() -> None:
+    for changes, problem in (
+        ({"flute": mm.FLUTE_BIRD}, "only outdoors in the Light World"),
+        ({**OUTDOORS, "overworld_screen": 0x58, "flute": mm.FLUTE_BIRD}, "only outdoors"),
+        ({**OUTDOORS, "flute": mm.FLUTE}, "no flute that calls the bird"),
+        ({**OUTDOORS, "flute": mm.SHOVEL}, "no flute that calls the bird"),
+    ):
+        action = Fly(0)
+        told(action, standing("flute", **changes))
+        assert action.problem is not None and problem in action.problem, changes
+    with pytest.raises(ValueError, match="no stop 8"):
+        Fly(8)
+    deaf = Fly(0)
+    told(deaf, *[standing("flute", **OUTDOORS, flute=mm.FLUTE_BIRD)] * 600)
+    assert deaf.problem == "the bird did not come"
 
 
 def test_digging_that_brings_nothing_up_is_a_problem() -> None:
@@ -587,8 +653,14 @@ def test_a_peg_that_is_down_is_done_with_and_one_that_stays_up_is_a_problem() ->
     action = Pound(START, Facing.RIGHT)
     pressed = told(action, *[standing("hammer", facing=6)] * 100)
     assert action.done and action.problem is None
+    assert not any(Button.Y in each for each in pressed)  # nothing to pound
+    down = Pound(START, Facing.RIGHT)
+    down._up = lambda grid, layer: True  # type: ignore[method-assign]
+    pressed = told(down, *[standing("hammer", facing=6)] * 100)
+    assert down.done and down.problem is None
     assert sum(Button.Y in each for each in pressed) == 2
     stuck = Pound(START, Facing.RIGHT)
+    stuck._up = lambda grid, layer: True  # type: ignore[method-assign]
     stuck._ahead = lambda state, grid: True  # type: ignore[method-assign]
     told(stuck, *[standing("hammer", facing=6)] * 300)
     assert stuck.problem == "the peg did not go down"

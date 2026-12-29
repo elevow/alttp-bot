@@ -356,6 +356,34 @@ def test_link_steers_into_a_whirlpool_though_he_drifts() -> None:
     assert way_back(Arrival(found, "overworld 35", state(), 100), [found]) is None
 
 
+def test_the_mirrors_portal_is_stepped_off_and_onto_again() -> None:
+    """The mirror puts Link down on it, and it takes him only once he has been off it."""
+    grid, walls = small_room()
+    game = WalkGame(walls, start=at(5, 5))
+    spot = at(5, 5)
+    crossing = Crossing(Exit(ExitKind.PORTAL, spot, 0, Button.NONE, 0, spot))
+    away = []
+    for _ in range(280):
+        game.step(crossing.update(GameState.read(game), grid, [(*spot, 16, 24)]))
+        away.append(max(abs(game.px - spot[0]), abs(game.py - spot[1])))
+    assert max(away[:35]) <= 1 and max(away) >= 16  # it waits on it, then goes well off
+    off = away.index(max(away))
+    assert min(away[off:]) <= 1  # and comes back
+    assert way_back(Arrival(crossing.exit, "overworld 1B", state(), 100), [crossing.exit]) is None
+
+
+def test_link_stops_on_a_warp_tile_and_walks_on_to_any_other_exit() -> None:
+    """At a walk he was over the desert's warp tile and off it, and it did nothing."""
+    for tile, stops in ((0x4B, True), (FLOOR, False)):
+        tiles = bytearray([WALL]) * (ROOM_TILES * ROOM_TILES)
+        carve(tiles, OPEN_ROOM, OPEN_ROOM, tile)
+        grid = room_grid(ROOM, bytes(tiles), bytes([0x1C]) * len(tiles))
+        game = WalkGame(small_room()[1], start=at(5, 5))
+        crossing = Crossing(Exit(ExitKind.PASSAGE, at(5, 5), 0, Button.RIGHT, 0, at(5, 5)))
+        pressed = [crossing.update(GameState.read(game), grid) for _ in range(5)]
+        assert pressed[-1] is (Button.NONE if stops else Button.RIGHT), tile
+
+
 def test_a_text_box_is_pressed_past_and_one_that_keeps_coming_back_ends_it() -> None:
     grid, walls = small_room()
     game = WalkGame(walls, start=at(1, 1))
@@ -407,9 +435,9 @@ def test_a_tour_leg_picks_its_exit_by_kind_door_number_or_direction() -> None:
 def test_the_tours_are_ten_exits_or_more_with_stairs_and_a_way_in_from_outdoors() -> None:
     legs = [leg for leg in TOUR if isinstance(leg, Through)]
     assert len(legs) == 12 and len(TOUR) == 14  # and two bushes to clear
-    # Every kind of exit but a passage, the mirror and a whirlpool, which only the
+    # Every kind of exit but a passage, the mirror, its portal and a whirlpool, which only the
     # world graph knows of.
-    unseen = {ExitKind.PASSAGE, ExitKind.MIRROR, ExitKind.WHIRLPOOL}
+    unseen = {ExitKind.PASSAGE, ExitKind.MIRROR, ExitKind.PORTAL, ExitKind.WHIRLPOOL}
     assert {leg.kind for leg in legs} == set(ExitKind) - unseen
     assert len({"room 0104", *(leg.arrives for leg in legs)}) == 8  # places it is in
     assert sum(isinstance(leg, Clear) for leg in TOUR) == 2
