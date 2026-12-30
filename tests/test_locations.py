@@ -298,6 +298,19 @@ def test_what_the_bot_got_is_set_beside_the_spoiler_log() -> None:
     )
 
 
+def test_a_dungeons_own_key_may_be_handed_over_as_the_plain_one() -> None:
+    """On seeds dMEp8a7xG1 and Rv2lBbp2Gl the cage in the Tower of Hera gave a plain key."""
+    graph = load_graph()
+    cage = by_name(LOCATIONS)["Tower of Hera - Basement Cage"].check()
+    assert cage is not None
+    find = Find(cage.goal(graph).name, "room 0087", {"keys": (0, 1)}, (ITEM_IDS["Key"],))
+    for said, agrees in (("KeyP3", True), ("KeyP1", False), ("BigKeyP3", False)):
+        spoiler = {"Tower of Hera - Basement Cage": said}
+        assert [each.agrees for each in against_spoiler([find], LOCATIONS, graph, spoiler)] == [
+            agrees
+        ]
+
+
 def test_a_bosss_item_and_its_dungeons_prize_are_two_places_in_the_log() -> None:
     """On seed Rv2lBbp2Gl the nightly took the crystal for a second item from the boss."""
     graph = load_graph()

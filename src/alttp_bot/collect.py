@@ -27,7 +27,7 @@ from alttp_bot import memory_map as mm
 from alttp_bot.goals import BOMBS_PRICE, FAIRY, PRIZE_LEFT, Goal, Handling, Look, go_to
 from alttp_bot.itemids import item_name
 from alttp_bot.itemlogic import Inventory, Logic
-from alttp_bot.locations import Flag, Location
+from alttp_bot.locations import DUNGEON, OWN, Flag, Location
 from alttp_bot.opening import Check, Finds, noted
 from alttp_bot.runlog import Trace
 from alttp_bot.screens import Boot
@@ -41,23 +41,6 @@ randomizer's "assured" weapons) and three hearts."""
 CHECK_FRAMES = 600
 """About how long a check takes once there, so that a near check is not worth
 many times a far one."""
-
-DUNGEON = {
-    "Hyrule Castle": "H2",
-    "Castle Tower": "A1",
-    "Eastern Palace": "P1",
-    "Desert Palace": "P2",
-    "Tower of Hera": "P3",
-    "Dark Palace": "D1",
-    "Swamp Palace": "D2",
-    "Skull Woods": "D3",
-    "Thieves Town": "D4",
-    "Ice Palace": "D5",
-    "Misery Mire": "D6",
-    "Turtle Rock": "D7",
-    "Ganons Tower": "A2",
-}
-"""The randomizer's code for each dungeon, by the area its places are in."""
 
 FINISH = {"Hyrule Castle Tower": ("A1", 2, False), "Ganons Tower": ("A2", 4, True)}
 """The dungeons on the way to the end, with their code, how many small keys
@@ -112,7 +95,7 @@ def item_found(ids: Sequence[int], location: Location | None) -> str:
     if not ids:
         return "Nothing"
     name = item_name(ids[0])
-    if name in ("Key", "BigKey", "Map", "Compass") and location is not None:
+    if name in OWN and location is not None:
         code = DUNGEON.get(location.area)
         if code is not None:
             return name + code
