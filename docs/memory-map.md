@@ -143,6 +143,11 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `door_types` | `$7E1980` | 16 x 2 | Each door's type in the low byte. See DOORTYPE in the disassembly's values.asm | `DOOR0ATYPE` | yes |
 | `door_tilemaps` | `$7E19A0` | 16 x 2 | Where each door is: twice its tile number in the room, plus 2000 on the lower layer | `DOOR0ATMAPL` | yes |
 | `door_sides` | `$7E19C0` | 16 x 2 | The wall each door is in: north 0, south 1, west 2, east 3 | `DOOR0ADIR` | yes |
+| `mirror_portal_x_low` | `$7E1ABF` | 1 | Where Link last used the mirror in the Dark World | `-` | no |
+| `mirror_portal_x_high` | `$7E1ACF` | 1 | High byte of the above | `-` | no |
+| `mirror_portal_y_low` | `$7E1ADF` | 1 | And its Y. The portal back is there till he quits | `-` | no |
+| `mirror_portal_y_high` | `$7E1AEF` | 1 | High byte of the above | `-` | no |
+| `flute_stop` | `$7E1AF0` | 1 | The stop the flute's map has picked, 0 to 7, in the order of their numbers there | `-` | no |
 | `message_choice` | `$7E1CE8` | 1 | In a text box with choices, such as where to start a file loaded after Zelda is in the sanctuary: the choice the cursor is on, from 0. There, 0 is Link's house and 1 the sanctuary | `MSGCHOICE` | no |
 | `pegs` | `$7EC172` | 1 | Which crystal pegs are up, in every room: 0 the blue, 1 the orange | `-` | no |
 | `room_flags` | `$7EF000` | 296 x 2 | One word per room, indexed by room number. See the ROOM_FLAG_ values | `RMFLG000 to RMFLG127` | yes |
@@ -197,6 +202,7 @@ It prints every check and exits with an error if any fails. The same checks run 
 | `crystals` | `$7EF37A` | 1 | One bit per crystal owned | `CRYSTALS` | no |
 | `magic_cost` | `$7EF37B` | 1 | 0 normal, 1 half magic, 2 quarter magic | `MAGCON` | no |
 | `dungeon_keys` | `$7EF37C` | 14 x 1 | Small keys held per dungeon, indexed by half the dungeon number | `KEYSSEWER to KEYSGANON` | no |
+| `swaps` | `$7EF38C` | 1 | On a randomizer seed, which of two items that share a place in the menu Link has: 4 the shovel, 2 the flute, 1 the flute with the bird freed | `-` | no |
 | `progress` | `$7EF3C5` | 1 | 0 at the very start, 1 uncle reached, 2 Zelda rescued, 3 Agahnim defeated | `GAMESTATE` | no |
 | `progress_flags` | `$7EF3C6` | 1 | Bits: uncle met in the passage 01, Zelda in the sanctuary 04, uncle left the house 10 | `PROGLITE` | yes |
 | `spawn_point` | `$7EF3C8` | 1 | Where a loaded game starts: 0 house, 1 sanctuary | `SPAWNPT` | no |

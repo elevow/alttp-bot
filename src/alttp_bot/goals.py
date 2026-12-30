@@ -48,7 +48,7 @@ from alttp_bot.interact import (
     Talk,
     pickups,
 )
-from alttp_bot.items import Dig, KnockDown, LightTorch, Read
+from alttp_bot.items import Dig, KnockDown, LightTorch, Read, WakeBird
 from alttp_bot.journey import Traveller
 from alttp_bot.movement import BUTTON
 from alttp_bot.pathfinding import Costs, Navigator, sprite_boxes
@@ -332,9 +332,10 @@ class Go(Task):
         buttons = self.traveller.update(look.emulator, look.state)
         self.reason = self.traveller.reason
         self.have = self.traveller.have
-        # Not stopped to fight while an edge says to go on past the enemies, or
-        # while the sword is charged for a spin attack.
-        self.yields = not (self.traveller.passing or self.traveller.charging)
+        # Not stopped to fight while an edge says to go on past the enemies, while
+        # the sword is charged for a spin attack, or once the bird is called.
+        on = self.traveller
+        self.yields = not (on.passing or on.charging or on.calling)
         if self.traveller.done:
             self.done, self.problem = True, self.traveller.problem
         return buttons
@@ -403,9 +404,7 @@ def nearest_start(look: Look, region: str) -> tuple[int, int] | None:
         return None
     held = having(look.state) | look.have | changes(look.emulator)
     ways = []
-    for restart in graph.restarts:
-        if restart.missing(held):
-            continue
+    for restart in graph.starts(look.region, held):
         plan = graph.route(restart.target, region, held, vanilla=look.kit.vanilla)
         if not isinstance(plan, Blocked):
             ways.append((restart.frames + plan.frames, restart.slot or 0))
@@ -1321,6 +1320,27 @@ def dig_up(graph: WorldGraph, region: str, stands: Point, faces: str) -> Goal:
     )
 
 
+def wake_bird(graph: WorldGraph, region: str) -> Goal:
+    """Play the flute to the weathervane in Kakariko, so that it calls the bird from
+    then on, and Link can fly (`world.WorldGraph.flights`)."""
+    place = graph.region(region).place
+
+    def needs(look: Look) -> str | None:
+        if look.place != place:
+            return f"Link is in {look.place}, not {place}"
+        return None if look.state.inventory.flute else "Link has no flute"
+
+    return Goal(
+        "wake the bird in the weathervane",
+        task=lambda look: Act(WakeBird()),
+        needs=needs,
+        met=lambda look: look.state.inventory.flute == mm.FLUTE_BIRD,
+        budget=6000,
+        tries=2,
+        lasting=True,
+    )
+
+
 def read_tablet(graph: WorldGraph, region: str, stands: Point, faces: str) -> Goal:
     """Read a stone tablet with the book, and take what it gives. `stands` and
     `faces` say where Link stands to read it, and which way he faces."""
@@ -1979,12 +1999,14 @@ class Executor:
         return Button.NONE
 
     def _wait(self, look: Look, reason: str) -> Button:
-        """Wait for Link to be free, pressing past any text box that holds him."""
-        if look.state.screen is not Screen.DIALOG:
+        """Wait for Link to be free, pressing past any text box that holds him, and
+        any map: the flute's goes away only once a stop is picked."""
+        if look.state.screen not in (Screen.DIALOG, Screen.MAP):
             self.reason = reason
             return Button.NONE
         # Someone speaks between one task and the next, as Zelda does on the way.
-        self.reason = "pressing past a text box"
+        box = look.state.screen is Screen.DIALOG
+        self.reason = f"pressing past a {'text box' if box else 'map'}"
         self._tapped += 1
         return Button.A if (self._tapped - 1) % sum(_TAP) < _TAP[0] else Button.NONE
 

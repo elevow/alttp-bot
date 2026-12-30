@@ -881,6 +881,10 @@ def test_a_text_box_that_holds_link_between_tasks_is_pressed_past() -> None:
     pressed = [executor._wait(talking, "waiting to look round") for _ in range(16)]
     assert pressed[:2] == [Button.A, Button.A] and pressed[2:8] == [Button.NONE] * 6
     assert pressed[8] == Button.A and executor.reason == "pressing past a text box"
+    # The flute's map stays up until a stop is picked, whoever called the bird.
+    flown = cast(Look, SimpleNamespace(state=SimpleNamespace(screen=Screen.MAP)))
+    assert Button.A in [executor._wait(flown, "waiting to look round") for _ in range(8)]
+    assert executor.reason == "pressing past a map"
     held = cast(Look, SimpleNamespace(state=SimpleNamespace(screen=Screen.CUTSCENE)))
     assert executor._wait(held, "waiting to look round") == Button.NONE
     assert executor.reason == "waiting to look round"

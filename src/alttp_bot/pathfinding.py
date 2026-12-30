@@ -308,8 +308,7 @@ class NavGrid:
             self._node_costs(tiles, pits)
             for tiles, pits in zip(self._tiles, self._pits, strict=True)
         ]
-        if _room(grid) is not None:
-            self._mark(self._brinks(), _BRINK, at_least=True)
+        self._mark(self._brinks(), _BRINK, at_least=True)
         for box, cost in self.danger:
             self._mark([box], min(max(cost, 1), 255), at_least=True)
         self._mark(self.avoid, _AVOID)
@@ -348,9 +347,10 @@ class NavGrid:
         return nodes
 
     def _brinks(self) -> list[Box]:
-        """The strips along a room's four sides where Link's next step takes him into
-        the next room. He goes there only to leave: walking round something, he
-        would find himself in another room, as in the Desert Palace's east one."""
+        """The strips along a room's or an area's four sides where Link's next step
+        takes him into the next one. He goes there only to leave: walking round
+        something, he would find himself somewhere else, as in the Desert Palace's
+        east room, and at the west end of the field by the dark lake."""
         x, y = self.grid.x, self.grid.y
         across, down = self.width * TILE, self.height * TILE
         return [

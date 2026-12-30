@@ -61,6 +61,12 @@ LISTED = {
     "armos statue": (0x51,),
     "leever": (0x71,),
     "buzzblob": (0x0D,),
+    # Of the Dark World (issue 72).
+    "raven": (0x00,),
+    "moblin": (0x12,),
+    "stal": (0xD3,),
+    "snap dragon": (0x0E,),
+    "ropa": (0x22,),
 }
 
 

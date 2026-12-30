@@ -622,7 +622,7 @@ def test_the_sunken_treasure_waits_for_the_floodgate_and_the_lever_is_pulled_onc
     opens its floodgate, which the game keeps."""
     graph = load_graph()
     named = {target.name: target for target in place_targets(LOCATIONS.values())}
-    sunken, (lever,) = named["Sunken Treasure"], SWITCHES
+    sunken, lever = named["Sunken Treasure"], SWITCHES[0]
     assert sunken.check == Check("dam_yard", pick=True) and sunken.needs == ("floodgate_open",)
     assert lever.check == Check("dam_switches", pull=True)
     assert lever.check.goal(graph).name == "pull the lever in the dam's room of levers"

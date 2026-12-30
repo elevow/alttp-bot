@@ -45,6 +45,7 @@ from alttp_bot.world import (
     having,
     load_graph,
     parse_graph,
+    portal_name,
     step_text,
 )
 from dumps import OUTSIDE_VALUES, state
@@ -331,14 +332,110 @@ def test_the_graph_restarts_at_the_house_or_the_sanctuary_once_zelda_is_rescued(
         ("links_house", 0),
         ("sanctuary", 1),
         ("old_man_home", 2),
+        ("pyramid", 0),
     }
     alone = {"zelda_rescued", "no_follower"}
     cave = next(each for each in graph.restarts if each.target == "old_man_home")
     assert not cave.allowed(alone) and cave.allowed({*alone, "old_man_rescued"})  # issue 66
     for restart in graph.restarts:
-        if restart is cave:
+        if restart is cave or restart.dark:
             continue
         assert restart.allowed(alone) and not restart.allowed({"zelda_rescued"})
+
+
+def test_from_the_dark_world_a_file_starts_on_the_pyramid_once_agahnim_is_beaten() -> None:
+    """Issue 72, seen in the game: until then it asks as ever, and starts in the light."""
+    graph = load_graph()
+    alone = ["zelda_rescued", "no_follower", "agahnim_defeated"]
+    first = plan(graph.route("outcasts", "links_house", alone[:2])).edges[0]
+    assert (first.by, first.target) == ("quit", "links_house")
+    for here, ways in (("outcasts", {"pyramid"}), ("kakariko", {"links_house", "sanctuary"})):
+        assert {way.target for way in graph.starts(here, alone)} == ways
+    up = plan(graph.route("outcasts", "pyramid", alone))
+    assert [edge.by for edge in up.edges] == ["quit"]
+    assert not any(edge.restarts for edge in plan(graph.route("kakariko", "library", alone)).edges)
+
+
+def test_the_bird_takes_link_from_anywhere_outdoors_in_the_light_world() -> None:
+    graph = load_graph()
+    awake = ["zelda_rescued", "no_follower", "flute_bird"]
+    assert sorted(flight.slot or 0 for flight in graph.flights) == list(range(8))
+    ledge = plan(graph.route("kakariko", "desert_warp", awake))
+    assert [str(edge) for edge in ledge.edges] == ["kakariko -> desert_warp by flute 5"]
+    assert "call the bird with the flute, and fly" in ledge.describe(graph)
+    # There is no way up there but to fly, and the want of the flute does not say so.
+    assert isinstance(graph.route("kakariko", "desert_warp", awake[:2]), Blocked)
+    regions = graph.regions
+    assert regions["kakariko"].flown_from and not regions["kakariko"].dark
+    for key in ("links_house", "outcasts", "lake_pool", "zoras_domain"):
+        assert not regions[key].flown_from, key
+    assert regions["outcasts"].dark and regions["zoras_domain"].area is None
+    for wrong in ('to = "moon"\nstop = 1', 'to = "home"\nstop = 8', 'to = "home"\nway = 1'):
+        with pytest.raises(GraphError):
+            parse_graph(SMALL + "\n[[flights]]\n" + wrong)
+
+
+def test_the_pond_by_the_dam_is_swum_into_from_the_ground_round_it() -> None:
+    """That ground was not a region at first, and Link who came to it was taken to be
+    in the pond. With both, an edge straight to the pond left him somewhere else."""
+    graph = load_graph()
+    swim = ["zelda_rescued", "flippers"]
+    way = plan(graph.route("house_south", "river_pool", swim))
+    assert [edge.target for edge in way.edges] == ["dam_north", "dam_pond", "river_pool"]
+    assert {edge.kind for edge in graph.edges if edge.target == "dam_pond"} == {
+        None,
+        ExitKind.WHIRLPOOL,
+    }
+    assert graph.regions["dam_pond"].water and not graph.regions["dam_pond"].flown_from
+
+
+def test_the_flute_is_read_as_asleep_or_awake_and_the_shovel_as_neither() -> None:
+    assert not {"flute_asleep", "flute_bird"} & having(state(flute=mm.SHOVEL))
+    assert "flute_asleep" in having(state(flute=mm.FLUTE))
+    assert "flute_bird" in having(state(flute=mm.FLUTE_BIRD))
+    # On a seed the one of the two that is not in the menu is known by its bit.
+    both = state(flute=mm.SHOVEL, swaps=mm.SWAP_SHOVEL | mm.SWAP_BIRD)
+    assert "flute_bird" in having(both) and both.inventory.shovel
+    assert "mitts" in having(state(gloves=2)) and "mitts" not in having(state(gloves=1))
+
+
+def test_the_mirror_leaves_a_portal_that_leads_back_while_it_is_there() -> None:
+    graph = load_graph()
+    mirrors = [edge for edge in graph.edges if edge.kind is ExitKind.MIRROR]
+    edge = next(edge for edge in mirrors if (edge.source, edge.target) == ("mire", "desert"))
+    assert edge.at is not None
+    x, y = edge.at
+    places = {
+        mm.MIRROR_PORTAL_X_LOW: (x + 7) & 0xFF,  # a few pixels off, as Link stood
+        mm.MIRROR_PORTAL_X_HIGH: (x + 7) >> 8,
+        mm.MIRROR_PORTAL_Y_LOW: (y - 8) & 0xFF,
+        mm.MIRROR_PORTAL_Y_HIGH: (y - 8) >> 8,
+    }
+    there = state(places)
+    assert there.portal == (x + 7, y - 8) and state().portal is None
+    held = having(there)
+    back = plan(graph.route("desert", "mire", held))
+    assert [(way.by, way.at) for way in back.edges] == [("portal", edge.at)]
+    assert isinstance(graph.route("desert", "mire", []), Blocked)
+    # Every spot is told from the others by its block, whichever way Link stood in it.
+    spots = {portal_name(edge.at) for edge in mirrors if edge.at is not None}
+    assert len(spots) == len({edge.at for edge in mirrors})
+    assert all(each.at and {each.at[0] % 16, each.at[1] % 16} == {8} for each in mirrors)
+
+
+def test_each_way_into_the_dark_world_needs_what_its_rock_does() -> None:
+    graph = load_graph()
+    alone = ["zelda_rescued", "no_follower"]
+    hammer = [*alone, "hammer", "gloves"]
+    assert isinstance(graph.route("links_house", "outcasts", alone), Blocked)
+    armed = [*hammer, "moon_pearl", "sword"]
+    assert isinstance(graph.route("links_house", "outcasts", armed), Plan)
+    # Without the Moon Pearl he is a bunny there: he can walk, and lift and swing nothing.
+    assert isinstance(graph.route("links_house", "dark_rocks", hammer), Plan)
+    assert isinstance(graph.route("links_house", "darkness_south", hammer), Blocked)
+    mire = [*alone, "flute_bird", "gloves", "moon_pearl"]
+    assert isinstance(graph.route("links_house", "mire", mire), Blocked)
+    assert isinstance(graph.route("links_house", "mire", [*mire, "mitts"]), Plan)
 
 
 def test_zelda_rescued_is_read_from_how_far_the_story_has_gone() -> None:
@@ -997,7 +1094,7 @@ def test_the_command_line_lists_the_graph_and_plans_across_it(
     assert "links_house          room 0104     Link's house" in listing
     assert "    ok -> house_yard           by door 0" in listing
     assert "       -> house_east           by edge right  needs zelda_rescued" in listing
-    assert "216 regions, 426 edges, 80 of them checked" in listing and "problem" not in listing
+    assert "284 regions, 648 edges, 80 of them checked" in listing and "problem" not in listing
 
     assert main(["graph", "route", "links_house", "throne_room", "--have", "sword, lamp"]) == 0
     steps = capsys.readouterr().out

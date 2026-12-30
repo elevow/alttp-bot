@@ -51,6 +51,26 @@ HOW: dict[str, str] = {
 }
 """How each kind of place is had, by the bot's primitives, and which it cannot do yet."""
 
+DUNGEON = {
+    "Hyrule Castle": "H2",
+    "Castle Tower": "A1",
+    "Eastern Palace": "P1",
+    "Desert Palace": "P2",
+    "Tower of Hera": "P3",
+    "Dark Palace": "D1",
+    "Swamp Palace": "D2",
+    "Skull Woods": "D3",
+    "Thieves Town": "D4",
+    "Ice Palace": "D5",
+    "Misery Mire": "D6",
+    "Turtle Rock": "D7",
+    "Ganons Tower": "A2",
+}
+"""The randomizer's code for each dungeon, by the area its places are in."""
+
+OWN = ("Key", "BigKey", "Map", "Compass")
+"""What a dungeon can hand over as the plain one when it is its own."""
+
 FLAG_KINDS = ("room", "overworld", "npc", "save")
 
 
@@ -350,7 +370,12 @@ class Compared:
 
     @property
     def agrees(self) -> bool:
-        return len(self.got) == 1 and self.got[0] in ids_of(self.said)
+        if len(self.got) != 1:
+            return False
+        name, code = item_name(self.got[0]), DUNGEON.get(self.location.area)
+        if name in OWN and code is not None and self.said == name + code:
+            return True
+        return self.got[0] in ids_of(self.said)
 
     def __str__(self) -> str:
         got = ", ".join(item_name(item) for item in self.got) or "nothing"

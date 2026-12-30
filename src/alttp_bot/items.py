@@ -15,7 +15,7 @@ beyond being owned, and a later item is added with `register`.
 See docs/items.md.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 
 from alttp_bot import memory_map as mm
@@ -32,7 +32,6 @@ DUG_UP = 0x36  # what the shovel brings up in the haunted grove, whatever it is 
 LAMP_MAGIC = 4  # what lighting costs, of 128
 ROD_MAGIC = 16  # what a shot of the fire rod costs
 MEDALLION_MAGIC = 32
-SHOVEL = 1  # what the menu's flute place holds when it is the shovel
 
 # --- the registry ---
 
@@ -89,9 +88,7 @@ def _low_magic(cost: int, what: str) -> Callable[[GameState], str | None]:
 
 
 def _no_shovel(state: GameState) -> str | None:
-    if state.inventory.level("flute") == SHOVEL:
-        return None
-    return "the flute is in the shovel's place in the menu"
+    return None if state.inventory.shovel else "Link has the flute, and no shovel"
 
 
 register(Item("lamp", _no_magic))
@@ -113,6 +110,8 @@ register(Item("bombs"))  # the slot is the count, so owning one is having one
 _OPENING = 90  # frames the menu may take to come up or go away
 _PRESS = (2, 6)  # a cursor move: the button for 2 frames, then let go for 6
 _MOVES = 25  # more cursor moves than the menu has places
+_TURN = 20  # frames from one press of Y in the menu to the next
+_TURNS = 3
 
 
 class Equip(Action):
@@ -122,18 +121,24 @@ class Equip(Action):
     have ends with a problem at once. The cursor is moved with RIGHT or LEFT,
     which step through the items Link owns in inventory order, whichever way
     is shorter. `moves` counts the presses.
+
+    The shovel and the flute share a place in the menu, called "flute". On a
+    seed Link can have both, and Y on that place turns it to the other: `levels`
+    says which numbers of the place will do.
     """
 
     timeout = 600
 
-    def __init__(self, item: str) -> None:
+    def __init__(self, item: str, levels: Collection[int] = ()) -> None:
         super().__init__()
         if item not in mm.MENU_ITEMS:
             raise ValueError(f"'{item}' is not an item the menu holds")
         self.item = item
         self.what = f"the {item}"
+        self.levels = frozenset(levels)
         self.equipped = False
         self.moves = 0
+        self._turns = 0
         self._phase = 0
         self._count = 0
         self._way = Button.RIGHT
@@ -146,12 +151,17 @@ class Equip(Action):
         gap = owned.index(self.item) - owned.index(state.menu_cursor)
         return gap % len(owned) if way > 0 else -gap % len(owned)
 
+    def _right(self, state: GameState) -> bool:
+        """Whether the item's place holds what is wanted of it."""
+        return not self.levels or state.inventory.level(self.item) in self.levels
+
     def _act(self, state: GameState, grid: TileGrid | None) -> Button:
         self._count += 1
         if self._phase == 0:
             if not state.inventory.has(self.item):
                 return self._fail(f"Link has no {self.item}")
-            if state.equipped == self.item and state.screen is Screen.PLAY:
+            on = state.equipped == self.item and self._right(state)
+            if on and state.screen is Screen.PLAY:
                 self.equipped = True
                 return self._finish(state, f"{self.what} is already on Y")
             if not state.can_act:
@@ -171,6 +181,12 @@ class Equip(Action):
             else:
                 return Button.START if self._count <= 2 else Button.NONE
         if self._phase == 2:
+            if state.menu_cursor == self.item and not self._right(state):
+                self.reason = f"turning {self.what}'s place in the menu to the other thing there"
+                if self._turns >= _TURNS * _TURN:
+                    return self._fail(f"{self.what}'s place in the menu did not turn")
+                self._turns += 1
+                return Button.Y if self._turns % _TURN in (1, 2) else Button.NONE
             if state.menu_cursor == self.item:
                 self._phase, self._count = 3, 0
             else:
@@ -802,6 +818,7 @@ class Dig(Use):
 
     def __init__(self, at: Point, facing: Facing) -> None:
         super().__init__()
+        self._equip = Equip(self.item, (mm.SHOVEL,))
         self.at = at
         self.facing = facing
         self.what = "the place to dig"
@@ -876,6 +893,135 @@ class Dig(Use):
             return self._fail("could not pick up what was dug up", state)
         self._waited += self._walk.done
         return buttons
+
+
+# --- the flute ---
+
+WEATHERVANE = (480, 1960)
+"""Where Link stands in Kakariko to wake the bird. The game asks that he be within
+some 40 pixels of the weathervane."""
+STOPS = 8  # on the flute's map
+_CALLS = 420  # frames from Y to the map, or to the bird starting out of the weathervane
+_WAKES = 1800  # frames that then takes: 1291 when measured
+_LANDS = 900  # frames from picking a stop to being put down: about 125 when measured
+_ON_MAP = 60  # frames the map is up before it is asked for a stop
+
+
+class _Play(Action):
+    """Plays the flute, which has a place in the menu with the shovel."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._equip = Equip("flute", (mm.FLUTE, mm.FLUTE_BIRD))
+        self._y = 0
+        self._called = False
+
+    def _ready(self, state: GameState, grid: TileGrid | None, level: int) -> Button | None:
+        """Get the flute on Y. None once it is."""
+        if state.inventory.flute < level:
+            return self._fail("Link has no flute" + " that calls the bird" * (level > mm.FLUTE))
+        if self._equip.done:
+            return None
+        buttons = self._equip.update(state, grid)
+        self.reason = self._equip.reason
+        return self._fail(self._equip.problem) if self._equip.problem else buttons
+
+    def _blow(self) -> Button:
+        self._y += 1
+        return Button.Y if self._y <= 2 else Button.NONE
+
+
+class WakeBird(_Play):
+    """Plays the flute by Kakariko's weathervane, which frees the bird in it. From
+    then on the flute calls it, wherever Link is outdoors in the Light World."""
+
+    timeout = 4800
+
+    def _choose(self, reach: Reach, state: GameState) -> Spot | None:
+        return reach.spot_at(WEATHERVANE, state.link.layer, Facing.UP)
+
+    def _act(self, state: GameState, grid: TileGrid | None) -> Button:
+        if state.inventory.flute == mm.FLUTE_BIRD:
+            self.reason = "watching the bird go"
+            done = self._let_go(state)
+            return self._finish(state, "woke the bird") if done else Button.NONE
+        if self._y == 0:
+            buttons = self._ready(state, grid, mm.FLUTE)
+            if buttons is None:
+                buttons = self._arrive(state, grid)
+            if buttons is not None or self.done:
+                return buttons or Button.NONE
+        self.reason = "playing the flute to the weathervane"
+        self._called = self._called or not state.can_act
+        if self._y > (_WAKES if self._called else _CALLS):
+            return self._fail("the flute did not wake the bird", state)
+        return self._blow()
+
+
+class Fly(_Play):
+    """Calls the bird with the flute, and picks one of its eight stops on the map
+    it shows. It is done when Link has been put down there."""
+
+    timeout = 2400
+
+    def __init__(self, stop: int) -> None:
+        super().__init__()
+        if stop not in range(STOPS):
+            raise ValueError(f"the bird has no stop {stop}")
+        self.stop = stop
+        self.flying = False
+        """Whether a stop has been picked."""
+        self._map = 0
+        self._landing = 0
+
+    @property
+    def called(self) -> bool:
+        """Whether the flute has been played, and the map is up or on its way."""
+        return self._y > 0 and not self.done
+
+    def _act(self, state: GameState, grid: TileGrid | None) -> Button:
+        if self.flying:
+            self.reason = f"flying to stop {self.stop + 1}"
+            self._landing += 1
+            if self._landing > _LANDS:
+                return self._fail("the bird did not put Link down")
+            if self._landing <= _PRESS[0]:
+                return Button.A
+            # The map goes away before the bird comes for him.
+            if state.screen is Screen.MAP:
+                return Button.NONE
+            done = self._let_go(state)
+            return self._finish(state, "put down by the bird") if done else Button.NONE
+        if state.screen is Screen.MAP:
+            self._map += 1
+            self.reason = f"picking stop {self.stop + 1} on the map"
+            if self._map < _ON_MAP:
+                return Button.NONE
+            at = (self._map - _ON_MAP) % _TURN
+            # With the wrong stop picked he still has to be let off the map somewhere.
+            late = self._map > _ON_MAP + 2 * STOPS * _TURN
+            if (state.flute_stop == self.stop or late) and at == 0:
+                self.flying = True
+                return Button.NONE
+            if state.flute_stop == self.stop:
+                return Button.NONE  # it moves on the press's first frame
+            way = Button.RIGHT if self.stop > state.flute_stop else Button.LEFT
+            return way if at < _PRESS[0] else Button.NONE
+        if self._y == 0:
+            if state.is_indoors or state.location.screen >= 0x40:
+                return self._fail("the bird comes only outdoors in the Light World")
+            if state.link.swimming:
+                return self._fail("Link cannot play the flute in the water")
+            buttons = self._ready(state, grid, mm.FLUTE_BIRD)
+            if buttons is not None or self.done:
+                return buttons or Button.NONE
+            if not state.can_act:
+                self.reason = "waiting to play"
+                return Button.NONE
+        self.reason = "calling the bird"
+        if self._y > _CALLS:
+            return self._fail("the bird did not come")
+        return self._blow()
 
 
 def _clear_of(grid: TileGrid, state: GameState, bomb: Point) -> Point | None:
@@ -1227,13 +1373,28 @@ class Pound(_Against):
         self.what = "the peg"
         self._blows = 0
 
+    def _up(self, grid: TileGrid, layer: int) -> bool:
+        """Whether anything stands on the block Link walks into from `at`."""
+        dx, dy = VECTOR[self.facing]
+        x, y = self.at[0] + 8, self.at[1] + 16
+        return any(
+            grid.covers(x + dx * far, y + dy * far)
+            and grid.terrain_at(x + dx * far, y + dy * far, layer).solid
+            for far in (12, 20)
+        )
+
     def _ahead(self, state: GameState, grid: TileGrid) -> bool:
         """Whether a peg is still up right in front of Link."""
         dx, dy = VECTOR[self.facing]
         x, y = state.link.x + 8 + dx * 12, state.link.y + 16 + dy * 12
-        return grid.terrain_at(x, y, state.link.layer) is Terrain.MOVABLE
+        # A room's pegs have a type of their own. The overworld's have a wall's.
+        return grid.terrain_at(x, y, state.link.layer) in (Terrain.MOVABLE, Terrain.WALL)
 
     def _use(self, state: GameState, grid: TileGrid | None) -> Button:
+        if self._y == 0 and self._walked == 0 and grid is not None:
+            off = max(abs(state.link.x - self.at[0]), abs(state.link.y - self.at[1]))
+            if off <= 2 and state.can_act and not self._up(grid, state.link.layer):
+                return self._finish(state, "the peg is down already")
         if self._y == 0:
             walking = self._up_to(state, grid)
             if walking is not None:

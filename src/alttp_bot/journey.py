@@ -26,6 +26,7 @@ from alttp_bot.items import (
     Cast,
     Cloak,
     Equip,
+    Fly,
     Hook,
     Hop,
     LightTorch,
@@ -50,7 +51,7 @@ from alttp_bot.screens import SaveAndQuit
 from alttp_bot.states import StateLibrary
 from alttp_bot.tactics import SWORD_KINDS, Battle, Swat, Weapon, weapon
 from alttp_bot.threat import Shelter, Wary, gap
-from alttp_bot.tiles import BUSHES, TILE, TileGrid, TileReader
+from alttp_bot.tiles import BUSHES, TILE, Terrain, TileGrid, TileReader
 from alttp_bot.transitions import (
     Crosser,
     Crossing,
@@ -100,7 +101,7 @@ from alttp_bot.world import (
 _UNCLOAK = 300  # frames given to take the cape off, before going on in it
 _LIFT = ((Button.A, 2), (Button.NONE, 40), (Button.A, 2), (Button.NONE, 40))  # lift, then throw
 _CUT = ((Button.B, 2), (Button.NONE, 40))
-_LEAN = 6  # frames of walking into a bush before lifting it: Link may stop a pixel short
+_LEAN = 6  # frames of walking into a bush before clearing it: Link may stop a pixel short
 _LOOK = 300  # frames to wait for a place to be readable before giving up
 _TALK = 900  # frames of text boxes on one edge before giving up
 _TAP = (2, 6)  # a text box wants A pressed for 2 frames, then let go for 6
@@ -140,8 +141,8 @@ def first_bush(grid: TileGrid, start: Point, waypoints: Sequence[Point]) -> Poin
 class Clearing:
     """Walks to the nearest side of a block, faces it, and lifts or cuts the bush on it.
 
-    Before a lift Link walks into the bush for a moment: the walk may end a
-    pixel short of it, and A lifts nothing that he is not touching.
+    First Link walks into the bush for a moment: the walk may end a pixel short
+    of it, and then A lifts nothing and the sword cuts nothing.
 
     Call `update` once a frame and hold the buttons it gives, until `done`.
     Not being able to get beside the block sets `problem`.
@@ -170,8 +171,7 @@ class Clearing:
         facing = next(facing for facing, pressed in BUTTON.items() if pressed is button)
         self._navigator = Navigator(spot, 0)
         self._turner = Turner(facing)
-        lean = [] if clear.cut else [(button, _LEAN)]
-        self._presses = [*lean, *(_CUT if clear.cut else _LIFT)]
+        self._presses = [(button, _LEAN), *(_CUT if clear.cut else _LIFT)]
 
     @property
     def done(self) -> bool:
@@ -802,6 +802,14 @@ class Traveller:
         """What the edge in hand may go over: deep water too, if it needs the
         flippers or Link starts it with water all round him."""
         self._quitting: SaveAndQuit | None = None
+        self._flying: Fly | None = None
+        self._landed = False
+
+    @property
+    def calling(self) -> bool:
+        """Whether the flute has been played for the bird. Its map comes up a moment
+        later, whatever Link does, and has to be answered."""
+        return self._flying is not None and self._flying.called
 
     @property
     def edge(self) -> Edge | None:
@@ -831,7 +839,8 @@ class Traveller:
         """Forget everything about the try at the edge in hand."""
         self._clears = self._clearing = self._crossing = self._navigator = self._approach = None
         self.passing = self._carried = False
-        self._quitting = None
+        self._quitting = self._flying = None
+        self._landed = False
         self._talked = self._told = self._approached = self._standing = 0
         self.watchdog = None
 
@@ -1021,6 +1030,38 @@ class Traveller:
             return Button.NONE
         return self._arrived(state, grid)
 
+    def _fly(self, state: GameState, grid: TileGrid | None) -> Button:
+        """Call the bird, and pick the stop the flight goes to."""
+        edge = self.edge
+        assert edge is not None
+        if self._flying is None:
+            if grid is None or not state.can_act:
+                self.reason = "waiting to call the bird"
+                return Button.NONE
+            if self._stuck is not None:
+                return self._recover(state, grid)
+            self.lacking = edge.missing(having(state) | self.have)
+            if self.lacking:
+                needs = ", ".join(need_text(need) for need in self.lacking)
+                return self._fail(f"needs {needs}, which Link does not have")
+            self.watchdog = Watchdog(str(edge), _BUDGET[0] * edge.frames + _BUDGET[1])
+            self._flying = Fly(edge.slot or 0)
+            self.target = None
+        if not self._flying.done:
+            buttons = self._flying.update(state, grid)
+            self.reason = self._flying.reason
+            return buttons
+        if self._flying.problem:
+            return self._give_up(self._flying.problem)
+        if not self._landed:
+            self._landed = True
+            self.tiles.invalidate()  # two stops can be in one area
+            return Button.NONE
+        if grid is None or not state.can_act:
+            self.reason = "waiting to look round"
+            return Button.NONE
+        return self._arrived(state, grid)
+
     def update(self, emulator: Emulator, state: GameState | None = None) -> Button:
         """The buttons for this frame. `state` is the game as the last step left
         it, if the caller has it; otherwise it is read. While charging, B is held
@@ -1065,6 +1106,8 @@ class Traveller:
             return self._give_up(f"not done within {self.watchdog.budget} frames", retry=False)
         if edge.restarts:
             return self._restart(emulator, state, grid)
+        if edge.flies:
+            return self._fly(state, grid)
 
         if self._crossing is not None:
             if state.cloaked and state.screen is Screen.PLAY and not state.can_act:
@@ -1289,6 +1332,9 @@ class Traveller:
                 self._clearing = Spinner(first)
                 self.target = first.at
                 return Button.NONE
+            x, y = first.block
+            if not state.is_indoors and grid.terrain_at(x + 4, y + 4) is Terrain.WARP:
+                return Button.NONE  # its rock is off already: walking into it would be going
             reach = plain_grid(grid).reach((link.x, link.y, link.layer))
             self._clearing = Clearing(first, reach)
             self.target = self._clearing.clear.block
@@ -1316,7 +1362,7 @@ class Traveller:
             return self._approaching(state, grid)
         reach = self._reach(state, grid)
         room = read_room(emulator, state, grid) if state.is_indoors else None
-        if edge.kind in (ExitKind.PASSAGE, ExitKind.MIRROR):
+        if edge.kind in (ExitKind.PASSAGE, ExitKind.MIRROR, ExitKind.PORTAL):
             exit_ = passage(edge, reach)
         elif edge.kind is ExitKind.WHIRLPOOL:
             assert edge.at is not None
@@ -1347,10 +1393,11 @@ class Traveller:
 
 
 def passage(edge: Edge, reach: Reach) -> Exit | None:
-    """The exit of an edge by a passage or the mirror: nothing in the tiles shows it,
-    so the edge says where Link goes and which way he goes on from there. With the
-    mirror he goes nowhere, and presses Y."""
-    button = Button.Y if edge.kind is ExitKind.MIRROR else edge.side
+    """The exit of an edge by a passage, the mirror or its portal: nothing in the tiles
+    shows it, so the edge says where Link goes and which way he goes on from there. With
+    the mirror he goes nowhere, and presses Y, and the portal has him once he is on it."""
+    here = {ExitKind.MIRROR: Button.Y, ExitKind.PORTAL: Button.NONE}
+    button = here.get(edge.kind, edge.side) if edge.kind is not None else None
     assert edge.at is not None and edge.kind is not None and button is not None
     frames = reach.frames_to(*edge.at)
     if frames is None:

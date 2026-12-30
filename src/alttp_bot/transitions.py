@@ -38,6 +38,9 @@ _WAY_OUT = frozenset({0x8E, 0x8F})  # the floor of a doorway that leads outdoors
 _LEAN = 300  # frames to push at an exit before giving up
 _SETTLE = 900  # frames to wait for the new place to be ready
 _MIRROR_TRY = 60  # frames between presses of Y for the mirror
+_PORTAL_OFF = 40
+"""Frames to walk off a portal and as many to wait on it. The mirror puts Link down on
+it, and it takes him only once he has been off it."""
 _TALK = 600  # frames of text boxes on the way to an exit before giving up
 _TAP = (2, 6)  # a text box wants A pressed for 2 frames, then let go for 6
 _AFLOAT = 6
@@ -61,6 +64,7 @@ class ExitKind(enum.Enum):
     ENTRANCE = "entrance"  # a doorway outdoors, into a building or cave
     PASSAGE = "passage"  # a place inside an area that leads out of it, as under a bridge
     MIRROR = "mirror"  # the magic mirror, out of the Dark World where Link stands
+    PORTAL = "portal"  # what the mirror leaves in the Light World, back to where it was used
     WHIRLPOOL = "whirlpool"  # one that draws Link in and lets him out of its partner
 
 
@@ -524,6 +528,8 @@ class Crossing:
             self._navigator = Navigator(
                 self.exit.spot, self.exit.layer, _AFLOAT if afloat else 1, costs=self._costs
             )
+        if self.exit.kind is ExitKind.PORTAL:
+            avoid = [box for box in avoid if not _over(self.exit.spot, box)]
         if self.exit.kind is ExitKind.WHIRLPOOL:
             self._trail = [*self._trail[-_PACE:], (state.link.x, state.link.y)]
             avoid = [box for box in avoid if not _over(self.exit.spot, box)]
@@ -543,6 +549,12 @@ class Crossing:
             # Y, let go between tries: held, it is one press, which a hit may have lost.
             press = state.can_act and self._leaning % _MIRROR_TRY < 2
             return self.exit.button if press else Button.NONE
+        if self.exit.kind is ExitKind.PORTAL:
+            # Off it and on again, a new way each time, for one side may be a wall.
+            turn, since = divmod(self._leaning, 3 * _PORTAL_OFF)
+            if _PORTAL_OFF <= since < 2 * _PORTAL_OFF and state.can_act:
+                return tuple(BUTTON.values())[turn % len(BUTTON)]
+            return toward((state.link.x, state.link.y), self.exit.spot, 1)
         if self.exit.kind is ExitKind.WHIRLPOOL:
             # Swimming carries him on past it, so he steers for its middle all the
             # while, from where he would drift to.
@@ -550,6 +562,12 @@ class Crossing:
             carry = _CARRY / frames if frames else 0
             ahead = (round(x + (x - x0) * carry), round(y + (y - y0) * carry))
             return toward(ahead, self.exit.spot, _IN_POOL)
+        if self.exit.kind is ExitKind.PASSAGE and grid is not None:
+            x, y = state.link.x + 8, state.link.y + 16  # the middle of his body
+            around = ((x + dx, y + dy) for dx in (-4, 3) for dy in (-4, 3))
+            if all(grid.terrain_at(*each) is Terrain.WARP for each in around):
+                # A warp tile takes him only if he stops on it: at a walk he is soon over it.
+                return Button.NONE
         # Held even while the game has hold of Link: a pit draws him in only as
         # long as he keeps walking into it.
         return self.exit.button
@@ -621,9 +639,10 @@ def way_back(arrival: Arrival, exits: Sequence[Exit]) -> Exit | None:
     """The exit that leads back the way Link came: the nearest one facing the other way.
 
     This is a guess from where Link is standing. It is right for a door, a
-    doorway or an edge he has just come through, and there is none for a hole or a whirlpool.
+    doorway or an edge he has just come through, and there is none for a hole, a whirlpool
+    or the mirror and its portal.
     """
-    if arrival.exit.kind in (ExitKind.HOLE, ExitKind.WHIRLPOOL):
+    if arrival.exit.button not in BUTTON.values() or arrival.exit.kind is ExitKind.HOLE:
         return None
     back = {value: BUTTON[OPPOSITE[key]] for key, value in BUTTON.items()}[arrival.exit.button]
     if arrival.exit.kind is ExitKind.ENTRANCE:

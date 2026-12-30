@@ -68,6 +68,8 @@ class Grapple(Use):
 | `Throw(slot)` | Throws the boomerang at a sprite and waits for it to come back | `stunned` for an enemy; `caught` for a pickup, with `got` |
 | `Shoot(slot)` | Shoots an arrow at a sprite along a row or column | `hit`, `killed`, and the arrows spent in `got` |
 | `Dig(at, facing)` | Digs with the shovel, waits for what comes up to land, and walks onto it. On a seed what comes up is a pickup, and is collected as one | `up` |
+| `WakeBird()` | Plays the flute by Kakariko's weathervane, which frees the bird. The scene takes about 1300 frames | |
+| `Fly(stop)` | Plays the flute anywhere outdoors in the Light World, picks a stop from 0 to 7 on the map that comes up, and waits to be put down: about 650 frames in all | `flying` |
 | `Cloak(at)` | Puts the magic cape on. It stays on, and drains magic, until the traveller takes it off past the door it was for | |
 | `Cast(medallion)` | Uses a medallion, and waits until what it hit is gone | |
 | `Bomb(at, throw)` | Puts a bomb down, gets clear, and waits for it to go off | `placed`, `thrown`, `hurt` |
@@ -89,7 +91,7 @@ class Grapple(Use):
 - **A picks a bomb up, and A throws it** about 80 pixels the way Link faces. Straight after turning, A is not taken, so there is a short pause before the throw and a second try.
 - **Against a chest or a wall, A does not pick the bomb up.** `Bomb` checks `state.carrying`; if he is not carrying it, the bomb is left where it lies and he gets clear all the same.
 
-- **The shovel shares the flute's place in the menu**, and the game's `flute` is 1 for the shovel and 2 or 3 for the flute. On a seed Link can have both, with one or the other in that place: swapping them is not handled, so with the flute out `Dig` says there is no shovel.
+- **The shovel shares the flute's place in the menu**, and the game's `flute` is 1 for the shovel and 2 or 3 for the flute. On a seed Link can have both, with one or the other in that place, and Y in the menu turns it to the other. `Equip("flute", levels)` does that until the place holds one of `levels`, and `Dig`, `WakeBird` and `Fly` each ask for theirs. What is behind is read from `$7EF38C` (`Inventory.shovel`, `Inventory.flute`).
 - **What is dug up can land against a wall**, where Link cannot stand right on it. He takes it from 7 pixels to either side, 11 above and 3 below.
 - **The cape does nothing for about 30 frames after the menu shuts**, while the last smoke clears, so Y is pressed again every 60 frames. It takes 1 magic every 4 frames; getting through the tower's door took 13 of 128. The lightning marks Link as struck though it does nothing to him, so the traveller keeps walking.
 - **Bombos kills both troopers of the tower's first room at once**, for 32 magic and no health. The sword killed them for five hearts.

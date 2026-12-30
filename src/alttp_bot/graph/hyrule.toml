@@ -33,6 +33,63 @@ start = 2
 needs = ["zelda_rescued", "no_follower", "old_man_rescued"]
 frames = 500
 
+# Once Agahnim is beaten, a file saved in the Dark World starts there, on the pyramid.
+[[restarts]]
+to = "pyramid"
+start = 0
+dark = true
+needs = ["agahnim_defeated", "no_follower"]
+frames = 500
+
+# The flute's stops, by their places on its map.
+[[flights]]
+to = "mountain"
+stop = 0
+needs = ["flute_bird", "no_follower"]
+frames = 800
+
+[[flights]]
+to = "witch_yard"
+stop = 1
+needs = ["flute_bird", "no_follower"]
+frames = 800
+
+[[flights]]
+to = "kakariko"
+stop = 2
+needs = ["flute_bird", "no_follower"]
+frames = 800
+
+[[flights]]
+to = "house_yard"
+stop = 3
+needs = ["flute_bird", "no_follower"]
+frames = 800
+
+[[flights]]
+to = "palace_south"
+stop = 4
+needs = ["flute_bird", "no_follower"]
+frames = 800
+
+[[flights]]
+to = "desert_warp"
+stop = 5
+needs = ["flute_bird", "no_follower"]
+frames = 800
+
+[[flights]]
+to = "dam_yard"
+stop = 6
+needs = ["flute_bird", "no_follower"]
+frames = 800
+
+[[flights]]
+to = "lake_east"
+stop = 7
+needs = ["flute_bird", "no_follower"]
+frames = 800
+
 # =====================================================================================
 # Part 1. Walked by the validator.
 # =====================================================================================
@@ -1232,21 +1289,25 @@ anchor = [2784, 3080]
 name = "the water where the river runs into the lake"
 place = "overworld 35"
 anchor = [3384, 3104]
+water = true
 
 [regions.river_south]
 name = "the river south of the road to the Eastern Palace"
 place = "overworld 2E"
 anchor = [3384, 3008]
+water = true
 
 [regions.bridge_moat]
 name = "the water east of the bridge by Link's house"
 place = "overworld 2D"
 anchor = [2920, 2856]
+water = true
 
 [regions.under_bridge]
 name = "the water under the bridge"
 place = "overworld 80"
 anchor = [464, 128]
+water = true
 
 [regions.hobo_camp]
 name = "the hobo's camp under the bridge"
@@ -1257,31 +1318,37 @@ anchor = [384, 80]
 name = "the water by the whirlpool in the lake"
 place = "overworld 35"
 anchor = [3224, 3720]
+water = true
 
 [regions.falls_pool]
 name = "the water by the whirlpool below the waterfall"
 place = "overworld 0F"
 anchor = [3720, 784]
+water = true
 
 [regions.east_pool]
 name = "the water by the whirlpool south-east of the lake"
 place = "overworld 3F"
 anchor = [3672, 3792]
+water = true
 
 [regions.pond_pool]
 name = "the water by the whirlpool in the pond west of the sanctuary"
 place = "overworld 12"
 anchor = [1272, 1256]
+water = true
 
 [regions.river_pool]
 name = "the water by the whirlpool in the river below the witch's hut"
 place = "overworld 15"
 anchor = [2832, 1192]
+water = true
 
 [regions.dam_pond]
 name = "the pond north-west of the dam, with a whirlpool"
 place = "overworld 33"
 anchor = [1880, 3360]
+water = true
 
 [regions.moat_east]
 name = "the ground south of the river east of the castle"
@@ -2737,7 +2804,7 @@ checked = false
 from = "dark_mountain"
 to = "spectacle_rock"
 by = "mirror"
-at = [1984, 336]
+at = [1992, 344]
 needs = ["mirror"]
 frames = 700
 checked = false
@@ -3571,10 +3638,30 @@ checked = false
 
 [[edges]]
 from = "spiral_cave_top"
-to = "east_mountain"
+to = "spiral_ledge"
 by = "door"
 slot = 0
 frames = 300
+checked = false
+
+[regions.spiral_ledge]
+name = "the ledge before the top of Spiral Cave"
+place = "overworld 05"
+anchor = [3256, 368]
+
+[[edges]]
+from = "spiral_ledge"
+to = "spiral_cave_top"
+by = "entrance"
+at = [3248, 352]
+frames = 100
+checked = false
+
+[[edges]]
+from = "spiral_ledge"
+to = "east_mountain"
+by = "walk"
+frames = 200
 checked = false
 
 [[edges]]
@@ -4044,42 +4131,18 @@ checked = false
 
 [[edges]]
 from = "dam_pond"
-to = "house_south"
-by = "edge"
-side = "right"
-at = [2032, 3352]
+to = "dam_north"
+by = "walk"
 needs = ["flippers"]
-frames = 450
+frames = 200
 checked = false
 
 [[edges]]
-from = "house_south"
+from = "dam_north"
 to = "dam_pond"
-by = "edge"
-side = "left"
-at = [2048, 3352]
+by = "walk"
 needs = ["flippers"]
-frames = 450
-checked = false
-
-[[edges]]
-from = "dam_pond"
-to = "dam_yard"
-by = "edge"
-side = "down"
-at = [1832, 3560]
-needs = ["flippers"]
-frames = 400
-checked = false
-
-[[edges]]
-from = "dam_yard"
-to = "dam_pond"
-by = "edge"
-side = "up"
-at = [1832, 3576]
-needs = ["flippers"]
-frames = 300
+frames = 200
 checked = false
 
 [[edges]]
@@ -4894,3 +4957,2348 @@ to = "sewer_levers"
 by = "walk"
 frames = 300
 checked = false
+
+# --- The Dark World, and the ways into it ---
+# The Dark World's pieces, their joins and the frames were worked out from the maps
+# in the ROM, and so was where the mirror can be used: at a spot with open ground
+# round it in both worlds, in the middle of a 16-pixel block (see docs/world.md).
+
+[regions.woods_west]
+name = "the west of the Lost Woods, behind bushes"
+place = "overworld 00"
+anchor = [192, 512]
+
+[regions.kakariko_pegs]
+name = "the ground north of the hammer pegs above Kakariko"
+place = "overworld 10"
+anchor = [368, 1192]
+
+[regions.kakariko_warp]
+name = "the walled ground above Kakariko, with a warp tile under a rock"
+place = "overworld 10"
+anchor = [336, 1400]
+
+[regions.kakariko_rock]
+name = "the ground south of the big dark rock above Kakariko"
+place = "overworld 10"
+anchor = [312, 1480]
+
+[regions.palace_south]
+name = "the ground south of the Eastern Palace"
+place = "overworld 2F"
+anchor = [3736, 2912]
+
+[regions.palace_warp]
+name = "the ring of pegs south of the Eastern Palace, with a warp tile under a rock"
+place = "overworld 2F"
+anchor = [3968, 2920]
+
+[regions.dam_north]
+name = "the ground north of the dam"
+place = "overworld 33"
+anchor = [1992, 3216]
+
+[regions.dam_warp]
+name = "the hollow behind the pegs north of the dam, with a warp tile under a rock"
+place = "overworld 33"
+anchor = [1832, 3168]
+
+[regions.desert_warp]
+name = "the ledge in the south-west of the desert, with a warp tile under a dark rock"
+place = "overworld 30"
+anchor = [112, 4016]
+
+[regions.lake_island]
+name = "the island in the lake, with a warp tile under a dark rock"
+place = "overworld 35"
+anchor = [3168, 3544]
+
+[regions.dark_woods]
+name = "the Skull Woods"
+place = "overworld 40"
+anchor = [768, 160]
+
+[regions.dark_lumberjacks]
+name = "the clearing east of the Skull Woods"
+place = "overworld 42"
+anchor = [1216, 368]
+
+[regions.bumper_foot]
+name = "the ground below Bumper Cave"
+place = "overworld 4A"
+anchor = [1176, 568]
+
+[regions.bumper_ledge]
+name = "the ledge at Bumper Cave"
+place = "overworld 4A"
+anchor = [1448, 736]
+
+[regions.dark_rocks]
+name = "the walled ground north of the Village of Outcasts"
+place = "overworld 50"
+anchor = [392, 1376]
+
+[regions.dark_rocks_north]
+name = "the ground north of that, behind bushes"
+place = "overworld 50"
+anchor = [368, 1192]
+
+[regions.outcasts_path]
+name = "the path north-west of the Village of Outcasts"
+place = "overworld 50"
+anchor = [88, 1072]
+
+[regions.outcasts_rock]
+name = "the ground south of the big rock north of the Village of Outcasts"
+place = "overworld 50"
+anchor = [312, 1480]
+
+[regions.dark_woods_south]
+name = "the ground north-east of the Village of Outcasts"
+place = "overworld 51"
+anchor = [792, 1416]
+
+[regions.dark_pond]
+name = "the ground round the pond west of the dark sanctuary"
+place = "overworld 52"
+anchor = [1256, 1416]
+
+[regions.dark_sanctuary]
+name = "the dark sanctuary's grounds"
+place = "overworld 53"
+anchor = [1680, 1344]
+
+[regions.dark_graveyard]
+name = "the dark graveyard"
+place = "overworld 54"
+anchor = [2120, 1408]
+
+[regions.dark_river_west]
+name = "the west bank of the dark river"
+place = "overworld 55"
+anchor = [2608, 1352]
+
+[regions.dark_moat]
+name = "the ground north of the Pyramid, west of the broken bridge"
+place = "overworld 5D"
+anchor = [2696, 1720]
+
+[regions.outcasts]
+name = "the Village of Outcasts"
+place = "overworld 58"
+anchor = [296, 1704]
+
+[regions.outcasts_east]
+name = "the ground east of the Village of Outcasts"
+place = "overworld 62"
+anchor = [1088, 2344]
+
+[regions.dark_castle_road]
+name = "the ground between the dark pond and the Village of Outcasts"
+place = "overworld 5A"
+anchor = [1240, 1928]
+
+[regions.outcasts_south]
+name = "the ground south of the Village of Outcasts"
+place = "overworld 69"
+anchor = [872, 2576]
+
+[regions.digging_road]
+name = "the road below the ledge south of the Village of Outcasts"
+place = "overworld 69"
+anchor = [976, 2944]
+
+[regions.digging_field]
+name = "the digging game's field"
+place = "overworld 68"
+anchor = [192, 2752]
+
+[regions.stumpy_corner]
+name = "the corner north-west of Stumpy's grove"
+place = "overworld 6A"
+anchor = [1040, 2928]
+
+[regions.stumpy]
+name = "Stumpy's grove"
+place = "overworld 6A"
+anchor = [1272, 2872]
+
+[regions.stumpy_foot]
+name = "the ground below Stumpy's grove"
+place = "overworld 72"
+anchor = [1256, 3080]
+
+[regions.dark_grove_south]
+name = "the ground south of Stumpy's grove"
+place = "overworld 72"
+anchor = [1448, 3272]
+
+[regions.dark_strip]
+name = "the strip below the field west of the bomb shop"
+place = "overworld 73"
+anchor = [1624, 3296]
+
+[regions.dark_field]
+name = "the field west of the bomb shop"
+place = "overworld 6B"
+anchor = [1664, 2616]
+
+[regions.pyramid_foot]
+name = "the ground below the Pyramid"
+place = "overworld 5B"
+anchor = [2208, 2480]
+
+[regions.bomb_shop_yard]
+name = "the yard of the bomb shop"
+place = "overworld 6C"
+anchor = [2408, 2912]
+
+[regions.dark_bridge_south]
+name = "the ground south of the hammer pegs by the dark river"
+place = "overworld 6D"
+anchor = [2744, 2992]
+
+[regions.bomb_shop_south]
+name = "the field south of the bomb shop"
+place = "overworld 74"
+anchor = [2344, 3512]
+
+[regions.swamp_north]
+name = "the ground north of the Swamp Palace"
+place = "overworld 73"
+anchor = [1992, 3216]
+
+[regions.swamp_warp]
+name = "the hollow behind the pegs north of the Swamp Palace"
+place = "overworld 73"
+anchor = [1832, 3168]
+
+[regions.swamp_yard]
+name = "the Swamp Palace's grounds"
+place = "overworld 7B"
+anchor = [1728, 3872]
+
+[regions.dark_south_field]
+name = "the field between the Swamp Palace and the dark lake"
+place = "overworld 7C"
+anchor = [2264, 3912]
+
+[regions.dark_lake_shore]
+name = "the south-west shore of the dark lake"
+place = "overworld 75"
+anchor = [2712, 3952]
+
+[regions.dark_lake_north]
+name = "the north shore of the dark lake"
+place = "overworld 75"
+anchor = [2752, 3168]
+
+[regions.pyramid]
+name = "the Pyramid of Power"
+place = "overworld 5B"
+anchor = [2040, 2072]
+
+[regions.dark_bridge_west]
+name = "the ground north-east of the Pyramid, below the big rock"
+place = "overworld 5D"
+anchor = [2968, 1760]
+
+[regions.dark_bridge_north]
+name = "the ground above the big rock north-east of the Pyramid"
+place = "overworld 5D"
+anchor = [2952, 1552]
+
+[regions.dark_river_south]
+name = "the ground east of the Pyramid"
+place = "overworld 65"
+anchor = [2792, 2192]
+
+[regions.dark_bridge]
+name = "the ground north of the hammer pegs by the dark river"
+place = "overworld 6D"
+anchor = [2776, 2640]
+
+[regions.darkness_grounds]
+name = "the grounds of the Palace of Darkness"
+place = "overworld 5E"
+anchor = [3904, 2096]
+
+[regions.darkness_road]
+name = "the road south-west of the Palace of Darkness"
+place = "overworld 6E"
+anchor = [3112, 2704]
+
+[regions.darkness_south]
+name = "the ground south of the Palace of Darkness"
+place = "overworld 6F"
+anchor = [3736, 2912]
+
+[regions.darkness_warp]
+name = "the ring of pegs south of the Palace of Darkness"
+place = "overworld 6F"
+anchor = [3984, 2920]
+
+[regions.dark_ice_shore]
+name = "the north-east shore of the dark lake"
+place = "overworld 75"
+anchor = [3456, 3224]
+
+[regions.dark_bend]
+name = "the east bank of the dark river"
+place = "overworld 55"
+anchor = [2936, 1240]
+
+[regions.dark_witch]
+name = "the ground round the Dark World's potion shop"
+place = "overworld 56"
+anchor = [3120, 1392]
+
+[regions.dark_witch_east]
+name = "the ground behind the big rock east of the Dark World's potion shop"
+place = "overworld 56"
+anchor = [3552, 1168]
+
+[regions.dark_falls_ledge]
+name = "the ledge below the Catfish's lake"
+place = "overworld 57"
+anchor = [3800, 1184]
+
+[regions.dark_falls_south]
+name = "the ground below the Catfish's lake"
+place = "overworld 57"
+anchor = [3952, 1192]
+
+[regions.catfish_shore]
+name = "the shore of the Catfish's lake"
+place = "overworld 4F"
+anchor = [3760, 704]
+
+[regions.dark_bridge_foot]
+name = "the ground at the west foot of the dark mountain's bridge"
+place = "overworld 45"
+anchor = [2584, 848]
+
+[regions.mire_warp]
+name = "the ledge in the south-west of the Swamp of Evil"
+place = "overworld 70"
+anchor = [104, 4016]
+
+[regions.mire]
+name = "the Swamp of Evil"
+place = "overworld 70"
+anchor = [712, 3720]
+
+[regions.dark_east_mountain]
+name = "the east of the Dark World's Death Mountain"
+place = "overworld 45"
+anchor = [3024, 728]
+
+[regions.dark_ice_island]
+name = "the ground before the Ice Palace"
+place = "overworld 75"
+anchor = [3192, 3544]
+
+[[edges]]
+from = "dark_mountain"
+to = "dark_bridge_foot"
+by = "edge"
+side = "right"
+at = [2544, 832]
+frames = 540
+checked = false
+
+[[edges]]
+from = "kakariko"
+to = "kakariko_rock"
+by = "edge"
+side = "up"
+at = [328, 1528]
+frames = 450
+checked = false
+
+[[edges]]
+from = "palace_grounds"
+to = "palace_south"
+by = "edge"
+side = "down"
+at = [3960, 2536]
+frames = 810
+checked = false
+
+[[edges]]
+from = "house_south"
+to = "dam_north"
+by = "edge"
+side = "left"
+at = [2048, 3248]
+frames = 280
+checked = false
+
+[[edges]]
+from = "house_south"
+to = "dam_north"
+by = "edge"
+side = "left"
+at = [2048, 3456]
+frames = 410
+checked = false
+
+[[edges]]
+from = "dam_yard"
+to = "dam_north"
+by = "edge"
+side = "up"
+at = [1832, 3576]
+frames = 200
+checked = false
+
+[[edges]]
+from = "kakariko_rock"
+to = "kakariko"
+by = "edge"
+side = "down"
+at = [328, 1512]
+frames = 90
+checked = false
+
+[[edges]]
+from = "palace_south"
+to = "palace_grounds"
+by = "edge"
+side = "up"
+at = [3960, 2552]
+frames = 380
+checked = false
+
+[[edges]]
+from = "dam_north"
+to = "dam_yard"
+by = "edge"
+side = "down"
+at = [1832, 3560]
+frames = 440
+checked = false
+
+[[edges]]
+from = "dam_north"
+to = "house_south"
+by = "edge"
+side = "right"
+at = [2032, 3248]
+frames = 100
+checked = false
+
+[[edges]]
+from = "dam_north"
+to = "house_south"
+by = "edge"
+side = "right"
+at = [2032, 3456]
+frames = 490
+checked = false
+
+[[edges]]
+from = "desert_warp"
+to = "dam_west"
+by = "edge"
+side = "right"
+at = [1008, 3984]
+frames = 740
+checked = false
+
+[[edges]]
+from = "dark_woods"
+to = "dark_lumberjacks"
+by = "edge"
+side = "right"
+at = [1008, 136]
+frames = 230
+checked = false
+
+[[edges]]
+from = "dark_lumberjacks"
+to = "bumper_foot"
+by = "edge"
+side = "down"
+at = [1232, 488]
+frames = 190
+checked = false
+
+[[edges]]
+from = "dark_lumberjacks"
+to = "dark_woods"
+by = "edge"
+side = "left"
+at = [1024, 136]
+frames = 300
+checked = false
+
+[[edges]]
+from = "bumper_foot"
+to = "dark_lumberjacks"
+by = "edge"
+side = "up"
+at = [1232, 504]
+frames = 120
+checked = false
+
+[[edges]]
+from = "bumper_foot"
+to = "dark_pond"
+by = "edge"
+side = "down"
+at = [1304, 1000]
+frames = 460
+checked = false
+
+[[edges]]
+from = "bumper_ledge"
+to = "dark_lumberjacks"
+by = "edge"
+side = "up"
+at = [1232, 504]
+frames = 490
+checked = false
+
+[[edges]]
+from = "bumper_ledge"
+to = "dark_pond"
+by = "edge"
+side = "down"
+at = [1304, 1000]
+frames = 310
+checked = false
+
+[[edges]]
+from = "outcasts_path"
+to = "outcasts"
+by = "edge"
+side = "down"
+at = [136, 1512]
+frames = 380
+checked = false
+
+[[edges]]
+from = "outcasts_rock"
+to = "outcasts"
+by = "edge"
+side = "down"
+at = [328, 1512]
+frames = 90
+checked = false
+
+[[edges]]
+from = "dark_woods_south"
+to = "outcasts"
+by = "edge"
+side = "down"
+at = [792, 1512]
+frames = 120
+checked = false
+
+[[edges]]
+from = "dark_woods_south"
+to = "dark_pond"
+by = "edge"
+side = "right"
+at = [1008, 1136]
+frames = 350
+checked = false
+
+[[edges]]
+from = "dark_woods_south"
+to = "dark_pond"
+by = "edge"
+side = "right"
+at = [1008, 1408]
+frames = 210
+checked = false
+
+[[edges]]
+from = "dark_pond"
+to = "bumper_foot"
+by = "edge"
+side = "up"
+at = [1304, 1016]
+frames = 380
+checked = false
+
+[[edges]]
+from = "dark_pond"
+to = "dark_castle_road"
+by = "edge"
+side = "down"
+at = [1192, 1512]
+frames = 150
+checked = false
+
+[[edges]]
+from = "dark_pond"
+to = "dark_castle_road"
+by = "edge"
+side = "down"
+at = [1320, 1512]
+frames = 150
+checked = false
+
+[[edges]]
+from = "dark_pond"
+to = "dark_woods_south"
+by = "edge"
+side = "left"
+at = [1024, 1136]
+frames = 340
+checked = false
+
+[[edges]]
+from = "dark_pond"
+to = "dark_woods_south"
+by = "edge"
+side = "left"
+at = [1024, 1408]
+frames = 220
+checked = false
+
+[[edges]]
+from = "dark_pond"
+to = "dark_sanctuary"
+by = "edge"
+side = "right"
+at = [1520, 1224]
+frames = 320
+checked = false
+
+[[edges]]
+from = "dark_pond"
+to = "dark_sanctuary"
+by = "edge"
+side = "right"
+at = [1520, 1392]
+frames = 240
+checked = false
+
+[[edges]]
+from = "dark_sanctuary"
+to = "dark_pond"
+by = "edge"
+side = "left"
+at = [1536, 1224]
+frames = 200
+checked = false
+
+[[edges]]
+from = "dark_sanctuary"
+to = "dark_pond"
+by = "edge"
+side = "left"
+at = [1536, 1392]
+frames = 170
+checked = false
+
+[[edges]]
+from = "dark_sanctuary"
+to = "dark_graveyard"
+by = "edge"
+side = "right"
+at = [2032, 1296]
+frames = 340
+checked = false
+
+[[edges]]
+from = "dark_graveyard"
+to = "dark_sanctuary"
+by = "edge"
+side = "left"
+at = [2048, 1296]
+frames = 160
+checked = false
+
+[[edges]]
+from = "dark_graveyard"
+to = "dark_river_west"
+by = "edge"
+side = "right"
+at = [2544, 1288]
+frames = 410
+checked = false
+
+[[edges]]
+from = "dark_river_west"
+to = "dark_moat"
+by = "edge"
+side = "down"
+at = [2720, 1512]
+frames = 210
+checked = false
+
+[[edges]]
+from = "dark_river_west"
+to = "dark_graveyard"
+by = "edge"
+side = "left"
+at = [2560, 1288]
+frames = 120
+checked = false
+
+[[edges]]
+from = "dark_moat"
+to = "dark_river_west"
+by = "edge"
+side = "up"
+at = [2720, 1528]
+frames = 200
+checked = false
+
+[[edges]]
+from = "outcasts"
+to = "outcasts_path"
+by = "edge"
+side = "up"
+at = [136, 1528]
+frames = 250
+checked = false
+
+[[edges]]
+from = "outcasts"
+to = "outcasts_rock"
+by = "edge"
+side = "up"
+at = [328, 1528]
+frames = 190
+checked = false
+
+[[edges]]
+from = "outcasts"
+to = "dark_woods_south"
+by = "edge"
+side = "up"
+at = [792, 1528]
+frames = 460
+checked = false
+
+[[edges]]
+from = "outcasts"
+to = "outcasts_south"
+by = "edge"
+side = "down"
+at = [880, 2536]
+frames = 900
+checked = false
+
+[[edges]]
+from = "outcasts"
+to = "outcasts_east"
+by = "edge"
+side = "right"
+at = [1008, 2344]
+frames = 850
+checked = false
+
+[[edges]]
+from = "outcasts_east"
+to = "outcasts"
+by = "edge"
+side = "left"
+at = [1024, 2344]
+frames = 100
+checked = false
+
+[[edges]]
+from = "dark_castle_road"
+to = "dark_pond"
+by = "edge"
+side = "up"
+at = [1192, 1528]
+frames = 390
+checked = false
+
+[[edges]]
+from = "dark_castle_road"
+to = "dark_pond"
+by = "edge"
+side = "up"
+at = [1320, 1528]
+frames = 370
+checked = false
+
+[[edges]]
+from = "outcasts_south"
+to = "outcasts"
+by = "edge"
+side = "up"
+at = [880, 2552]
+frames = 80
+checked = false
+
+[[edges]]
+from = "outcasts_south"
+to = "digging_field"
+by = "edge"
+side = "left"
+at = [512, 3008]
+frames = 680
+checked = false
+
+[[edges]]
+from = "outcasts_south"
+to = "stumpy_corner"
+by = "edge"
+side = "right"
+at = [1008, 2944]
+frames = 400
+checked = false
+
+[[edges]]
+from = "digging_road"
+to = "digging_field"
+by = "edge"
+side = "left"
+at = [512, 3008]
+frames = 390
+checked = false
+
+[[edges]]
+from = "digging_road"
+to = "stumpy_corner"
+by = "edge"
+side = "right"
+at = [1008, 2944]
+frames = 80
+checked = false
+
+[[edges]]
+from = "digging_field"
+to = "digging_road"
+by = "edge"
+side = "right"
+at = [496, 3008]
+frames = 410
+checked = false
+
+[[edges]]
+from = "stumpy_corner"
+to = "dark_grove_south"
+by = "edge"
+side = "down"
+at = [1104, 3048]
+frames = 160
+checked = false
+
+[[edges]]
+from = "stumpy_corner"
+to = "digging_road"
+by = "edge"
+side = "left"
+at = [1024, 2944]
+frames = 80
+checked = false
+
+[[edges]]
+from = "stumpy"
+to = "stumpy_foot"
+by = "edge"
+side = "down"
+at = [1256, 3048]
+frames = 200
+checked = false
+
+[[edges]]
+from = "stumpy_foot"
+to = "stumpy"
+by = "edge"
+side = "up"
+at = [1256, 3064]
+frames = 70
+checked = false
+
+[[edges]]
+from = "dark_grove_south"
+to = "stumpy_corner"
+by = "edge"
+side = "up"
+at = [1104, 3064]
+frames = 390
+checked = false
+
+[[edges]]
+from = "dark_grove_south"
+to = "dark_strip"
+by = "edge"
+side = "right"
+at = [1520, 3336]
+frames = 130
+checked = false
+
+[[edges]]
+from = "dark_strip"
+to = "dark_field"
+by = "edge"
+side = "up"
+at = [1696, 3064]
+frames = 240
+checked = false
+
+[[edges]]
+from = "dark_strip"
+to = "dark_grove_south"
+by = "edge"
+side = "left"
+at = [1536, 3336]
+frames = 130
+checked = false
+
+[[edges]]
+from = "dark_field"
+to = "pyramid_foot"
+by = "edge"
+side = "up"
+at = [1680, 2552]
+frames = 110
+checked = false
+
+[[edges]]
+from = "dark_field"
+to = "dark_strip"
+by = "edge"
+side = "down"
+at = [1696, 3048]
+frames = 380
+checked = false
+
+[[edges]]
+from = "dark_field"
+to = "bomb_shop_yard"
+by = "edge"
+side = "right"
+at = [2032, 2752]
+frames = 650
+checked = false
+
+[[edges]]
+from = "dark_field"
+to = "bomb_shop_yard"
+by = "edge"
+side = "right"
+at = [2032, 2840]
+frames = 630
+checked = false
+
+[[edges]]
+from = "dark_field"
+to = "bomb_shop_yard"
+by = "edge"
+side = "right"
+at = [2032, 2960]
+frames = 590
+checked = false
+
+[[edges]]
+from = "pyramid_foot"
+to = "dark_field"
+by = "edge"
+side = "down"
+at = [1680, 2536]
+frames = 560
+checked = false
+
+[[edges]]
+from = "pyramid_foot"
+to = "bomb_shop_yard"
+by = "edge"
+side = "down"
+at = [2344, 2536]
+frames = 170
+checked = false
+
+[[edges]]
+from = "bomb_shop_yard"
+to = "pyramid_foot"
+by = "edge"
+side = "up"
+at = [2344, 2552]
+frames = 320
+checked = false
+
+[[edges]]
+from = "bomb_shop_yard"
+to = "bomb_shop_south"
+by = "edge"
+side = "down"
+at = [2272, 3048]
+frames = 200
+checked = false
+
+[[edges]]
+from = "bomb_shop_yard"
+to = "dark_field"
+by = "edge"
+side = "left"
+at = [2048, 2752]
+frames = 450
+checked = false
+
+[[edges]]
+from = "bomb_shop_yard"
+to = "dark_field"
+by = "edge"
+side = "left"
+at = [2048, 2840]
+frames = 350
+checked = false
+
+[[edges]]
+from = "bomb_shop_yard"
+to = "dark_field"
+by = "edge"
+side = "left"
+at = [2048, 2960]
+frames = 320
+checked = false
+
+[[edges]]
+from = "bomb_shop_yard"
+to = "dark_bridge_south"
+by = "edge"
+side = "right"
+at = [2544, 2944]
+frames = 160
+checked = false
+
+[[edges]]
+from = "dark_bridge_south"
+to = "dark_lake_north"
+by = "edge"
+side = "down"
+at = [2784, 3048]
+frames = 110
+checked = false
+
+[[edges]]
+from = "dark_bridge_south"
+to = "bomb_shop_yard"
+by = "edge"
+side = "left"
+at = [2560, 2944]
+frames = 200
+checked = false
+
+[[edges]]
+from = "bomb_shop_south"
+to = "bomb_shop_yard"
+by = "edge"
+side = "up"
+at = [2272, 3064]
+frames = 420
+checked = false
+
+[[edges]]
+from = "bomb_shop_south"
+to = "dark_south_field"
+by = "edge"
+side = "down"
+at = [2288, 3560]
+frames = 120
+checked = false
+
+[[edges]]
+from = "bomb_shop_south"
+to = "swamp_north"
+by = "edge"
+side = "left"
+at = [2048, 3248]
+frames = 410
+checked = false
+
+[[edges]]
+from = "bomb_shop_south"
+to = "swamp_north"
+by = "edge"
+side = "left"
+at = [2048, 3456]
+frames = 320
+checked = false
+
+[[edges]]
+from = "swamp_north"
+to = "swamp_yard"
+by = "edge"
+side = "down"
+at = [1832, 3560]
+frames = 440
+checked = false
+
+[[edges]]
+from = "swamp_north"
+to = "bomb_shop_south"
+by = "edge"
+side = "right"
+at = [2032, 3248]
+frames = 100
+checked = false
+
+[[edges]]
+from = "swamp_north"
+to = "bomb_shop_south"
+by = "edge"
+side = "right"
+at = [2032, 3456]
+frames = 490
+checked = false
+
+[[edges]]
+from = "swamp_yard"
+to = "swamp_north"
+by = "edge"
+side = "up"
+at = [1832, 3576]
+frames = 310
+checked = false
+
+[[edges]]
+from = "swamp_yard"
+to = "dark_south_field"
+by = "edge"
+side = "right"
+at = [2032, 3824]
+frames = 320
+checked = false
+
+[[edges]]
+from = "dark_south_field"
+to = "bomb_shop_south"
+by = "edge"
+side = "up"
+at = [2288, 3576]
+frames = 370
+checked = false
+
+[[edges]]
+from = "dark_south_field"
+to = "swamp_yard"
+by = "edge"
+side = "left"
+at = [2048, 3824]
+frames = 240
+checked = false
+
+[[edges]]
+from = "dark_south_field"
+to = "dark_lake_shore"
+by = "edge"
+side = "right"
+at = [2544, 3992]
+frames = 270
+checked = false
+
+[[edges]]
+from = "dark_lake_shore"
+to = "dark_south_field"
+by = "edge"
+side = "left"
+at = [2560, 3992]
+frames = 170
+checked = false
+
+[[edges]]
+from = "dark_lake_north"
+to = "dark_bridge_south"
+by = "edge"
+side = "up"
+at = [2784, 3064]
+frames = 140
+checked = false
+
+[[edges]]
+from = "pyramid"
+to = "dark_river_south"
+by = "edge"
+side = "right"
+at = [2544, 2192]
+frames = 480
+checked = false
+
+[[edges]]
+from = "dark_bridge_west"
+to = "dark_river_south"
+by = "edge"
+side = "down"
+at = [2728, 2024]
+frames = 340
+checked = false
+
+[[edges]]
+from = "dark_bridge_north"
+to = "dark_bend"
+by = "edge"
+side = "up"
+at = [2952, 1528]
+frames = 80
+checked = false
+
+[[edges]]
+from = "dark_river_south"
+to = "dark_bridge_west"
+by = "edge"
+side = "up"
+at = [2728, 2040]
+frames = 180
+checked = false
+
+[[edges]]
+from = "dark_river_south"
+to = "dark_bridge"
+by = "edge"
+side = "down"
+at = [2800, 2536]
+frames = 290
+checked = false
+
+[[edges]]
+from = "dark_river_south"
+to = "pyramid"
+by = "edge"
+side = "left"
+at = [2560, 2192]
+frames = 240
+checked = false
+
+[[edges]]
+from = "dark_bridge"
+to = "dark_river_south"
+by = "edge"
+side = "up"
+at = [2800, 2552]
+frames = 130
+checked = false
+
+[[edges]]
+from = "dark_bridge"
+to = "darkness_road"
+by = "edge"
+side = "right"
+at = [3056, 2704]
+frames = 270
+checked = false
+
+[[edges]]
+from = "darkness_grounds"
+to = "darkness_road"
+by = "edge"
+side = "down"
+at = [3200, 2536]
+frames = 680
+checked = false
+
+[[edges]]
+from = "darkness_grounds"
+to = "darkness_south"
+by = "edge"
+side = "down"
+at = [3960, 2536]
+frames = 370
+checked = false
+
+[[edges]]
+from = "darkness_road"
+to = "darkness_grounds"
+by = "edge"
+side = "up"
+at = [3200, 2552]
+frames = 190
+checked = false
+
+[[edges]]
+from = "darkness_road"
+to = "dark_ice_shore"
+by = "edge"
+side = "down"
+at = [3480, 3048]
+frames = 500
+checked = false
+
+[[edges]]
+from = "darkness_road"
+to = "dark_bridge"
+by = "edge"
+side = "left"
+at = [3072, 2704]
+frames = 90
+checked = false
+
+[[edges]]
+from = "darkness_south"
+to = "darkness_grounds"
+by = "edge"
+side = "up"
+at = [3960, 2552]
+frames = 380
+checked = false
+
+[[edges]]
+from = "dark_ice_shore"
+to = "darkness_road"
+by = "edge"
+side = "up"
+at = [3480, 3064]
+frames = 170
+checked = false
+
+[[edges]]
+from = "dark_bend"
+to = "dark_bridge_north"
+by = "edge"
+side = "down"
+at = [2952, 1512]
+frames = 320
+checked = false
+
+[[edges]]
+from = "dark_bend"
+to = "dark_witch"
+by = "edge"
+side = "right"
+at = [3056, 1248]
+frames = 160
+checked = false
+
+[[edges]]
+from = "dark_bend"
+to = "dark_witch"
+by = "edge"
+side = "right"
+at = [3056, 1400]
+frames = 220
+checked = false
+
+[[edges]]
+from = "dark_witch"
+to = "dark_bend"
+by = "edge"
+side = "left"
+at = [3072, 1248]
+frames = 170
+checked = false
+
+[[edges]]
+from = "dark_witch"
+to = "dark_bend"
+by = "edge"
+side = "left"
+at = [3072, 1400]
+frames = 90
+checked = false
+
+[[edges]]
+from = "dark_witch_east"
+to = "dark_falls_ledge"
+by = "edge"
+side = "right"
+at = [3568, 1176]
+frames = 70
+checked = false
+
+[[edges]]
+from = "dark_falls_ledge"
+to = "catfish_shore"
+by = "edge"
+side = "up"
+at = [3968, 1016]
+frames = 680
+checked = false
+
+[[edges]]
+from = "dark_falls_ledge"
+to = "dark_witch_east"
+by = "edge"
+side = "left"
+at = [3584, 1176]
+frames = 210
+checked = false
+
+[[edges]]
+from = "dark_falls_south"
+to = "catfish_shore"
+by = "edge"
+side = "up"
+at = [3968, 1016]
+frames = 180
+checked = false
+
+[[edges]]
+from = "catfish_shore"
+to = "dark_falls_south"
+by = "edge"
+side = "down"
+at = [3968, 1000]
+frames = 500
+checked = false
+
+[[edges]]
+from = "dark_bridge_foot"
+to = "dark_mountain"
+by = "edge"
+side = "left"
+at = [2560, 832]
+frames = 80
+checked = false
+
+[[edges]]
+from = "mushroom_patch"
+to = "woods_west"
+by = "walk"
+first = [{ lift = [464, 96] }, { lift = [448, 96] }]
+frames = 450
+checked = false
+
+[[edges]]
+from = "woods_west"
+to = "mushroom_patch"
+by = "walk"
+first = [{ lift = [448, 96] }, { lift = [464, 96] }]
+frames = 450
+checked = false
+
+[[edges]]
+from = "kakariko_pegs"
+to = "kakariko_warp"
+by = "walk"
+first = [{ pound = [400, 1320], to = "down" }]
+needs = ["hammer"]
+frames = 330
+checked = false
+
+[[edges]]
+from = "kakariko_warp"
+to = "kakariko_pegs"
+by = "walk"
+first = [{ pound = [400, 1352], to = "up" }]
+needs = ["hammer"]
+frames = 330
+checked = false
+
+[[edges]]
+from = "kakariko_rock"
+to = "kakariko_warp"
+by = "walk"
+first = [{ lift = [304, 1456] }]
+needs = ["mitts"]
+frames = 240
+checked = false
+
+[[edges]]
+from = "kakariko_warp"
+to = "kakariko_rock"
+by = "walk"
+first = [{ lift = [304, 1440] }]
+needs = ["mitts"]
+frames = 240
+checked = false
+
+[[edges]]
+from = "palace_south"
+to = "palace_warp"
+by = "walk"
+first = [{ pound = [3936, 2920], to = "right" }]
+needs = ["hammer"]
+frames = 350
+checked = false
+
+[[edges]]
+from = "palace_warp"
+to = "palace_south"
+by = "walk"
+first = [{ pound = [3968, 2920], to = "left" }]
+needs = ["hammer"]
+frames = 350
+checked = false
+
+[[edges]]
+from = "dam_north"
+to = "dam_warp"
+by = "walk"
+first = [{ pound = [1984, 3208], to = "left" }]
+needs = ["hammer"]
+frames = 290
+checked = false
+
+[[edges]]
+from = "dam_warp"
+to = "dam_north"
+by = "walk"
+first = [{ pound = [1952, 3208], to = "right" }]
+needs = ["hammer"]
+frames = 290
+checked = false
+
+[[edges]]
+from = "field_strip"
+to = "dam_north"
+by = "walk"
+first = [{ lift = [1696, 3440] }]
+needs = ["gloves"]
+frames = 450
+checked = false
+
+[[edges]]
+from = "dam_north"
+to = "field_strip"
+by = "walk"
+first = [{ lift = [1696, 3424] }]
+needs = ["gloves"]
+frames = 450
+checked = false
+
+[[edges]]
+from = "bumper_ledge"
+to = "bumper_foot"
+by = "walk"
+frames = 310
+checked = false
+
+[[edges]]
+from = "bumper_foot"
+to = "bumper_ledge"
+by = "walk"
+first = [{ lift = [1408, 736] }]
+needs = ["moon_pearl", "gloves"]
+frames = 370
+checked = false
+
+[[edges]]
+from = "dark_rocks"
+to = "dark_rocks_north"
+by = "walk"
+first = [{ lift = [368, 1328] }]
+needs = ["moon_pearl"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "dark_rocks_north"
+to = "dark_rocks"
+by = "walk"
+first = [{ lift = [368, 1328] }]
+needs = ["moon_pearl"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "dark_rocks_north"
+to = "outcasts_path"
+by = "walk"
+first = [{ cut = [320, 1264] }, { cut = [304, 1264] }, { cut = [288, 1264] }, { cut = [272, 1264] }, { cut = [256, 1264] }, { cut = [240, 1264] }, { cut = [224, 1264] }, { cut = [208, 1264] }, { cut = [192, 1264] }, { cut = [176, 1264] }, { cut = [160, 1264] }, { cut = [144, 1264] }]
+needs = ["moon_pearl", "sword"]
+frames = 1040
+checked = false
+
+[[edges]]
+from = "outcasts_path"
+to = "dark_rocks_north"
+by = "walk"
+first = [{ cut = [144, 1264] }, { cut = [160, 1264] }, { cut = [176, 1264] }, { cut = [192, 1264] }, { cut = [208, 1264] }, { cut = [224, 1264] }, { cut = [240, 1264] }, { cut = [256, 1264] }, { cut = [272, 1264] }, { cut = [288, 1264] }, { cut = [304, 1264] }, { cut = [320, 1264] }]
+needs = ["moon_pearl", "sword"]
+frames = 1040
+checked = false
+
+[[edges]]
+from = "dark_rocks"
+to = "outcasts_rock"
+by = "walk"
+first = [{ lift = [304, 1440] }]
+needs = ["moon_pearl", "mitts"]
+frames = 250
+checked = false
+
+[[edges]]
+from = "outcasts_rock"
+to = "dark_rocks"
+by = "walk"
+first = [{ lift = [304, 1456] }]
+needs = ["moon_pearl", "mitts"]
+frames = 250
+checked = false
+
+[[edges]]
+from = "outcasts_south"
+to = "digging_road"
+by = "walk"
+frames = 380
+checked = false
+
+[[edges]]
+from = "digging_road"
+to = "outcasts_south"
+by = "walk"
+first = [{ lift = [912, 2768] }]
+needs = ["moon_pearl", "mitts"]
+frames = 440
+checked = false
+
+[[edges]]
+from = "stumpy_foot"
+to = "dark_grove_south"
+by = "walk"
+first = [{ lift = [1264, 3200] }, { lift = [1264, 3216] }, { lift = [1264, 3232] }, { lift = [1264, 3248] }, { lift = [1264, 3264] }]
+needs = ["moon_pearl"]
+frames = 560
+checked = false
+
+[[edges]]
+from = "dark_grove_south"
+to = "stumpy_foot"
+by = "walk"
+first = [{ lift = [1264, 3264] }, { lift = [1264, 3248] }, { lift = [1264, 3232] }, { lift = [1264, 3216] }, { lift = [1264, 3200] }]
+needs = ["moon_pearl"]
+frames = 560
+checked = false
+
+[[edges]]
+from = "swamp_warp"
+to = "swamp_north"
+by = "walk"
+first = [{ pound = [1952, 3208], to = "right" }]
+needs = ["moon_pearl", "hammer"]
+frames = 290
+checked = false
+
+[[edges]]
+from = "swamp_north"
+to = "swamp_warp"
+by = "walk"
+first = [{ pound = [1984, 3208], to = "left" }]
+needs = ["moon_pearl", "hammer"]
+frames = 290
+checked = false
+
+[[edges]]
+from = "swamp_north"
+to = "dark_strip"
+by = "walk"
+first = [{ lift = [1696, 3440] }]
+needs = ["moon_pearl", "gloves"]
+frames = 440
+checked = false
+
+[[edges]]
+from = "dark_strip"
+to = "swamp_north"
+by = "walk"
+first = [{ lift = [1696, 3424] }]
+needs = ["moon_pearl", "gloves"]
+frames = 440
+checked = false
+
+[[edges]]
+from = "dark_bridge"
+to = "dark_bridge_south"
+by = "walk"
+first = [{ pound = [2832, 2808], to = "down" }, { pound = [2832, 2824], to = "down" }, { pound = [2832, 2840], to = "down" }]
+needs = ["moon_pearl", "hammer"]
+frames = 550
+checked = false
+
+[[edges]]
+from = "dark_bridge_south"
+to = "dark_bridge"
+by = "walk"
+first = [{ pound = [2832, 2872], to = "up" }, { pound = [2832, 2856], to = "up" }, { pound = [2832, 2840], to = "up" }]
+needs = ["moon_pearl", "hammer"]
+frames = 550
+checked = false
+
+[[edges]]
+from = "dark_bridge_west"
+to = "dark_bridge_north"
+by = "walk"
+first = [{ lift = [2944, 1648] }]
+needs = ["moon_pearl", "gloves"]
+frames = 330
+checked = false
+
+[[edges]]
+from = "dark_bridge_north"
+to = "dark_bridge_west"
+by = "walk"
+first = [{ lift = [2944, 1632] }]
+needs = ["moon_pearl", "gloves"]
+frames = 330
+checked = false
+
+[[edges]]
+from = "dark_witch"
+to = "dark_witch_east"
+by = "walk"
+first = [{ lift = [3456, 1328] }]
+needs = ["moon_pearl", "gloves"]
+frames = 490
+checked = false
+
+[[edges]]
+from = "dark_witch_east"
+to = "dark_witch"
+by = "walk"
+first = [{ lift = [3456, 1312] }]
+needs = ["moon_pearl", "gloves"]
+frames = 490
+checked = false
+
+[[edges]]
+from = "dark_falls_ledge"
+to = "dark_falls_south"
+by = "walk"
+frames = 230
+checked = false
+
+[[edges]]
+from = "darkness_warp"
+to = "darkness_south"
+by = "walk"
+first = [{ pound = [3968, 2920], to = "left" }]
+needs = ["moon_pearl", "hammer"]
+frames = 360
+checked = false
+
+[[edges]]
+from = "darkness_south"
+to = "darkness_warp"
+by = "walk"
+first = [{ pound = [3936, 2920], to = "right" }]
+needs = ["moon_pearl", "hammer"]
+frames = 360
+checked = false
+
+[[edges]]
+from = "mire_warp"
+to = "mire"
+by = "walk"
+frames = 550
+checked = false
+
+[[edges]]
+from = "lake_north"
+to = "lake_island"
+by = "walk"
+needs = ["flippers"]
+frames = 450
+checked = false
+
+[[edges]]
+from = "lake_island"
+to = "lake_north"
+by = "walk"
+needs = ["flippers"]
+frames = 450
+checked = false
+
+[[edges]]
+from = "palace_warp"
+to = "darkness_warp"
+by = "passage"
+side = "right"
+at = [3968, 2920]
+first = [{ lift = [3984, 2928] }]
+needs = ["gloves"]
+frames = 900
+checked = false
+note = "The rock covers the warp tile."
+
+[[edges]]
+from = "dam_warp"
+to = "swamp_warp"
+by = "passage"
+side = "right"
+at = [1840, 3144]
+first = [{ lift = [1856, 3152] }]
+needs = ["gloves"]
+frames = 900
+checked = false
+note = "The rock covers the warp tile."
+
+[[edges]]
+from = "kakariko_warp"
+to = "dark_rocks"
+by = "passage"
+side = "right"
+at = [352, 1368]
+first = [{ lift = [368, 1376] }]
+needs = ["gloves"]
+frames = 900
+checked = false
+note = "The rock covers the warp tile."
+
+[[edges]]
+from = "desert_warp"
+to = "mire_warp"
+by = "passage"
+side = "right"
+at = [144, 4008]
+first = [{ lift = [160, 4016] }]
+needs = ["mitts"]
+frames = 900
+checked = false
+note = "The rock covers the warp tile."
+
+[[edges]]
+from = "east_mountain"
+to = "dark_east_mountain"
+by = "passage"
+side = "right"
+at = [3136, 920]
+first = [{ lift = [3152, 928] }]
+needs = ["mitts"]
+frames = 900
+checked = false
+note = "The rock covers the warp tile."
+
+[[edges]]
+from = "lake_island"
+to = "dark_ice_island"
+by = "passage"
+side = "right"
+at = [3232, 3544]
+first = [{ lift = [3248, 3552] }]
+needs = ["mitts"]
+frames = 900
+checked = false
+note = "The rock covers the warp tile."
+
+[[edges]]
+from = "dark_mountain"
+to = "mountain"
+by = "mirror"
+at = [2328, 424]
+needs = ["mirror"]
+frames = 340
+checked = false
+
+[[edges]]
+from = "dark_woods"
+to = "lost_woods"
+by = "mirror"
+at = [760, 152]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "dark_woods"
+to = "woods_west"
+by = "mirror"
+at = [328, 648]
+needs = ["mirror"]
+frames = 810
+checked = false
+
+[[edges]]
+from = "dark_lumberjacks"
+to = "lumberjacks"
+by = "mirror"
+at = [1224, 376]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "bumper_foot"
+to = "mountain_foot"
+by = "mirror"
+at = [1176, 568]
+needs = ["mirror"]
+frames = 300
+checked = false
+
+[[edges]]
+from = "bumper_ledge"
+to = "mountain_mouth"
+by = "mirror"
+at = [1448, 744]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "dark_rocks"
+to = "kakariko_warp"
+by = "mirror"
+at = [376, 1400]
+needs = ["mirror"]
+frames = 320
+checked = false
+
+[[edges]]
+from = "dark_rocks_north"
+to = "kakariko_pegs"
+by = "mirror"
+at = [376, 1192]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "outcasts_rock"
+to = "kakariko_rock"
+by = "mirror"
+at = [312, 1480]
+needs = ["mirror"]
+frames = 300
+checked = false
+
+[[edges]]
+from = "dark_woods_south"
+to = "woods_south"
+by = "mirror"
+at = [792, 1416]
+needs = ["mirror"]
+frames = 300
+checked = false
+
+[[edges]]
+from = "dark_pond"
+to = "west_pond"
+by = "mirror"
+at = [1256, 1416]
+needs = ["mirror"]
+frames = 300
+checked = false
+
+[[edges]]
+from = "dark_sanctuary"
+to = "sanctuary_yard"
+by = "mirror"
+at = [1704, 1384]
+needs = ["mirror"]
+frames = 330
+checked = false
+
+[[edges]]
+from = "dark_sanctuary"
+to = "bonk_rocks"
+by = "mirror"
+at = [1624, 1288]
+needs = ["mirror"]
+frames = 360
+checked = false
+
+[[edges]]
+from = "dark_graveyard"
+to = "graveyard"
+by = "mirror"
+at = [2120, 1400]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "dark_river_west"
+to = "river_bend"
+by = "mirror"
+at = [2616, 1352]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "dark_moat"
+to = "castle_bridge"
+by = "mirror"
+at = [2696, 1720]
+needs = ["mirror"]
+frames = 300
+checked = false
+
+[[edges]]
+from = "outcasts"
+to = "kakariko"
+by = "mirror"
+at = [296, 1704]
+needs = ["mirror"]
+frames = 300
+checked = false
+
+[[edges]]
+from = "outcasts_south"
+to = "kakariko_south"
+by = "mirror"
+at = [872, 2568]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "digging_road"
+to = "kakariko_south"
+by = "mirror"
+at = [968, 2952]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "digging_field"
+to = "race_field"
+by = "mirror"
+at = [216, 2936]
+needs = ["mirror"]
+frames = 450
+checked = false
+
+[[edges]]
+from = "digging_field"
+to = "race_ledge"
+by = "mirror"
+at = [216, 2856]
+needs = ["mirror"]
+frames = 380
+checked = false
+
+[[edges]]
+from = "stumpy_corner"
+to = "grove_corner"
+by = "mirror"
+at = [1032, 2920]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "stumpy"
+to = "flute_grove"
+by = "mirror"
+at = [1272, 2872]
+needs = ["mirror"]
+frames = 300
+checked = false
+
+[[edges]]
+from = "stumpy_foot"
+to = "grove_neck"
+by = "mirror"
+at = [1256, 3080]
+needs = ["mirror"]
+frames = 300
+checked = false
+
+[[edges]]
+from = "dark_grove_south"
+to = "grove_south"
+by = "mirror"
+at = [1448, 3272]
+needs = ["mirror"]
+frames = 300
+checked = false
+
+[[edges]]
+from = "dark_strip"
+to = "field_strip"
+by = "mirror"
+at = [1624, 3288]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "dark_field"
+to = "field_west"
+by = "mirror"
+at = [1672, 2616]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "pyramid_foot"
+to = "castle_approach"
+by = "mirror"
+at = [2184, 2472]
+needs = ["mirror"]
+frames = 320
+checked = false
+
+[[edges]]
+from = "dark_bridge_south"
+to = "house_east"
+by = "mirror"
+at = [2744, 3000]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "bomb_shop_south"
+to = "house_south"
+by = "mirror"
+at = [2344, 3512]
+needs = ["mirror"]
+frames = 300
+checked = false
+
+[[edges]]
+from = "swamp_north"
+to = "dam_north"
+by = "mirror"
+at = [1992, 3224]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "swamp_warp"
+to = "dam_warp"
+by = "mirror"
+at = [1832, 3176]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "swamp_yard"
+to = "dam_yard"
+by = "mirror"
+at = [1736, 3880]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "dark_south_field"
+to = "south_field"
+by = "mirror"
+at = [2264, 3912]
+needs = ["mirror"]
+frames = 300
+checked = false
+
+[[edges]]
+from = "dark_lake_shore"
+to = "lake_shore"
+by = "mirror"
+at = [2712, 3960]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "dark_lake_north"
+to = "lake_north"
+by = "mirror"
+at = [2760, 3176]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "pyramid"
+to = "castle_wall_west"
+by = "mirror"
+at = [2024, 1672]
+needs = ["mirror"]
+frames = 990
+checked = false
+
+[[edges]]
+from = "pyramid"
+to = "castle_steps"
+by = "mirror"
+at = [2040, 2072]
+needs = ["mirror"]
+frames = 300
+checked = false
+
+[[edges]]
+from = "pyramid"
+to = "castle_approach"
+by = "mirror"
+at = [2040, 2200]
+needs = ["mirror"]
+frames = 400
+checked = false
+
+[[edges]]
+from = "dark_bridge_west"
+to = "castle_bridge"
+by = "mirror"
+at = [2968, 1752]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "dark_bridge_north"
+to = "river_east"
+by = "mirror"
+at = [2968, 1544]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "dark_river_south"
+to = "moat_east"
+by = "mirror"
+at = [2792, 2184]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "dark_bridge"
+to = "house_east"
+by = "mirror"
+at = [2776, 2648]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "darkness_grounds"
+to = "palace_grounds"
+by = "mirror"
+at = [3864, 2136]
+needs = ["mirror"]
+frames = 340
+checked = false
+
+[[edges]]
+from = "darkness_road"
+to = "palace_road"
+by = "mirror"
+at = [3112, 2696]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "darkness_south"
+to = "palace_south"
+by = "mirror"
+at = [3736, 2920]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "darkness_warp"
+to = "palace_warp"
+by = "mirror"
+at = [3976, 2920]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "dark_bend"
+to = "bend_east"
+by = "mirror"
+at = [2936, 1240]
+needs = ["mirror"]
+frames = 300
+checked = false
+
+[[edges]]
+from = "dark_witch"
+to = "witch_yard"
+by = "mirror"
+at = [3112, 1400]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "dark_witch_east"
+to = "witch_ledge"
+by = "mirror"
+at = [3544, 1160]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "dark_falls_ledge"
+to = "falls_south"
+by = "mirror"
+at = [3800, 1192]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "catfish_shore"
+to = "falls"
+by = "mirror"
+at = [3752, 696]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "dark_bridge_foot"
+to = "bridge_foot"
+by = "mirror"
+at = [2584, 856]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "mire_warp"
+to = "desert_warp"
+by = "mirror"
+at = [104, 4024]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "mire"
+to = "desert"
+by = "mirror"
+at = [744, 3720]
+needs = ["mirror"]
+frames = 330
+checked = false
+
+[[edges]]
+from = "mire"
+to = "desert_ledge"
+by = "mirror"
+at = [120, 3336]
+needs = ["mirror"]
+frames = 1030
+checked = false
+
+[[edges]]
+from = "dark_east_mountain"
+to = "east_mountain"
+by = "mirror"
+at = [3032, 728]
+needs = ["mirror"]
+frames = 310
+checked = false
+
+[[edges]]
+from = "dark_ice_island"
+to = "lake_island"
+by = "mirror"
+at = [3192, 3544]
+needs = ["mirror"]
+frames = 300
+checked = false
+
+[[edges]]
+from = "woods_west"
+to = "kakariko_pegs"
+by = "edge"
+side = "down"
+at = [376, 1000]
+frames = 700
+checked = false
+
+[[edges]]
+from = "kakariko_pegs"
+to = "woods_west"
+by = "passage"
+side = "up"
+at = [376, 1024]
+frames = 400
+checked = false
+note = "The top row of the area is under the trees, which the tiles show as solid."

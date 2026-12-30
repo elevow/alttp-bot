@@ -38,6 +38,11 @@ print(battle.report)  # {'swings': 3, 'arrows': 0, 'lost': 0, 'used': ['sword'],
 | hardhat beetle | sword | any side | no | Three hits with the first sword, and each throws Link back as far as it does the beetle. |
 | armos statue | sword | any side | no | Four hits with the first sword, each knocking it back. The statues on the path to the Eastern Palace stand where Link has to pass. |
 | leever | sword | any side | no | Two hits. Left alone, those round the Desert Palace's map chest cost four hearts on the way to it, and fought, one. |
+| raven | sword | any side | no | It sits until Link is near and flies at him. In the Dark World it costs two hearts through the blue mail, and three without a mail. |
+| moblin | sword | any side | no | It throws spears. Walked past, those by the big rock on the way to the witch's hut of the Dark World killed him run after run. |
+| stal | sword | any side | no | A skull that lies still until Link is near, and hops after him from then on. |
+| snap dragon | sword | any side | no | It hops about. A touch costs three hearts without a mail. |
+| ropa | sword | any side | no | It hops slowly. A touch costs two hearts. |
 | buzzblob | bow | in line along a row or column, from a distance | no | One arrow. A sword hit shocks Link and does it no harm: never the sword. |
 
 - **Weapon** is what to fight it with, best first. `weapon(state, kind)` gives the first one Link can use now: the sword if he has one, the bow if he has it and an arrow. If he has none of them, it gives `None`, and the enemy is kept away from.

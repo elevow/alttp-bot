@@ -43,6 +43,7 @@ from alttp_bot.goals import (
     read_tablet,
     see_item,
     talk_to,
+    wake_bird,
 )
 from alttp_bot.interact import changes
 from alttp_bot.itemids import ITEM_IDS, item_name
@@ -190,10 +191,15 @@ class Check:
     read: bool = False
     """Read the stone tablet with the book, standing at `stands` and facing `faces`."""
 
+    wake: bool = False
+    """Play the flute to Kakariko's weathervane, which frees the bird in it."""
+
     dash: bool = False
     """Run with the boots into what the item stands on, from `stands`, going `faces`."""
 
     def goal(self, graph: WorldGraph) -> Goal:
+        if self.wake:
+            return wake_bird(graph, self.region)
         if self.dash:
             assert self.stands is not None and self.faces is not None
             return knock_down(graph, self.region, self.stands, self.faces)

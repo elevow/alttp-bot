@@ -169,6 +169,37 @@ TACTICS: tuple[Tactic, ...] = (
         "hearts on the way to it, and fought, one.",
     ),
     Tactic(
+        "raven",
+        (0x00,),
+        _SWORD,
+        Angle.ANY,
+        "It sits until Link is near and flies at him. In the Dark World it costs two "
+        "hearts through the blue mail, and three without a mail.",
+    ),
+    Tactic(
+        "moblin",
+        (0x12,),
+        _SWORD,
+        Angle.ANY,
+        "It throws spears. Walked past, those by the big rock on the way to the witch's "
+        "hut of the Dark World killed him run after run.",
+    ),
+    Tactic(
+        "stal",
+        (0xD3,),
+        _SWORD,
+        Angle.ANY,
+        "A skull that lies still until Link is near, and hops after him from then on.",
+    ),
+    Tactic(
+        "snap dragon",
+        (0x0E,),
+        _SWORD,
+        Angle.ANY,
+        "It hops about. A touch costs three hearts without a mail.",
+    ),
+    Tactic("ropa", (0x22,), _SWORD, Angle.ANY, "It hops slowly. A touch costs two hearts."),
+    Tactic(
         "buzzblob",
         (0x0D,),
         _BOW,
